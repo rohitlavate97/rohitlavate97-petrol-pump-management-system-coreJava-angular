@@ -398,6 +398,19 @@ purchases in 12B); permissions `SUPPLIER_READ`, `SUPPLIER_MANAGE`, `PURCHASE_REA
 - [x] `PurchaseOrderStatus` lifecycle (`DRAFT` editable → `SUBMITTED` | `CANCELLED`, `SUBMITTED` → `CANCELLED` with mandatory reason); deleting a supplier with open orders returns `409 RESOURCE_IN_USE` under the supplier lock
 - [x] Unit, controller, HTTP and opt-in PostgreSQL tests (constraints, concurrent supplier registration, PO-create vs supplier-delete lock serialization)
 
+## Phase 12B acceptance criteria (fuel purchases)
+
+Refined before starting: PO receipt progress derives from `SUM(quantity_litres)` in `fuel_purchases`
+per fuel category under the `purchase_orders ... FOR UPDATE` lock (no mutable received column on
+`purchase_order_items`); `PURCHASE_RECEIVE` goes to `SUPER_ADMIN`, `ADMIN` and `MANAGER`, while
+`PURCHASE_PAYMENT_MANAGE` goes to `SUPER_ADMIN` and `ADMIN`.
+
+- [x] `V14` `fuel_purchases` table (supplier invoice unique per supplier, 3-decimal quantity, 2-decimal price/tax/totals, `PaymentStatus` ∈ {`UNPAID`, `PARTIALLY_PAID`, `PAID`} with `paid_amount` consistency check), `fuel_stock_transactions` widened with `PURCHASE` and paired `reference_type`/`reference_id`, plus `PURCHASE_RECEIVE` and `PURCHASE_PAYMENT_MANAGE` permissions
+- [x] Multi-table atomic `POST /fuel-purchases` delivery transaction under global lock order `Supplier → PurchaseOrder (optional) → FuelTank → FuelPurchase / ledger`, validating supplier, PO state/fuel/remaining quantity (`PARTIALLY_RECEIVED` → `RECEIVED`), tank compatibility/status/capacity (`CAPACITY_EXCEEDED`), and appending a linked `PURCHASE` ledger entry
+- [x] `GET /fuel-purchases` (filterable by supplier, PO, fuel category, tank, payment status, invoice date range, invoice number term) and `GET /fuel-purchases/{id}` (`PURCHASE_READ`)
+- [x] `PATCH /fuel-purchases/{id}/payment-status` (`PURCHASE_PAYMENT_MANAGE`, `ADMIN`+) enforcing `PaymentStatus` transitions (`UNPAID → PARTIALLY_PAID | PAID`, `PARTIALLY_PAID → PAID`, settled `PAID` locked against downgrade) and recording audit events
+- [x] Unit, controller, HTTP and opt-in PostgreSQL tests (multi-table delivery & PO completion, V14 SQL constraints, transaction rollback when ledger write fails, concurrent deliveries serialized on tank capacity and PO limits)
+
 ## Workflow per task
 
 1. Implement one functionality with its tests.

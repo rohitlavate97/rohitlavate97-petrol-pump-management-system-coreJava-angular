@@ -31,8 +31,10 @@ Legend: ✅ done · 🔄 in progress · ⏳ not started
 | 11A Dispensers | ✅ | 732 unit tests + 51 PostgreSQL integration tests (opt-in) |
 | 11B Nozzles | ✅ | 767 unit tests + 58 PostgreSQL integration tests (opt-in) |
 | 11C Meter readings | ✅ | 805 unit tests + 63 PostgreSQL integration tests (opt-in) |
-| 11D Nozzle maintenance | ⏳ | Next |
-| 12A – 28 | ⏳ | See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) |
+| 11D Nozzle maintenance | ✅ | 828 unit tests + 67 PostgreSQL integration tests (opt-in) |
+| 12A Suppliers & purchase orders | ✅ | 852 unit tests + 71 PostgreSQL integration tests (opt-in) |
+| 12B Fuel purchases | ✅ | 867 unit tests + 74 PostgreSQL integration tests (opt-in) |
+| 13A – 28 | ⏳ | See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) |
 
 ## Phase 1A — Backend scaffold & configuration ✅
 
@@ -568,4 +570,19 @@ Acceptance criteria: all met (refined before starting; see DEVELOPMENT_PLAN.md).
 | `docs: update plan, API docs, database design, architecture, progress and changelog for Phase 12A` | This file and related docs |
 
 Acceptance criteria: all met (refined before starting; see DEVELOPMENT_PLAN.md). Local unit/controller/HTTP suite passed (852 executed, 0 failures); the 71 opt-in PostgreSQL tests (`PPMS_TEST_DB_URL` unset here) were compiled and skipped.
+
+## Phase 12B — Fuel purchases ✅
+
+| Commit | Functionality |
+|--------|---------------|
+| `feat(db): add fuel_purchases table and widen stock ledger for purchases` | `V14`, `PaymentStatus` transitions, `StockMovementType.PURCHASE`, `PURCHASE_RECEIVE` & `PURCHASE_PAYMENT_MANAGE` + 1 new enum test |
+| `feat(tank): support reference links on stock ledger movements` | `referenceType`/`referenceId` on `StockMovement`, `StockLedgerRepository`, mapper, JDBC & fake + 1 entity test |
+| `feat(purchasing): add FuelPurchase entity, PO delivery tracking and repository` | `FuelPurchase`, restorer, `PurchaseOrder.markReceived`, JDBC & fake repositories + 3 entity/repository tests |
+| `feat(purchasing): receive fuel deliveries and manage payment status` | `FuelPurchaseService`, clock-aware validators, DTOs, mapper, multi-table transactions + 6 validator/service tests |
+| `feat(api): expose fuel purchase endpoints` | `FuelPurchaseController`, `ApplicationContext` wiring + 4 controller/HTTP tests |
+| `test(purchasing): verify fuel purchases and stock receipts against PostgreSQL` | 3 opt-in tests: multi-table delivery/PO completion, V14 constraints & ledger-failure rollback, concurrent capacity races |
+| `docs(java): add Phase 12B Core Java concepts` | `docs/CORE_JAVA_CONCEPTS.md` |
+| `docs: update plan, API docs, database design, architecture, progress and changelog for Phase 12B` | This file and related docs |
+
+Acceptance criteria: all met (refined before starting; see DEVELOPMENT_PLAN.md). Local unit/controller/HTTP suite passed (867 executed, 0 failures); the 74 opt-in PostgreSQL tests (`PPMS_TEST_DB_URL` unset here) were compiled and skipped.
 

@@ -737,9 +737,9 @@ with live nozzles can't be deleted (409 `RESOURCE_IN_USE`). Audited: `NOZZLE_CRE
 | GET / POST | `/purchase-orders` ✅ | Search (`supplierId`, `status`, `from`, `to`, `q`) / create draft or submitted PO (12A) | `PURCHASE_READ` / `PURCHASE_ORDER_MANAGE` (SA, A, M) |
 | GET / PUT | `/purchase-orders/{id}` ✅ | Details with items / edit `DRAFT` PO (12A) | `PURCHASE_READ` / `PURCHASE_ORDER_MANAGE` |
 | PATCH | `/purchase-orders/{id}/status` ✅ | Transition `DRAFT → SUBMITTED/CANCELLED`, `SUBMITTED → CANCELLED` (with `reason`) (12A) | `PURCHASE_ORDER_MANAGE` |
-| GET / POST | `/fuel-purchases` | List / receive delivery into a tank (adds stock) (12B) | SA, A, M |
-| GET | `/fuel-purchases/{id}` | Invoice details (12B) | SA, A, M |
-| PATCH | `/fuel-purchases/{id}/payment-status` | Update supplier payment status (12B) | SA, A |
+| GET / POST | `/fuel-purchases` ✅ | Search (`supplierId`, `purchaseOrderId`, `fuelCategoryId`, `tankId`, `paymentStatus`, `from`, `to`, `q`) / receive delivery into tank (12B) | `PURCHASE_READ` / `PURCHASE_RECEIVE` (SA, A, M) |
+| GET | `/fuel-purchases/{id}` ✅ | Invoice and receipt details (12B) | `PURCHASE_READ` (SA, A, M) |
+| PATCH | `/fuel-purchases/{id}/payment-status` ✅ | Update supplier payment status and paid amount (12B) | `PURCHASE_PAYMENT_MANAGE` (SA, A) |
 
 Suppliers (Phase 12A). `POST /suppliers` takes
 `{"code": "IOCL", "name": "Indian Oil Corp", "gstin": "27AAPFU0939F1ZV", "contactPerson": "Amit", "phone": "9876543210", "email": "depot@iocl.in", "address": "Mumbai"}`.
@@ -760,6 +760,21 @@ replaces details and items while `DRAFT` (409 `ORDER_NOT_EDITABLE` afterwards). 
 allows `DRAFT → SUBMITTED` / `CANCELLED` and `SUBMITTED → CANCELLED` (requiring `reason` of 3–500
 chars when cancelling; invalid transitions return 409 `INVALID_STATUS_TRANSITION`). Audited:
 `PURCHASE_ORDER_CREATED`, `_UPDATED`, `_SUBMITTED`, `_CANCELLED`.
+
+Fuel purchases (Phase 12B). `POST /fuel-purchases` takes
+`{"supplierId": 1, "purchaseOrderId": 1, "fuelCategoryId": 1, "tankId": 1, "invoiceNumber": "IOCL/26/001", "invoiceDate": "2026-12-07", "quantityLitres": 4000, "unitPrice": 95.00, "taxRate": 18.00, "paymentStatus": "UNPAID", "paidAmount": 0, "paymentReference": "...", "notes": "..."}`.
+`purchaseOrderId` is optional (ad-hoc direct receipts leave it `null`); `fuelCategoryId` defaults
+to the tank's fuel when omitted; `invoiceDate` defaults to today in the business zone; `taxRate`
+defaults to `0.00`; `paymentStatus` defaults to `UNPAID`. Receiving atomically saves the invoice
+(unique per `(supplierId, invoiceNumber)`), adds stock to the locked tank, appends a `PURCHASE`
+row (`referenceType="FUEL_PURCHASE"`) to the tank's ledger, and moves any linked PO through
+`PARTIALLY_RECEIVED` → `RECEIVED`. Returns 422 on unknown ids or invalid payment inputs, and 409
+on `SUPPLIER_INACTIVE`, `PO_SUPPLIER_MISMATCH`, `ORDER_NOT_RECEIVABLE`, `PO_FUEL_MISMATCH`,
+`PO_QUANTITY_EXCEEDED`, `TANK_FUEL_MISMATCH`, `FUEL_CATEGORY_INACTIVE`, `TANK_INACTIVE`,
+`CAPACITY_EXCEEDED`, `INVALID_PAYMENT_AMOUNT`, or `DUPLICATE_RESOURCE`. `PATCH /fuel-purchases/{id}/payment-status`
+takes `{"paymentStatus": "PARTIALLY_PAID", "paidAmount": 200000.00, "paymentReference": "NEFT-1"}`
+(with `paidAmount` optional and auto-settled when `PAID`), rejecting downgrades from `PAID` with
+409 `INVALID_PAYMENT_TRANSITION`. Audited: `FUEL_PURCHASE_RECEIVED`, `FUEL_PURCHASE_PAYMENT_UPDATED`.
 
 ### Sales and payments — Phases 13A–13C
 

@@ -5,6 +5,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 
 ## [Unreleased]
 
+### Added — Phase 12B: fuel purchases
+- `V14__fuel_purchases.sql`: `fuel_purchases` table (per-supplier unique upper-case `invoice_number`, 3-decimal quantity, 2-decimal price/tax/totals, `PaymentStatus` ∈ {`UNPAID`, `PARTIALLY_PAID`, `PAID`} with paid-amount consistency checks), `PURCHASE_RECEIVE` (SA, A, M) and `PURCHASE_PAYMENT_MANAGE` (SA, A).
+- Transactional delivery receiving under `/api/v1/fuel-purchases` (`POST /fuel-purchases`, `GET /fuel-purchases`, `GET /fuel-purchases/{id}`): locks `Supplier -> PurchaseOrder (optional) -> FuelTank`, validates tank capacity and remaining PO quantities, saves the invoice, increments tank stock, appends a linked `PURCHASE` ledger entry, and advances linked POs through `PARTIALLY_RECEIVED` → `RECEIVED`.
+- Supplier payment management (`PATCH /fuel-purchases/{id}/payment-status` under `PURCHASE_PAYMENT_MANAGE`) with `PaymentStatus` transition guards (`PAID` locked against downgrade) and audit events (`FUEL_PURCHASE_RECEIVED`, `FUEL_PURCHASE_PAYMENT_UPDATED`).
+- 15 new unit/controller/HTTP tests (867 executed, 941 total) and 3 more opt-in PostgreSQL tests (74 total).
+
+### Changed
+- Widened `fuel_stock_transactions` with optional paired `reference_type`/`reference_id` columns and added `PURCHASE` to `StockMovementType` and ledger SQL CHECK constraints.
+
 ### Added — Phase 12A: suppliers & purchase orders
 - `V13__suppliers_and_purchase_orders.sql`: `suppliers` (upper-case code and optional GSTIN unique among live rows, lower-case email, Indian mobile/GSTIN rules, soft delete), `purchase_orders`, `purchase_order_items`, `purchase_order_number_seq`, and `SUPPLIER_READ`, `SUPPLIER_MANAGE`, `PURCHASE_READ`, `PURCHASE_ORDER_MANAGE` (SA, A, M).
 - Supplier CRUD, status (`ACTIVE`/`INACTIVE`) and soft-delete guard (`409 RESOURCE_IN_USE` while open POs reference the supplier) under `/api/v1/suppliers`.
