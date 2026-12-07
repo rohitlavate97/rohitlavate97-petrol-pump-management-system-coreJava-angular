@@ -19,6 +19,8 @@ import com.petrolpump.controller.fuel.FuelCategoryController;
 import com.petrolpump.controller.health.HealthController;
 import com.petrolpump.controller.maintenance.NozzleMaintenanceController;
 import com.petrolpump.controller.nozzle.NozzleController;
+import com.petrolpump.controller.purchasing.PurchaseOrderController;
+import com.petrolpump.controller.purchasing.SupplierController;
 import com.petrolpump.controller.reading.MeterReadingController;
 import com.petrolpump.controller.tank.FuelTankController;
 import com.petrolpump.controller.tank.StockMovementController;
@@ -43,6 +45,8 @@ import com.petrolpump.repository.jdbc.JdbcTemplate;
 import com.petrolpump.repository.jdbc.TransactionManager;
 import com.petrolpump.repository.maintenance.JdbcNozzleMaintenanceRepository;
 import com.petrolpump.repository.nozzle.JdbcFuelNozzleRepository;
+import com.petrolpump.repository.purchasing.JdbcPurchaseOrderRepository;
+import com.petrolpump.repository.purchasing.JdbcSupplierRepository;
 import com.petrolpump.repository.reading.JdbcMeterReadingRepository;
 import com.petrolpump.repository.reading.JdbcShiftRepository;
 import com.petrolpump.repository.tank.JdbcFuelTankRepository;
@@ -81,6 +85,10 @@ import com.petrolpump.service.maintenance.DefaultNozzleMaintenanceService;
 import com.petrolpump.service.maintenance.NozzleMaintenanceService;
 import com.petrolpump.service.nozzle.DefaultNozzleService;
 import com.petrolpump.service.nozzle.NozzleService;
+import com.petrolpump.service.purchasing.DefaultPurchaseOrderService;
+import com.petrolpump.service.purchasing.DefaultSupplierService;
+import com.petrolpump.service.purchasing.PurchaseOrderService;
+import com.petrolpump.service.purchasing.SupplierService;
 import com.petrolpump.service.reading.DefaultMeterReadingService;
 import com.petrolpump.service.reading.MeterReadingService;
 import com.petrolpump.service.tank.DefaultFuelTankService;
@@ -97,6 +105,7 @@ import com.petrolpump.util.JsonCodec;
 import com.petrolpump.validation.auth.RegisterRequestValidator;
 import com.petrolpump.validation.dispenser.DispenserValidators;
 import com.petrolpump.validation.maintenance.NozzleMaintenanceValidators;
+import com.petrolpump.validation.purchasing.PurchaseOrderValidators;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -161,6 +170,8 @@ public final class ApplicationContext implements AutoCloseable {
     private final NozzleService nozzleService;
     private final MeterReadingService meterReadingService;
     private final NozzleMaintenanceService nozzleMaintenanceService;
+    private final SupplierService supplierService;
+    private final PurchaseOrderService purchaseOrderService;
     private final ScheduledTasks scheduledTasks;
     private final LoginService loginService;
     private final UserProfileService userProfileService;
@@ -248,6 +259,11 @@ public final class ApplicationContext implements AutoCloseable {
             this.nozzleMaintenanceService = new DefaultNozzleMaintenanceService(
                     new JdbcNozzleMaintenanceRepository(jdbcTemplate, clock), nozzles, dispensers, transactionManager,
                     auditLogger, clock);
+            JdbcSupplierRepository suppliers = new JdbcSupplierRepository(jdbcTemplate, clock);
+            this.supplierService = new DefaultSupplierService(suppliers, transactionManager, auditLogger);
+            this.purchaseOrderService = new DefaultPurchaseOrderService(
+                    new JdbcPurchaseOrderRepository(jdbcTemplate, clock), suppliers, fuelCategories, transactionManager,
+                    auditLogger, clock);
             this.adminBootstrap = new AdminBootstrap(BootstrapAdminConfig.from(properties), userRepository, passwordHasher,
                     passwordPolicy, transactionManager, auditLogger);
 
@@ -271,7 +287,9 @@ public final class ApplicationContext implements AutoCloseable {
                     new DispenserController(dispenserService, new DispenserValidators(clock)),
                     new NozzleController(nozzleService),
                     new MeterReadingController(meterReadingService),
-                    new NozzleMaintenanceController(nozzleMaintenanceService, new NozzleMaintenanceValidators(clock)));
+                    new NozzleMaintenanceController(nozzleMaintenanceService, new NozzleMaintenanceValidators(clock)),
+                    new SupplierController(supplierService),
+                    new PurchaseOrderController(purchaseOrderService, new PurchaseOrderValidators(clock)));
             this.router = buildRouter(controllers);
             this.pipeline = buildPipeline(router, corsConfig, jwtService, jsonCodec, clock);
             this.httpServer = new HttpServerApplication(serverConfig, pipeline);
@@ -445,6 +463,14 @@ public final class ApplicationContext implements AutoCloseable {
 
     public NozzleMaintenanceService nozzleMaintenanceService() {
         return nozzleMaintenanceService;
+    }
+
+    public SupplierService supplierService() {
+        return supplierService;
+    }
+
+    public PurchaseOrderService purchaseOrderService() {
+        return purchaseOrderService;
     }
 
     public AdminBootstrap adminBootstrap() {

@@ -92,6 +92,10 @@ class ApplicationContextTest {
         assertEquals(Permission.DISPENSER_READ, routeOf(context, HttpMethod.GET, "/api/v1/nozzle-maintenance/summary").permission());
         assertEquals("/api/v1/nozzle-maintenance/summary", routeOf(context, HttpMethod.GET, "/api/v1/nozzle-maintenance/summary").template().toString());
         assertEquals(Permission.DISPENSER_STATUS, routeOf(context, HttpMethod.POST, "/api/v1/nozzle-maintenance/1/complete").permission());
+        assertEquals(Permission.SUPPLIER_READ, routeOf(context, HttpMethod.GET, "/api/v1/suppliers").permission());
+        assertEquals(Permission.SUPPLIER_MANAGE, routeOf(context, HttpMethod.POST, "/api/v1/suppliers").permission());
+        assertEquals(Permission.PURCHASE_READ, routeOf(context, HttpMethod.GET, "/api/v1/purchase-orders").permission());
+        assertEquals(Permission.PURCHASE_ORDER_MANAGE, routeOf(context, HttpMethod.POST, "/api/v1/purchase-orders").permission());
         assertEquals("/api/v1/fuel-tanks/low-stock", routeOf(context, HttpMethod.GET, "/api/v1/fuel-tanks/low-stock").template().toString());
     }
 
