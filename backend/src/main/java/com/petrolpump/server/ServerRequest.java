@@ -1,6 +1,7 @@
 package com.petrolpump.server;
 
 import com.petrolpump.exception.BadRequestException;
+import com.petrolpump.exception.NotImplementedException;
 import com.petrolpump.exception.PayloadTooLargeException;
 import com.sun.net.httpserver.HttpExchange;
 
@@ -9,18 +10,24 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Read-only view of an incoming request, as seen by a {@link RequestHandler}.
+ * View of an incoming request, as seen by middleware and {@link RequestHandler}s.
  *
- * <p>Handlers work with this class instead of {@link HttpExchange}: they cannot write to
- * the connection directly, so status, headers and body always flow through one place
- * ({@link ServerResponse}) and the envelope format stays consistent.
+ * <p>Created <em>before</em> routing, so that global middleware (request id, CORS) can run
+ * for every request. Consequently:
+ * <ul>
+ *   <li>{@link #method()} and {@link #queryParams()} are parsed lazily - a malformed request
+ *       fails inside the pipeline, where it becomes a proper error response;</li>
+ *   <li>the matched route and its path parameters are bound by the dispatcher after routing.</li>
+ * </ul>
  *
- * <p>One instance per request, used by one thread: not thread-safe and not meant to be.
+ * <p>Handlers never write to the connection: status, headers and body flow through
+ * {@link ServerResponse}. One instance per request, used by one thread: not thread-safe.
  *
  * <p>Named {@code ServerRequest} rather than {@code HttpRequest} to avoid clashing with
  * {@code java.net.http.HttpRequest}, which tests import alongside it.
@@ -36,27 +43,57 @@ public final class ServerRequest {
     static final long MAX_SWALLOW_BYTES = 4L * 1024 * 1024;
 
     private final HttpExchange exchange;
-    private final HttpMethod method;
-    private final Map<String, String> pathParams;
-    private final QueryParameters queryParams;
     private final int maxBodyBytes;
-    private byte[] body;   // read lazily, at most once
+    private final Map<AttributeKey<?>, Object> attributes = new HashMap<>();
+    private HttpMethod method;
+    private QueryParameters queryParams;
+    private Route route;
+    private Map<String, String> pathParams = Map.of();
+    private byte[] body;
 
-    public ServerRequest(HttpExchange exchange, HttpMethod method, Map<String, String> pathParams, int maxBodyBytes) {
+    public ServerRequest(HttpExchange exchange, int maxBodyBytes) {
         this.exchange = Objects.requireNonNull(exchange, "exchange");
-        this.method = Objects.requireNonNull(method, "method");
-        this.pathParams = Map.copyOf(pathParams);
-        this.queryParams = QueryParameters.parse(exchange.getRequestURI().getRawQuery());
         this.maxBodyBytes = maxBodyBytes;
     }
 
+    /** The method exactly as sent by the client (may be one we don't support). */
+    public String rawMethod() {
+        return exchange.getRequestMethod();
+    }
+
+    /**
+     * @throws NotImplementedException (501) if the method is not supported
+     */
     public HttpMethod method() {
+        if (method == null) {
+            method = HttpMethod.from(rawMethod())
+                    .orElseThrow(() -> new NotImplementedException("Method " + rawMethod() + " is not supported"));
+        }
         return method;
     }
 
     /** The decoded request path, e.g. {@code /api/v1/fuel-tanks/7}. */
     public String path() {
         return exchange.getRequestURI().getPath();
+    }
+
+    /** The path as sent, still percent-encoded - what routing and access logs use. */
+    public String rawPath() {
+        return exchange.getRequestURI().getRawPath();
+    }
+
+    /** Binds the routing result; called once by the dispatcher. */
+    void bindRoute(Route matchedRoute, Map<String, String> params) {
+        if (route != null) {
+            throw new IllegalStateException("Route already bound: " + route);
+        }
+        this.route = Objects.requireNonNull(matchedRoute, "matchedRoute");
+        this.pathParams = Map.copyOf(params);
+    }
+
+    /** The matched route; empty until routing has happened (e.g. inside global middleware). */
+    public Optional<Route> route() {
+        return Optional.ofNullable(route);
     }
 
     /**
@@ -94,7 +131,13 @@ public final class ServerRequest {
         return pathParams;
     }
 
+    /**
+     * @throws BadRequestException on malformed percent-encoding or too many parameters
+     */
     public QueryParameters queryParams() {
+        if (queryParams == null) {
+            queryParams = QueryParameters.parse(exchange.getRequestURI().getRawQuery());
+        }
         return queryParams;
     }
 
@@ -105,6 +148,15 @@ public final class ServerRequest {
 
     public InetSocketAddress remoteAddress() {
         return exchange.getRemoteAddress();
+    }
+
+    public <T> void setAttribute(AttributeKey<T> key, T value) {
+        // Class.cast checks at runtime what the generic signature promises at compile time.
+        attributes.put(key, key.type().cast(Objects.requireNonNull(value, "value")));
+    }
+
+    public <T> Optional<T> attribute(AttributeKey<T> key) {
+        return Optional.ofNullable(attributes.get(key)).map(key.type()::cast);
     }
 
     /**
@@ -139,6 +191,10 @@ public final class ServerRequest {
         }
     }
 
+    public String bodyAsString() {
+        return new String(bodyBytes(), StandardCharsets.UTF_8);
+    }
+
     /** Reads and throws away at most {@code limit} bytes. */
     private static void discard(InputStream in, long limit) throws IOException {
         byte[] buffer = new byte[8192];
@@ -147,10 +203,6 @@ public final class ServerRequest {
         while (remaining > 0 && (read = in.read(buffer, 0, (int) Math.min(buffer.length, remaining))) != -1) {
             remaining -= read;
         }
-    }
-
-    public String bodyAsString() {
-        return new String(bodyBytes(), StandardCharsets.UTF_8);
     }
 
     private static long parseContentLength(String value) {
@@ -163,6 +215,6 @@ public final class ServerRequest {
 
     @Override
     public String toString() {
-        return method + " " + path();
+        return rawMethod() + " " + rawPath();
     }
 }

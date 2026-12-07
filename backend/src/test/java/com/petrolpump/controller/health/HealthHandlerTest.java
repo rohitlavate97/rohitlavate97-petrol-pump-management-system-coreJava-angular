@@ -3,7 +3,6 @@ package com.petrolpump.controller.health;
 import com.petrolpump.config.ApplicationInfo;
 import com.petrolpump.enums.Environment;
 import com.petrolpump.server.FakeHttpExchange;
-import com.petrolpump.server.HttpMethod;
 import com.petrolpump.server.ServerRequest;
 import com.petrolpump.server.ServerResponse;
 import org.junit.jupiter.api.DisplayName;
@@ -14,7 +13,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
-import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -43,7 +41,7 @@ class HealthHandlerTest {
         clock.advance(Duration.ofSeconds(90));
 
         ServerResponse response = handler.handle(
-                new ServerRequest(new FakeHttpExchange("GET", HealthHandler.PATH), HttpMethod.GET, Map.of(), 1024));
+                new ServerRequest(new FakeHttpExchange("GET", HealthHandler.PATH), 1024));
 
         assertEquals(200, response.status());
         ServerResponse.SuccessBody body = assertInstanceOf(ServerResponse.SuccessBody.class, response.body());

@@ -10,7 +10,6 @@ import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 
 /**
  * The single JDK {@link HttpHandler} registered with the server (context {@code /}).
@@ -57,22 +56,21 @@ public final class RootHandler implements HttpHandler {
 
     /** Produces the response; never throws, so the caller always has something to write. */
     private ServerResponse respond(HttpExchange exchange, String rawMethod, String rawPath) {
+        ServerRequest request = new ServerRequest(exchange, maxBodyBytes);
         try {
-            Optional<HttpMethod> method = HttpMethod.from(rawMethod);
-            if (method.isEmpty()) {
-                return ServerResponse.error(501, "NOT_IMPLEMENTED", "Method " + rawMethod + " is not supported");
-            }
+            HttpMethod method = request.method();
             List<String> segments = RequestPath.segments(rawPath);
-            return switch (router.resolve(method.get(), segments)) {
-                case RouteMatch.Found(Route route, Map<String, String> params) ->
-                        invoke(route, new ServerRequest(exchange, method.get(), params, maxBodyBytes));
+            return switch (router.resolve(method, segments)) {
+                case RouteMatch.Found(Route route, Map<String, String> params) -> {
+                    request.bindRoute(route, params);
+                    yield invoke(route, request);
+                }
                 case RouteMatch.MethodNotAllowed notAllowed ->
                         ServerResponse.error(405, "METHOD_NOT_ALLOWED",
-                                        "Method " + rawMethod + " is not allowed for " + exchange.getRequestURI().getPath())
+                                        "Method " + rawMethod + " is not allowed for " + request.path())
                                 .withHeader("Allow", notAllowed.allowHeader());
                 case RouteMatch.NotFound() ->
-                        ServerResponse.error(404, "ROUTE_NOT_FOUND",
-                                "No endpoint for " + rawMethod + " " + exchange.getRequestURI().getPath());
+                        ServerResponse.error(404, "ROUTE_NOT_FOUND", "No endpoint for " + rawMethod + " " + request.path());
             };
         } catch (ApiException e) {
             // Expected client error: no stack trace needed.
