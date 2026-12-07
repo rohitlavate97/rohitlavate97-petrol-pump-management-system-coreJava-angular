@@ -252,3 +252,73 @@ Step by step:
 - **Shutdown:** the JVM shutdown hook stops accepting connections, gives in-flight
   requests `server.shutdown-grace-seconds` to finish, shuts down the executor, then
   closes the connection pool.
+
+## 4. Frontend–backend communication
+
+### Contract
+
+- **Transport:** REST over HTTP(S), JSON bodies, UTF-8.
+- **Base path:** `/api/v1`. Breaking changes would go to `/api/v2`.
+- **Envelope:** every response uses `ApiResponse` (success) or `ErrorResponse` (failure);
+  see [API_DOCUMENTATION.md](API_DOCUMENTATION.md).
+- **Money and quantities** are JSON numbers produced from `BigDecimal` on the server.
+  The frontend only displays them; totals, taxes and stock are always computed by the
+  backend, so JavaScript floating-point rounding can never change a stored amount.
+- **Dates:** ISO-8601 — `2026-11-16` for dates, `2026-11-16T10:00:00+05:30` for instants.
+- **Correlation:** the backend returns `X-Request-Id`; the frontend shows it on error
+  screens so a user-reported problem can be found in the logs.
+
+### Angular side (Phases 21–24)
+
+| Concern | Angular mechanism |
+|---------|-------------------|
+| HTTP calls | One `HttpClient`-based service per feature (`FuelCategoryApi`, ...) |
+| Attach access token | Functional `HttpInterceptor` adds `Authorization: Bearer ...` |
+| Expired token | Interceptor catches `401 TOKEN_EXPIRED`, refreshes once, replays the request |
+| Error display | Error interceptor maps `ErrorResponse.code` to user messages / form field errors |
+| Route protection | `CanActivate` guards using the user's roles |
+| State | Signals for view state, RxJS for request streams |
+
+### Authentication flow
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant UI as Angular app
+    participant API as Backend
+    participant DB as PostgreSQL
+
+    UI->>API: POST /auth/login {username, password}
+    API->>DB: load user, verify BCrypt hash
+    API->>DB: store hashed refresh token
+    API-->>UI: 200 {accessToken (15 min)} + Set-Cookie refreshToken (HttpOnly)
+    UI->>API: GET /fuel-categories (Authorization: Bearer accessToken)
+    API-->>UI: 200 data
+    Note over UI,API: ...access token expires...
+    UI->>API: GET /sales (expired token)
+    API-->>UI: 401 TOKEN_EXPIRED
+    UI->>API: POST /auth/refresh (cookie sent automatically)
+    API->>DB: validate and rotate refresh token
+    API-->>UI: 200 new accessToken + new refresh cookie
+    UI->>API: retry GET /sales
+    API-->>UI: 200 data
+    UI->>API: POST /auth/logout
+    API->>DB: revoke refresh token
+    API-->>UI: 204, cookie cleared
+```
+
+Token storage decisions (detailed in Phase 7):
+
+- **Access token** — short-lived JWT, kept **in memory** (an Angular signal), never in
+  `localStorage`, so an XSS bug cannot read a long-lived credential from storage.
+- **Refresh token** — opaque random value in an `HttpOnly; Secure; SameSite=Strict`
+  cookie scoped to `/api/v1/auth`. Only its SHA-256 hash is stored in the database.
+  Each refresh **rotates** it; reuse of an old token revokes the whole token family.
+- A page reload calls `/auth/refresh` to obtain a new access token silently.
+
+### CORS
+
+- Production: same origin via Nginx — CORS is not exercised.
+- Development: the Angular proxy makes calls same-origin as well.
+- The backend's CORS middleware still allows a configurable origin list (never `*`
+  together with credentials) for Postman, mobile clients or a split deployment.
