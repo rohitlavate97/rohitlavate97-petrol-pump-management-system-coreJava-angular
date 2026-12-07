@@ -71,7 +71,8 @@ class DefaultUserProfileServiceTest {
                         "TANK_READ", "TANK_MANAGE", "TANK_CALIBRATE", "STOCK_ADJUST",
                         "DISPENSER_READ", "DISPENSER_MANAGE", "DISPENSER_STATUS",
                         "METER_READING_RECORD", "METER_READING_READ", "METER_READING_REVIEW",
-                        "SUPPLIER_READ", "SUPPLIER_MANAGE", "PURCHASE_READ", "PURCHASE_ORDER_MANAGE"),
+                        "SUPPLIER_READ", "SUPPLIER_MANAGE", "PURCHASE_READ", "PURCHASE_ORDER_MANAGE",
+                        "PURCHASE_RECEIVE", "PURCHASE_PAYMENT_MANAGE"),
                 service.currentUser(principal).permissions());
     }
 }

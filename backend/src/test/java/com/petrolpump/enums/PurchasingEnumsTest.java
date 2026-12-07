@@ -10,12 +10,27 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class PurchasingEnumsTest {
 
     @Test
-    @DisplayName("SupplierStatus and PurchaseOrderStatus match V13 CHECK constraints")
+    @DisplayName("SupplierStatus, PurchaseOrderStatus and PaymentStatus match V13/V14 CHECK constraints")
     void matchesMigration() throws Exception {
         assertEquals(MigrationSql.names(SupplierStatus.class),
                 MigrationSql.lastCheckValues("suppliers_status_check", "status"));
         assertEquals(MigrationSql.names(PurchaseOrderStatus.class),
                 MigrationSql.lastCheckValues("purchase_orders_status_check", "status"));
+        assertEquals(MigrationSql.names(PaymentStatus.class),
+                MigrationSql.lastCheckValues("fuel_purchases_payment_status_check", "payment_status"));
+    }
+
+    @Test
+    @DisplayName("PaymentStatus transitions allow settling unpaid/partial invoices and block reopening PAID ones")
+    void paymentTransitions() {
+        assertTrue(PaymentStatus.UNPAID.isPayable());
+        assertTrue(PaymentStatus.UNPAID.canTransitionTo(PaymentStatus.PARTIALLY_PAID));
+        assertTrue(PaymentStatus.UNPAID.canTransitionTo(PaymentStatus.PAID));
+        assertTrue(PaymentStatus.PARTIALLY_PAID.canTransitionTo(PaymentStatus.PAID));
+        assertTrue(PaymentStatus.PAID.canTransitionTo(PaymentStatus.PAID));
+        assertFalse(PaymentStatus.PAID.isPayable());
+        assertFalse(PaymentStatus.PAID.canTransitionTo(PaymentStatus.UNPAID));
+        assertFalse(PaymentStatus.PAID.canTransitionTo(PaymentStatus.PARTIALLY_PAID));
     }
 
     @Test

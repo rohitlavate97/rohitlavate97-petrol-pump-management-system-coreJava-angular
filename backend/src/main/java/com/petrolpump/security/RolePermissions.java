@@ -31,15 +31,16 @@ public final class RolePermissions {
                 Permission.DISPENSER_READ, Permission.DISPENSER_MANAGE, Permission.DISPENSER_STATUS,
                 Permission.METER_READING_RECORD, Permission.METER_READING_READ, Permission.METER_READING_REVIEW,
                 Permission.SUPPLIER_READ, Permission.SUPPLIER_MANAGE,
-                Permission.PURCHASE_READ, Permission.PURCHASE_ORDER_MANAGE));
+                Permission.PURCHASE_READ, Permission.PURCHASE_ORDER_MANAGE,
+                Permission.PURCHASE_RECEIVE, Permission.PURCHASE_PAYMENT_MANAGE));
         // Managers dip the tanks daily, maintain the charts and book the differences they find,
-        // take faulty equipment out of service, and manage suppliers and purchase orders.
+        // take faulty equipment out of service, and manage suppliers, orders and fuel deliveries.
         grants.put(RoleCode.MANAGER, EnumSet.of(Permission.USER_READ,
                 Permission.FUEL_READ, Permission.FUEL_PRICE_HISTORY_READ, Permission.TANK_READ, Permission.TANK_CALIBRATE,
                 Permission.STOCK_ADJUST, Permission.DISPENSER_READ, Permission.DISPENSER_STATUS,
                 Permission.METER_READING_RECORD, Permission.METER_READING_READ, Permission.METER_READING_REVIEW,
                 Permission.SUPPLIER_READ, Permission.SUPPLIER_MANAGE,
-                Permission.PURCHASE_READ, Permission.PURCHASE_ORDER_MANAGE));
+                Permission.PURCHASE_READ, Permission.PURCHASE_ORDER_MANAGE, Permission.PURCHASE_RECEIVE));
         // Employees need current prices at the pump.
         // Attendants read the nozzle meters each shift, so they see the nozzles too - but correcting a
         // reading is a manager's review.

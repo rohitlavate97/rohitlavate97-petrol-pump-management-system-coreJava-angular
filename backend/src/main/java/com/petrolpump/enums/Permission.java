@@ -56,5 +56,9 @@ public enum Permission {
     /** View purchase orders and fuel deliveries. */
     PURCHASE_READ,
     /** Create, edit, submit and cancel purchase orders. */
-    PURCHASE_ORDER_MANAGE
+    PURCHASE_ORDER_MANAGE,
+    /** Receive fuel deliveries into tanks and record purchase invoices (Phase 12B, V14). */
+    PURCHASE_RECEIVE,
+    /** Update supplier payment status on fuel purchases (Phase 12B, V14). */
+    PURCHASE_PAYMENT_MANAGE
 }

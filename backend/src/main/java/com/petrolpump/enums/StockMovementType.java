@@ -15,6 +15,13 @@ public enum StockMovementType {
             return signedQuantity.signum() >= 0;
         }
     },
+    /** Fuel delivery received from a supplier (Phase 12B); positive. */
+    PURCHASE {
+        @Override
+        public boolean allowsSignOf(BigDecimal signedQuantity) {
+            return signedQuantity.signum() > 0;
+        }
+    },
     /** More fuel measured than the books show (temperature expansion, meter drift); positive. */
     ADJUSTMENT_GAIN {
         @Override

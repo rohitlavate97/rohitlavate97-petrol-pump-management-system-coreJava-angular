@@ -21,6 +21,10 @@ class StockMovementTypeTest {
         assertTrue(StockMovementType.OPENING.allowsSignOf(NONE), "an empty tank opens with 0 L");
         assertFalse(StockMovementType.OPENING.allowsSignOf(OUT));
 
+        assertTrue(StockMovementType.PURCHASE.allowsSignOf(IN));
+        assertFalse(StockMovementType.PURCHASE.allowsSignOf(NONE));
+        assertFalse(StockMovementType.PURCHASE.allowsSignOf(OUT));
+
         assertTrue(StockMovementType.ADJUSTMENT_GAIN.allowsSignOf(IN));
         assertFalse(StockMovementType.ADJUSTMENT_GAIN.allowsSignOf(NONE));
         assertFalse(StockMovementType.ADJUSTMENT_GAIN.allowsSignOf(OUT));
@@ -34,6 +38,7 @@ class StockMovementTypeTest {
     @DisplayName("only gains and losses are adjustments")
     void adjustments() {
         assertFalse(StockMovementType.OPENING.isAdjustment());
+        assertFalse(StockMovementType.PURCHASE.isAdjustment());
         assertTrue(StockMovementType.ADJUSTMENT_GAIN.isAdjustment());
         assertTrue(StockMovementType.ADJUSTMENT_LOSS.isAdjustment());
     }
