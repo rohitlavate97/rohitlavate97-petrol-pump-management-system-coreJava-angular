@@ -139,7 +139,7 @@ class AuthenticationHttpTest {
         assertTrue(response.body().contains("\"username\":\"asha.k\""), response.body());
         assertTrue(response.body().contains("\"roles\":[\"EMPLOYEE\"]"), response.body());
         assertTrue(response.body().contains("\"permissions\":[\"FUEL_READ\",\"DISPENSER_READ\",\"METER_READING_RECORD\","
-                + "\"METER_READING_READ\"]"), response.body());
+                + "\"METER_READING_READ\",\"SALE_RECORD\",\"SALE_READ\"]"), response.body());
     }
 
     @Test

@@ -145,7 +145,7 @@ class StockMovementControllerTest {
     @Test
     @DisplayName("malformed dates, types and ids are 400 before the service runs")
     void badParameters() {
-        for (String query : new String[] {"from=30-11-2026", "to=2026-02-30", "type=SALE", "from=yesterday"}) {
+        for (String query : new String[] {"from=30-11-2026", "to=2026-02-30", "type=UNKNOWN", "from=yesterday"}) {
             assertEquals(400, call("GET", "/api/v1/fuel-tanks/4/stock-movements?" + query, null).status(), query);
         }
         assertEquals(400, call("GET", "/api/v1/fuel-tanks/4/stock-movements/abc", null).status());
