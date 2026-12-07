@@ -1,7 +1,13 @@
 package com.petrolpump.repository.user;
 
 import com.petrolpump.entity.User;
+import com.petrolpump.enums.RoleCode;
+import com.petrolpump.paging.Page;
+import com.petrolpump.paging.PageRequest;
 import com.petrolpump.repository.CrudRepository;
+
+import com.petrolpump.paging.Page;
+import com.petrolpump.paging.PageRequest;
 
 import java.time.Instant;
 import java.util.Optional;
@@ -20,6 +26,20 @@ public interface UserRepository extends CrudRepository<User, Long> {
     boolean existsByUsername(String username);
 
     boolean existsByEmail(String email);
+
+    /** One page of non-deleted users matching the criteria, sorted by whitelisted fields. */
+    Page<User> search(UserSearchCriteria criteria, PageRequest request);
+
+    /** Active (not deleted, status ACTIVE) users holding {@code role}. */
+    long countActiveWithRole(RoleCode role);
+
+    /**
+     * Locks the {@code roles} row of {@code role} until the current transaction ends
+     * ({@code SELECT ... FOR UPDATE}). Transactions that change who holds a privileged role take
+     * this lock first, so they run one at a time - two administrators demoting each other at the
+     * same moment can't leave the system without a SUPER_ADMIN. Must be called inside a transaction.
+     */
+    void lockRole(RoleCode role);
 
     /**
      * Atomically counts one failed login; when the count reaches {@code threshold}, locks the account

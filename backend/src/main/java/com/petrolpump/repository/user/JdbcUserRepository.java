@@ -183,6 +183,54 @@ public final class JdbcUserRepository implements UserRepository {
     }
 
     @Override
+    public Page<User> search(UserSearchCriteria criteria, PageRequest request) {
+        StringBuilder conditions = new StringBuilder();
+        List<Object> params = new ArrayList<>();
+        if (criteria.role() != null) {
+            // EXISTS, not a join filter: the aggregated role list must still show all roles.
+            conditions.append("""
+                     AND EXISTS (SELECT 1 FROM user_roles fur JOIN roles fr ON fr.id = fur.role_id
+                                  WHERE fur.user_id = u.id AND fr.code = ?)""");
+            params.add(criteria.role());
+        }
+        if (criteria.status() != null) {
+            conditions.append(" AND u.status = ?");
+            params.add(criteria.status());
+        }
+        if (criteria.term() != null) {
+            // A user typing "a_b" means the characters a, _, b - not "a, any character, b".
+            String pattern = "%" + escapeLike(criteria.term()) + "%";
+            conditions.append(" AND (u.username LIKE ? ESCAPE '\\' OR u.email LIKE ? ESCAPE '\\'"
+                    + " OR lower(u.full_name) LIKE ? ESCAPE '\\')");
+            params.add(pattern);
+            params.add(pattern);
+            params.add(pattern);
+        }
+        Object[] args = params.toArray();
+        return jdbc.queryPage(SELECT_USERS + conditions + GROUP_BY,
+                "SELECT count(*) FROM users u WHERE u.deleted_at IS NULL" + conditions, USER_ROW, request, SORT_FIELDS, args);
+    }
+
+    /** Escapes LIKE wildcards so user input matches literally (escape character: backslash). */
+    static String escapeLike(String value) {
+        return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+    }
+
+    @Override
+    public long countActiveWithRole(RoleCode role) {
+        return jdbc.queryForLong("""
+                SELECT count(*) FROM users u
+                  JOIN user_roles ur ON ur.user_id = u.id
+                  JOIN roles r ON r.id = ur.role_id
+                 WHERE r.code = ? AND u.status = 'ACTIVE' AND u.deleted_at IS NULL""", role);
+    }
+
+    @Override
+    public void lockRole(RoleCode role) {
+        jdbc.queryForLong("SELECT id FROM roles WHERE code = ? FOR UPDATE", role);
+    }
+
+    @Override
     public boolean existsById(Long id) {
         return jdbc.queryForLong("SELECT count(*) FROM users WHERE id = ? AND deleted_at IS NULL", id) > 0;
     }

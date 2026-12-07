@@ -17,6 +17,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 
 /**
@@ -95,9 +96,14 @@ public class InMemoryRepository<T extends BaseEntity> implements CrudRepository<
 
     @Override
     public Page<T> findAll(PageRequest request) {
+        return page(entity -> true, request);
+    }
+
+    /** One page of the entities matching {@code filter}, sorted like {@link #findAll(PageRequest)}. */
+    protected Page<T> page(Predicate<T> filter, PageRequest request) {
         // Snapshot first: the map may change while we sort; the page and its total are then
         // computed from one consistent view.
-        List<T> snapshot = List.copyOf(store.values());
+        List<T> snapshot = store.values().stream().filter(filter).toList();
         List<T> content = snapshot.stream()
                 .sorted(comparator(request.sort()))
                 .skip(request.offset())

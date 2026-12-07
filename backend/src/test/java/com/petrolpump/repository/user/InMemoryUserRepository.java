@@ -1,11 +1,16 @@
 package com.petrolpump.repository.user;
 
 import com.petrolpump.entity.User;
+import com.petrolpump.enums.RoleCode;
+import com.petrolpump.enums.UserStatus;
 import com.petrolpump.exception.DataIntegrityViolationException;
+import com.petrolpump.paging.Page;
+import com.petrolpump.paging.PageRequest;
 import com.petrolpump.repository.InMemoryRepository;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -53,6 +58,25 @@ public class InMemoryUserRepository extends InMemoryRepository<User> implements 
         User user = findById(userId).orElseThrow();
         user.recordSuccessfulLogin(at);
         super.save(user);
+    }
+
+    @Override
+    public Page<User> search(UserSearchCriteria criteria, PageRequest request) {
+        return page(user -> (criteria.role() == null || user.hasRole(criteria.role()))
+                && (criteria.status() == null || user.status() == criteria.status())
+                && (criteria.term() == null || user.username().contains(criteria.term())
+                    || user.email().contains(criteria.term())
+                    || user.fullName().toLowerCase(Locale.ROOT).contains(criteria.term())), request);
+    }
+
+    @Override
+    public long countActiveWithRole(RoleCode role) {
+        return findAll().stream().filter(user -> user.status() == UserStatus.ACTIVE && user.hasRole(role)).count();
+    }
+
+    /** No-op: the fake's tests are single-threaded; the real lock is tested against PostgreSQL. */
+    @Override
+    public void lockRole(RoleCode role) {
     }
 
     @Override
