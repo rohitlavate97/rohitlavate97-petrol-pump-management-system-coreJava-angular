@@ -1,0 +1,97 @@
+package com.petrolpump;
+
+import com.petrolpump.config.ApplicationProperties;
+import com.petrolpump.controller.health.HealthController;
+import com.petrolpump.exception.ConfigurationException;
+import com.petrolpump.server.HttpMethod;
+import com.petrolpump.server.RequestPath;
+import com.petrolpump.server.RouteMatch;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class ApplicationContextTest {
+
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-11-20T04:30:00Z"), ZoneOffset.UTC);
+
+    private static ApplicationContext context() {
+        return new ApplicationContext(ApplicationProperties.of(PetrolPumpApplicationTest.testProperties(0)), CLOCK);
+    }
+
+    @Test
+    @DisplayName("wires configuration, services, controllers, router and pipeline")
+    void wiring() {
+        ApplicationContext context = context();
+
+        assertEquals("PPMS", context.applicationInfo().name());
+        assertTrue(context.controllers().stream().anyMatch(HealthController.class::isInstance));
+        assertInstanceOf(RouteMatch.Found.class,
+                context.router().resolve(HttpMethod.GET, RequestPath.segments(HealthController.PATH)));
+        assertSame(context.router(), context.pipeline().router());
+        assertSame(context.jsonCodec(), context.pipeline().jsonCodec());
+        assertSame(CLOCK, context.pipeline().clock());
+        assertEquals("diskSpace", context.healthService().health().components().get(0).name());
+    }
+
+    @Test
+    @DisplayName("components are singletons within a context")
+    void singletons() {
+        ApplicationContext context = context();
+
+        assertSame(context.healthService(), context.healthService());
+        assertSame(context.httpServer(), context.httpServer());
+    }
+
+    @Test
+    @DisplayName("invalid configuration fails while building the context")
+    void invalidConfiguration() {
+        assertThrows(ConfigurationException.class,
+                () -> new ApplicationContext(ApplicationProperties.of(Map.of("app.name", "PPMS")), CLOCK));
+    }
+
+    @Test
+    @DisplayName("managed resources close in reverse order, once")
+    void closesInReverseOrder() {
+        ApplicationContext context = context();
+        List<String> closed = new ArrayList<>();
+        context.manage(() -> closed.add("dataSource"));
+        context.manage(() -> closed.add("scheduler"));
+
+        context.close();
+        context.close();
+
+        assertEquals(List.of("scheduler", "dataSource"), closed);
+    }
+
+    @Test
+    @DisplayName("a failing close does not stop the others; failures are reported together")
+    void closeFailures() {
+        ApplicationContext context = context();
+        List<String> closed = new ArrayList<>();
+        context.manage(() -> closed.add("first"));
+        context.manage(() -> {
+            throw new IllegalStateException("second failed");
+        });
+        context.manage(() -> {
+            throw new IllegalStateException("third failed");
+        });
+
+        IllegalStateException failure = assertThrows(IllegalStateException.class, context::close);
+
+        assertEquals(List.of("first"), closed);
+        assertEquals("third failed", failure.getCause().getMessage());
+        assertEquals("second failed", failure.getSuppressed()[0].getMessage());
+    }
+}

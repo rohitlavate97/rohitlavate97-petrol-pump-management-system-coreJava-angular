@@ -1,11 +1,7 @@
 package com.petrolpump;
 
-import com.petrolpump.config.ApplicationInfo;
 import com.petrolpump.config.ApplicationProperties;
-import com.petrolpump.config.CorsConfig;
-import com.petrolpump.config.ServerConfig;
 import com.petrolpump.enums.Environment;
-import com.petrolpump.enums.ExecutorType;
 import com.petrolpump.exception.ConfigurationException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -17,8 +13,8 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.util.HashMap;
 import java.util.Map;
-import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -30,12 +26,17 @@ class PetrolPumpApplicationTest {
 
     private PetrolPumpApplication application;
 
+    static Map<String, String> testProperties(int port) {
+        Map<String, String> properties = new HashMap<>(Map.of(
+                "app.name", "PPMS", "app.version", "test", "app.environment", "test",
+                "server.host", "127.0.0.1", "server.port", Integer.toString(port),
+                "server.thread-pool-size", "2", "server.queue-capacity", "10", "server.shutdown-grace-seconds", "0",
+                "cors.allowed-origins", "http://localhost:4200"));
+        return properties;
+    }
+
     private static PetrolPumpApplication newApplication(int port) {
-        return new PetrolPumpApplication(
-                new ApplicationInfo("PPMS", "test", Environment.TEST),
-                new ServerConfig("127.0.0.1", port, ExecutorType.PLATFORM, 2, 10, 0, 0),
-                new CorsConfig(Set.of("http://localhost:4200"), CorsConfig.DEFAULT_METHODS,
-                        CorsConfig.DEFAULT_ALLOWED_HEADERS, CorsConfig.DEFAULT_EXPOSED_HEADERS, true, 600));
+        return PetrolPumpApplication.fromProperties(ApplicationProperties.of(testProperties(port)));
     }
 
     @BeforeEach
@@ -48,41 +49,41 @@ class PetrolPumpApplicationTest {
         application.stop();
     }
 
-    @Test
-    @DisplayName("start runs the HTTP server and serves the health endpoint")
-    void startServesHealth() throws Exception {
-        application.start();
-
-        HttpResponse<String> response = HttpClient.newHttpClient().send(
-                HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + application.port() + "/api/v1/health")).build(),
-                HttpResponse.BodyHandlers.ofString());
-
-        assertTrue(application.isRunning());
-        assertEquals(200, response.statusCode());
-        assertTrue(response.body().contains("\"application\":\"PPMS\""));
-    }
-
-    @Test
-    @DisplayName("the running application applies the global middleware")
-    void middlewareIsWired() throws Exception {
-        application.start();
-
-        HttpResponse<String> response = HttpClient.newHttpClient().send(
-                HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + application.port() + "/api/v1/health"))
+    private HttpResponse<String> get(String path) throws Exception {
+        return HttpClient.newHttpClient().send(
+                HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + application.port() + path))
                         .header("Origin", "http://localhost:4200")
                         .build(),
                 HttpResponse.BodyHandlers.ofString());
+    }
 
+    @Test
+    @DisplayName("start serves the health endpoint through the full pipeline")
+    void startServesHealth() throws Exception {
+        application.start();
+
+        HttpResponse<String> response = get("/api/v1/health");
+
+        assertTrue(application.isRunning());
+        assertEquals(200, response.statusCode(), response.body());
+        assertTrue(response.body().contains("\"application\":\"PPMS\""));
+        assertTrue(response.body().contains("\"name\":\"diskSpace\""));
         assertTrue(response.headers().firstValue("X-Request-Id").isPresent());
         assertEquals("nosniff", response.headers().firstValue("X-Content-Type-Options").orElse(""));
         assertEquals("http://localhost:4200", response.headers().firstValue("Access-Control-Allow-Origin").orElse(""));
     }
 
     @Test
-    @DisplayName("starting twice is rejected")
-    void doubleStartRejected() {
+    @DisplayName("lifecycle: NEW -> RUNNING -> STOPPED, no restart")
+    void lifecycle() {
+        assertEquals(PetrolPumpApplication.State.NEW, application.state());
         application.start();
+        assertEquals(PetrolPumpApplication.State.RUNNING, application.state());
+        assertThrows(IllegalStateException.class, application::start);
 
+        application.stop();
+
+        assertEquals(PetrolPumpApplication.State.STOPPED, application.state());
         assertThrows(IllegalStateException.class, application::start);
     }
 
@@ -90,30 +91,27 @@ class PetrolPumpApplicationTest {
     @DisplayName("stop is idempotent and safe before start")
     void stopIsIdempotent() {
         assertDoesNotThrow(application::stop);
-
-        application.start();
-        application.stop();
-        application.stop();
-
+        assertDoesNotThrow(application::stop);
         assertFalse(application.isRunning());
     }
 
     @Test
-    @DisplayName("failed start (port in use) leaves the application not running")
-    void failedStartResetsState() {
+    @DisplayName("failed start (port in use) leaves the application stopped")
+    void failedStartStops() {
         application.start();
         PetrolPumpApplication second = newApplication(application.port());
 
         assertThrows(UncheckedIOException.class, second::start);
-        assertFalse(second.isRunning());
+        assertEquals(PetrolPumpApplication.State.STOPPED, second.state());
     }
 
     @Test
     @DisplayName("builds from properties")
     void fromProperties() {
-        PetrolPumpApplication app = PetrolPumpApplication.fromProperties(ApplicationProperties.of(Map.of(
-                "app.name", "PPMS", "app.version", "0.1.0", "app.environment", "prod",
-                "server.port", "9090")));
+        Map<String, String> properties = testProperties(9090);
+        properties.put("app.environment", "prod");
+
+        PetrolPumpApplication app = PetrolPumpApplication.fromProperties(ApplicationProperties.of(properties));
 
         assertEquals(Environment.PROD, app.applicationInfo().environment());
         assertEquals(9090, app.serverConfig().port());

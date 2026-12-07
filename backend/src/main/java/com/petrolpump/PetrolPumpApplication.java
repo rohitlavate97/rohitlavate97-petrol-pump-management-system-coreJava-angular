@@ -2,132 +2,103 @@ package com.petrolpump;
 
 import com.petrolpump.config.ApplicationInfo;
 import com.petrolpump.config.ApplicationProperties;
-import com.petrolpump.config.CorsConfig;
 import com.petrolpump.config.ServerConfig;
-import com.petrolpump.controller.health.HealthController;
 import com.petrolpump.exception.ConfigurationException;
-import com.petrolpump.middleware.CorsMiddleware;
-import com.petrolpump.middleware.RequestContextMiddleware;
-import com.petrolpump.middleware.SecurityHeadersMiddleware;
-import com.petrolpump.server.HttpPipeline;
-import com.petrolpump.server.HttpServerApplication;
-import com.petrolpump.server.Router;
-import com.petrolpump.service.health.DefaultHealthService;
-import com.petrolpump.service.health.DiskSpaceHealthIndicator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.UncheckedIOException;
-import java.nio.file.Path;
-import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.List;
 import java.util.Objects;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * Application entry point and lifecycle owner.
+ * Entry point and lifecycle owner. All wiring lives in {@link ApplicationContext}; this class
+ * only starts and stops it.
  *
- * <p>Dependencies are passed in through the constructor (manual dependency injection),
- * so the class can be created in tests without touching files or the environment.
- * Route registration moves into a dedicated composition root in Phase 5.
+ * <p>Lifecycle: {@code NEW -> RUNNING -> STOPPED}. Not restartable: a stopped application has
+ * closed its resources. Transitions use {@code compareAndSet}, so concurrent calls from the
+ * main thread and the JVM shutdown-hook thread are safe.
  */
 public final class PetrolPumpApplication {
 
     private static final Logger log = LoggerFactory.getLogger(PetrolPumpApplication.class);
 
-    private final ApplicationInfo applicationInfo;
-    private final ServerConfig serverConfig;
-    private final HttpServerApplication httpServer;
+    enum State { NEW, RUNNING, STOPPED }
 
-    // compareAndSet makes start/stop safe if called from several threads
-    // (e.g. main thread and the JVM shutdown-hook thread at the same time).
-    private final AtomicBoolean running = new AtomicBoolean(false);
+    private final ApplicationContext context;
+    private final AtomicReference<State> state = new AtomicReference<>(State.NEW);
     private volatile Instant startedAt;
 
-    public PetrolPumpApplication(ApplicationInfo applicationInfo, ServerConfig serverConfig, CorsConfig corsConfig) {
-        this.applicationInfo = Objects.requireNonNull(applicationInfo, "applicationInfo");
-        this.serverConfig = Objects.requireNonNull(serverConfig, "serverConfig");
-        this.httpServer = new HttpServerApplication(serverConfig, pipeline(applicationInfo, corsConfig));
+    public PetrolPumpApplication(ApplicationContext context) {
+        this.context = Objects.requireNonNull(context, "context");
     }
 
-    /** Static factory: builds the application from resolved configuration. */
+    /** Static factory: builds the whole application from resolved configuration. */
     public static PetrolPumpApplication fromProperties(ApplicationProperties properties) {
-        return new PetrolPumpApplication(
-                ApplicationInfo.from(properties), ServerConfig.from(properties), CorsConfig.from(properties));
+        return new PetrolPumpApplication(new ApplicationContext(properties));
     }
 
     /**
-     * Global middleware order matters - the first is the outermost:
-     * request context (id, MDC, access log) sees the final status of everything below it;
-     * security headers cover every response including CORS preflights and errors;
-     * CORS answers preflights before routing.
-     */
-    private static HttpPipeline pipeline(ApplicationInfo applicationInfo, CorsConfig corsConfig) {
-        return HttpPipeline.builder(router(applicationInfo))
-                .globalMiddleware(new RequestContextMiddleware())
-                .globalMiddleware(new SecurityHeadersMiddleware())
-                .globalMiddleware(new CorsMiddleware(corsConfig))
-                .build();
-    }
-
-    private static Router router(ApplicationInfo applicationInfo) {
-        Router.Builder routes = Router.builder();
-        new HealthController(new DefaultHealthService(applicationInfo, Clock.systemUTC(),
-                List.of(new DiskSpaceHealthIndicator(Path.of("."), DiskSpaceHealthIndicator.DEFAULT_THRESHOLD_BYTES))))
-                .registerRoutes(routes);
-        return routes.build();
-    }
-
-    /**
-     * Starts the HTTP server. The server's non-daemon dispatcher thread keeps the JVM
-     * alive after {@code main} returns.
+     * Starts the HTTP server. Its non-daemon dispatcher thread keeps the JVM alive after
+     * {@code main} returns.
+     *
+     * @throws IllegalStateException if already started or stopped
      */
     public void start() {
-        if (!running.compareAndSet(false, true)) {
-            throw new IllegalStateException("Application is already running");
+        if (!state.compareAndSet(State.NEW, State.RUNNING)) {
+            throw new IllegalStateException("Application cannot start from state " + state.get());
         }
         startedAt = Instant.now();
-        log.info("Starting {} v{} [{}] on Java {}",
-                applicationInfo.name(), applicationInfo.version(),
-                applicationInfo.environment(), Runtime.version());
-        log.info("Server configuration: {}", serverConfig);
+        ApplicationInfo info = context.applicationInfo();
+        log.info("Starting {} v{} [{}] on Java {}", info.name(), info.version(), info.environment(), Runtime.version());
+        log.info("Server configuration: {}", context.serverConfig());
         try {
-            httpServer.start();
+            context.httpServer().start();
         } catch (RuntimeException e) {
-            running.set(false);
+            state.set(State.STOPPED);
+            context.close();
             throw e;
         }
-        log.info("{} started in {} ms", applicationInfo.name(),
-                Duration.between(startedAt, Instant.now()).toMillis());
+        log.info("{} started in {} ms", info.name(), Duration.between(startedAt, Instant.now()).toMillis());
     }
 
-    /** Idempotent: safe to call more than once and from the shutdown hook. */
+    /** Idempotent: safe to call more than once, before start, and from the shutdown hook. */
     public void stop() {
-        if (!running.compareAndSet(true, false)) {
-            return;
+        if (state.compareAndSet(State.RUNNING, State.STOPPED)) {
+            context.httpServer().stop();
+            context.close();
+            log.info("Stopped {} after {} ms", context.applicationInfo().name(),
+                    Duration.between(startedAt, Instant.now()).toMillis());
+        } else if (state.compareAndSet(State.NEW, State.STOPPED)) {
+            context.close();
         }
-        httpServer.stop();
-        long uptimeMillis = Duration.between(startedAt, Instant.now()).toMillis();
-        log.info("Stopped {} after {} ms", applicationInfo.name(), uptimeMillis);
     }
 
     public boolean isRunning() {
-        return running.get();
+        return state.get() == State.RUNNING;
+    }
+
+    State state() {
+        return state.get();
     }
 
     /** Actual HTTP port (useful when configured with port 0). */
     public int port() {
-        return httpServer.port();
+        return context.httpServer().port();
+    }
+
+    public ApplicationContext context() {
+        return context;
     }
 
     public ApplicationInfo applicationInfo() {
-        return applicationInfo;
+        return context.applicationInfo();
     }
 
     public ServerConfig serverConfig() {
-        return serverConfig;
+        return context.serverConfig();
     }
 
     public static void main(String[] args) {
