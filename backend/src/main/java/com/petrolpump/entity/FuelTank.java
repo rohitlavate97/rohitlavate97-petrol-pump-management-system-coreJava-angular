@@ -108,6 +108,14 @@ public final class FuelTank extends BaseEntity {
         this.minThresholdLitres = threshold(litres(newThreshold, "minimum threshold"), capacityLitres);
     }
 
+    /** @throws IllegalStateException unless the tank is empty: a tank can't hold two fuels */
+    public void changeFuelCategory(long newFuelCategoryId) {
+        if (newFuelCategoryId != fuelCategoryId && !isEmpty()) {
+            throw new IllegalStateException("only an empty tank can change its fuel");
+        }
+        this.fuelCategoryId = newFuelCategoryId;
+    }
+
     public void changeNumber(String newNumber) {
         this.tankNumber = normalizeNumber(newNumber);
     }
