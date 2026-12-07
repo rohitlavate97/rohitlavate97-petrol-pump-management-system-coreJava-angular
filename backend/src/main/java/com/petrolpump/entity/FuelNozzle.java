@@ -84,6 +84,27 @@ public final class FuelNozzle extends BaseEntity {
         this.status = Objects.requireNonNull(newStatus, "newStatus");
     }
 
+    /**
+     * Moves the totalizer forward to a recorded reading (opening or closing a shift).
+     *
+     * @throws IllegalArgumentException if the reading is behind the current one
+     */
+    public void advanceMeterTo(BigDecimal reading) {
+        BigDecimal checked = meterReading(reading, "meter reading");
+        if (checked.compareTo(currentMeterReading) < 0) {
+            throw new IllegalArgumentException("meter reading " + checked + " is behind the current " + currentMeterReading);
+        }
+        this.currentMeterReading = checked;
+    }
+
+    /**
+     * Sets the totalizer after a manager corrected the latest reading; it may move back, but never
+     * below the reading the nozzle was fitted with.
+     */
+    public void correctMeterTo(BigDecimal reading) {
+        restoreCurrentMeterReading(reading);
+    }
+
     /** Used by the restorer only: the stored reading may be ahead of the opening one. */
     void restoreCurrentMeterReading(BigDecimal reading) {
         BigDecimal checked = meterReading(reading, "current meter reading");

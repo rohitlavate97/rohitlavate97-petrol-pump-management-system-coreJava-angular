@@ -64,4 +64,18 @@ class FuelNozzleTest {
         assertThrows(IllegalArgumentException.class, () -> FuelNozzleRestorer.restore(5, 1, 2, 3, new BigDecimal("100"),
                 new BigDecimal("99.999"), NozzleStatus.ACTIVE, AT, AT));
     }
+
+    @Test
+    @DisplayName("readings move the totalizer forward only; a correction may move it back, never below the fitted reading")
+    void meter() {
+        FuelNozzle nozzle = new FuelNozzle(1, 1, 3, new BigDecimal("100"));
+
+        nozzle.advanceMeterTo(new BigDecimal("150.5"));
+        assertEquals(new BigDecimal("150.500"), nozzle.currentMeterReading());
+        assertThrows(IllegalArgumentException.class, () -> nozzle.advanceMeterTo(new BigDecimal("150.499")));
+
+        nozzle.correctMeterTo(new BigDecimal("120"));
+        assertEquals(new BigDecimal("120.000"), nozzle.currentMeterReading());
+        assertThrows(IllegalArgumentException.class, () -> nozzle.correctMeterTo(new BigDecimal("99.999")));
+    }
 }

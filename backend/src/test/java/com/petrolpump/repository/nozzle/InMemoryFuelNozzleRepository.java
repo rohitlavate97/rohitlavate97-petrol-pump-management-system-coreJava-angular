@@ -3,10 +3,12 @@ package com.petrolpump.repository.nozzle;
 import com.petrolpump.entity.FuelNozzle;
 import com.petrolpump.enums.NozzleStatus;
 import com.petrolpump.exception.DataIntegrityViolationException;
+import com.petrolpump.exception.ResourceNotFoundException;
 import com.petrolpump.paging.Page;
 import com.petrolpump.paging.PageRequest;
 import com.petrolpump.repository.InMemoryRepository;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.util.Comparator;
 import java.util.List;
@@ -54,6 +56,13 @@ public class InMemoryFuelNozzleRepository extends InMemoryRepository<FuelNozzle>
         return page(n -> (dispenserId == null || n.dispenserId() == dispenserId)
                 && (tankId == null || n.tankId() == tankId)
                 && (status == null || n.status() == status), request);
+    }
+
+    @Override
+    public void updateMeterReading(long id, BigDecimal reading) {
+        FuelNozzle nozzle = findById(id).orElseThrow(() -> new ResourceNotFoundException("FuelNozzle", id));
+        nozzle.correctMeterTo(reading);   // same rule as the schema: never below the opening reading
+        super.save(nozzle);
     }
 
     @Override

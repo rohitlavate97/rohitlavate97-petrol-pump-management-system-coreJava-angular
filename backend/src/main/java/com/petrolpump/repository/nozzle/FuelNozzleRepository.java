@@ -8,6 +8,7 @@ import com.petrolpump.paging.Sort;
 import com.petrolpump.paging.SortFields;
 import com.petrolpump.repository.CrudRepository;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 
@@ -32,4 +33,10 @@ public interface FuelNozzleRepository extends CrudRepository<FuelNozzle, Long> {
     Page<FuelNozzle> search(Long dispenserId, Long tankId, NozzleStatus status, PageRequest request);
 
     boolean existsByNumber(long dispenserId, int nozzleNumber, Long excludingId);
+
+    /**
+     * Stores the totalizer (meter readings, Phase 11C); {@link #save} never writes it. Call with the
+     * nozzle row locked. The schema refuses a value below the opening reading.
+     */
+    void updateMeterReading(long id, BigDecimal reading);
 }

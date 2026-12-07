@@ -10,6 +10,7 @@ import com.petrolpump.repository.jdbc.Columns;
 import com.petrolpump.repository.jdbc.JdbcTemplate;
 import com.petrolpump.repository.jdbc.RowMapper;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -37,7 +38,7 @@ public final class JdbcFuelNozzleRepository implements FuelNozzleRepository {
         this.clock = Objects.requireNonNull(clock, "clock");
     }
 
-    /** The meter readings are not updated here: the opening one is fixed and 11C owns the current one. */
+    /** The meter readings are not updated here: the opening one is fixed and {@link #updateMeterReading} owns the current one. */
     @Override
     public FuelNozzle save(FuelNozzle nozzle) {
         Objects.requireNonNull(nozzle, "nozzle");
@@ -104,6 +105,15 @@ public final class JdbcFuelNozzleRepository implements FuelNozzleRepository {
     public boolean existsByNumber(long dispenserId, int nozzleNumber, Long excludingId) {
         return jdbc.queryForLong("SELECT count(*) FROM fuel_nozzles" + LIVE + " AND dispenser_id = ? AND nozzle_number = ? AND id <> ?",
                 dispenserId, nozzleNumber, excludingId == null ? -1L : excludingId) > 0;
+    }
+
+    @Override
+    public void updateMeterReading(long id, BigDecimal reading) {
+        int updated = jdbc.update("UPDATE fuel_nozzles SET current_meter_reading = ?, updated_at = ?" + LIVE + " AND id = ?",
+                reading, clock.instant(), id);
+        if (updated == 0) {
+            throw new ResourceNotFoundException("FuelNozzle", id);
+        }
     }
 
     @Override
