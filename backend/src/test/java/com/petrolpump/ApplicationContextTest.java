@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -54,6 +55,7 @@ class ApplicationContextTest {
                 context.healthService().health().components().stream().map(c -> c.name()).toList());
         assertEquals("jdbc:postgresql://localhost:5432/ppms_test", context.databaseConfig().url());
         assertSame(context.jdbcTemplate(), context.jdbcTemplate());
+        assertFalse(context.transactionManager().isActive());
     }
 
     @Test
