@@ -10,8 +10,9 @@ Legend: ✅ done · 🔄 in progress · ⏳ not started
 | 3A Routing | ✅ | 136 tests passing |
 | 3B Middleware & error handling | ✅ | 191 tests passing |
 | 4A JSON & DTOs | ✅ | 218 tests in sandbox; Jackson behaviour to be confirmed by `mvn test` |
-| 4B Validation | ⏳ | Next |
-| 5 – 28 | ⏳ | See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) |
+| 4B Validation | ✅ | 259 tests passing |
+| 5 OOP backend architecture | ⏳ | Next |
+| 6A – 28 | ⏳ | See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) |
 
 ## Phase 1A — Backend scaffold & configuration ✅
 
@@ -122,3 +123,20 @@ Acceptance criteria: all met (see DEVELOPMENT_PLAN.md).
 Verification note: the development sandbox has no access to Maven Central, so Jackson-backed
 tests ran against an API-compatible stand-in there. `mvn clean test` with the real Jackson
 2.18.2 is the authoritative run for this phase.
+
+## Phase 4B — Validation ✅
+
+| Commit | Functionality |
+|--------|---------------|
+| `feat(validation): add composable Rule abstraction` | `Rule<T>`: `of`, `and`, `withMessage` + 5 tests |
+| `feat(validation): add general-purpose validation rules` | `Rules`: presence, strings, bounds, decimals, dates, collections + 10 tests |
+| `feat(validation): add domain rules for codes, fuel, money, phones and GSTIN` | `DomainRules` incl. GSTIN check character + 9 tests |
+| `feat(validation): add Validator builder collecting all field errors` | `Validator`, `ValidationResult`, cross-field, sensitive fields + 8 tests |
+| `feat(validation): validate nested objects and collections with paths` | `nested`, `each` + 5 tests |
+| `feat(server): read and validate request bodies in one call` | `ServerRequest.bodyAs(type, validator)` + 1 test |
+| `test(validation): add validation integration tests over real HTTP` | 3 end-to-end tests |
+| `docs(java): add Phase 4B Core Java concepts` | `docs/CORE_JAVA_CONCEPTS.md` |
+| `docs: update API docs, architecture, plan, progress and changelog for Phase 4B` | This file and related docs |
+
+Acceptance criteria: all met (see DEVELOPMENT_PLAN.md). Validation is plain Java, so every
+test in this phase ran for real in the development sandbox.

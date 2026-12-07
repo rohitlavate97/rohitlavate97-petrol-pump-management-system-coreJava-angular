@@ -5,6 +5,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 
 ## [Unreleased]
 
+### Added — Phase 4B: validation
+- `Rule<T>` functional interface with short-circuiting composition.
+- `Rules`: notNull, notBlank, length (code points), maxLength, matches, oneOf, min/max/between (any `Comparable`), positive, positiveOrZero, maxDecimalPlaces, notInFuture/notInPast (clock-based), notEmpty, maxSize.
+- `DomainRules`: codes, price per litre, litres, amounts, Indian mobile numbers, e-mail, GSTIN with Luhn mod 36 check character.
+- `Validator<T>` builder: all field errors in one pass, one message per field, cross-field checks, sensitive fields, nested objects and collections with paths like `items[1].quantityLitres`.
+- `ServerRequest.bodyAs(type, validator)`: 400 for malformed input, 422 with every field error for invalid values.
+- 41 new tests (259 total).
+
 ### Added — Phase 4A: JSON & DTOs
 - Jackson 2.18.2 (databind + JSR-310) via the Jackson BOM.
 - `JsonCodec`: single shared, strict `ObjectMapper` (ISO-8601 dates with offsets kept, unknown fields / null primitives / fractional ints / trailing content rejected, exact `BigDecimal`); client-safe error messages with JSON paths.

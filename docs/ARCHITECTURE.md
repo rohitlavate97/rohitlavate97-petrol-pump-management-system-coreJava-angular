@@ -380,7 +380,8 @@ petrol-pump-management-system/
 │       │   │   ├── entity/       FuelCategory, FuelTank, Sale, Employee, ...
 │       │   │   ├── dto/          ApiResponse ✔, ErrorResponse ✔, PageResponse ✔, health/ ✔ (4A) + per feature
 │       │   │   ├── mapper/       per-feature entity <-> DTO mappers
-│       │   │   ├── validation/   FieldError ✔ (3B); Validator, ValidationResult, rules (4B)
+│       │   │   ├── validation/   FieldError ✔ (3B); Rule ✔, Rules ✔, DomainRules ✔, Validator ✔,
+│       │   │   │                 ValidationResult ✔ (4B)
 │       │   │   ├── exception/    ConfigurationException ✔, ApiException ✔ and subclasses ✔:
 │       │   │   │                 BadRequest, ResourceNotFound, RouteNotFound, MethodNotAllowed,
 │       │   │   │                 DuplicateResource, BusinessRule, Unauthenticated, TokenExpired,

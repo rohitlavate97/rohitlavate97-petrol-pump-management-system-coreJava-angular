@@ -206,7 +206,51 @@ the field using a JSON path such as `items[0].quantityLitres`:
 | Wrong top-level shape / trailing content | `[1,2]`, `{} {}` | `JSON does not have the expected structure` |
 
 Semantic rules (blank names, negative prices, ...) are validation errors: `422 VALIDATION_FAILED`
-with `fieldErrors` (Phase 4B).
+with `fieldErrors`, described next.
+
+### Validation (Phase 4B)
+
+- All invalid fields are reported in **one** `422` response; each field gets **one** message
+  (the first rule it breaks).
+- `field` is a JSON path: `name`, `supplier.gstin`, `items[1].quantityLitres`, `items[2]`
+  (a `null` list element). Cross-field rules are reported under the field they concern
+  (e.g. `endDate: must not be before startDate`).
+- `rejectedValue` echoes the received value, except for sensitive fields (passwords, tokens),
+  where it is `null`.
+
+Shared field rules used across modules:
+
+| Kind | Rule | Example message |
+|------|------|-----------------|
+| Code | `^[A-Z0-9_]{2,20}$` | `must be 2-20 characters: uppercase letters, digits or underscores` |
+| Price per litre | > 0, ≤ 2 decimals, ≤ 10000 | `must have at most 2 decimal places` |
+| Litres | > 0, ≤ 3 decimals, ≤ 1,000,000 | `must be greater than 0` |
+| Amount (₹) | > 0, ≤ 2 decimals | `must have at most 2 decimal places` |
+| Indian mobile | 10 digits starting 6-9 | `must be a 10-digit Indian mobile number starting with 6-9` |
+| GSTIN | 15-character layout + check character | `has an invalid check character` |
+| E-mail | `local@domain.tld`, ≤ 254 chars | `must be a valid e-mail address` |
+| Text length | Counted in Unicode characters (code points) | `must be between 2 and 50 characters` |
+
+Example (`POST /api/v1/fuel-purchases`):
+
+```json
+{
+  "success": false,
+  "message": "Validation failed",
+  "error": {
+    "code": "VALIDATION_FAILED",
+    "status": 422,
+    "path": "/api/v1/fuel-purchases",
+    "requestId": "0b6f3c1e-7d2a-4c8e-9f41-2a5d7e9c1b30",
+    "fieldErrors": [
+      { "field": "supplier.gstin", "message": "has an invalid check character", "rejectedValue": "27AAPFU0939F1ZW" },
+      { "field": "supplier.portalPassword", "message": "must be between 12 and 128 characters", "rejectedValue": null },
+      { "field": "items[1].quantityLitres", "message": "must have at most 3 decimal places", "rejectedValue": 1.2345 }
+    ]
+  },
+  "timestamp": "2026-11-20T10:00:00+05:30"
+}
+```
 
 ### Data formats
 

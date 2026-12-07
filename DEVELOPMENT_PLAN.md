@@ -145,13 +145,24 @@ Explicitly excluded: Spring (any module), Hibernate/JPA, Lombok.
 
 ## Phase 4B acceptance criteria (validation)
 
-- [ ] Reusable, composable validation rules (not blank, length, pattern, positive, range, scale, past/future date, enum membership) built from functional interfaces
-- [ ] A `Validator<T>` per request type collecting **all** field errors in one pass (not failing on the first)
-- [ ] `ValidationResult` → `ValidationException` → `422 VALIDATION_FAILED` with `fieldErrors` in the documented envelope
-- [ ] Nested and list validation with paths like `items[0].quantityLitres`
-- [ ] Domain-relevant rules ready for upcoming modules: fuel price (positive, max 2 decimals), litres (positive, max 3 decimals), codes (`^[A-Z0-9_]{2,20}$`), Indian phone numbers, GSTIN format
-- [ ] Rejected values for sensitive fields (passwords, tokens) are never echoed
-- [ ] Unit tests per rule and per validator; integration test of a 422 over HTTP
+- [x] Reusable, composable validation rules (not blank, length, pattern, positive, range, scale, past/future date, enum membership) built from functional interfaces
+- [x] A `Validator<T>` per request type collecting **all** field errors in one pass (not failing on the first)
+- [x] `ValidationResult` → `ValidationException` → `422 VALIDATION_FAILED` with `fieldErrors` in the documented envelope
+- [x] Nested and list validation with paths like `items[0].quantityLitres`
+- [x] Domain-relevant rules ready for upcoming modules: fuel price (positive, max 2 decimals), litres (positive, max 3 decimals), codes (`^[A-Z0-9_]{2,20}$`), Indian phone numbers, GSTIN format
+- [x] Rejected values for sensitive fields (passwords, tokens) are never echoed
+- [x] Unit tests per rule and per validator; integration test of a 422 over HTTP
+
+## Phase 5 acceptance criteria (OOP backend architecture)
+
+- [ ] `ApplicationContext` composition root builds every component once, in dependency order, via constructor injection; `PetrolPumpApplication` only starts and stops it
+- [ ] Feature modules plug in through a `Controller` abstraction that registers its own routes
+- [ ] `BaseEntity` (id, audit timestamps) with a documented `equals`/`hashCode` strategy for entities
+- [ ] Generic `CrudRepository<T, ID>` interface and a thread-safe in-memory implementation for tests
+- [ ] `PageRequest` / `Sort` parsed from `page`, `size`, `sort` query parameters with a per-resource sort-field whitelist (400 on unknown fields)
+- [ ] Service layer conventions: interfaces + implementations, no HTTP types, injected `Clock`
+- [ ] Mockito added; example service unit test with mocked repository
+- [ ] SOLID and composition-over-inheritance decisions documented in the Core Java reference
 
 ## Workflow per task
 
