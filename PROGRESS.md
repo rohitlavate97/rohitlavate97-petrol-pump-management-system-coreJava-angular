@@ -19,8 +19,9 @@ Legend: ✅ done · 🔄 in progress · ⏳ not started
 | 7A Identity schema & passwords | ✅ | 422 unit tests + 20 PostgreSQL integration tests (opt-in) |
 | 7B Registration | ✅ | 444 unit tests + 21 PostgreSQL integration tests (opt-in) |
 | 7C Login | ✅ | 470 unit tests + 24 PostgreSQL integration tests (opt-in) |
-| 7D Authentication | ⏳ | Next |
-| 7E – 28 | ⏳ | See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) |
+| 7D Authentication | ✅ | 488 unit tests + 24 PostgreSQL integration tests (opt-in) |
+| 7E Token lifecycle | ⏳ | Next |
+| 8 – 28 | ⏳ | See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) |
 
 ## Phase 1A — Backend scaffold & configuration ✅
 
@@ -305,3 +306,18 @@ Phase 7 was split again before starting: 7C (login), 7D (authentication), 7E (to
 Verification note: JJWT was replaced in the sandbox by a stand-in with real HMAC-SHA256 signing
 and JJWT's exception types, so signature, expiry and claim checks ran for real; `mvn test` with
 the real JJWT and the PostgreSQL tests (`PPMS_TEST_DB_URL`) are the authoritative runs.
+
+## Phase 7D — Authentication ✅
+
+| Commit | Functionality |
+|--------|---------------|
+| `feat(server): add route access metadata, authenticated by default` | `RouteAccess`, `publicGet`/`publicPost` + 3 tests |
+| `feat(middleware): add bearer-token authentication middleware` | `AuthenticationMiddleware`, `Controller.principalOf` + 6 tests (mutation-checked) |
+| `feat(user): add current-user profile service` | `UserProfileService` + 2 tests |
+| `feat(auth): require authentication by default and add GET /api/v1/auth/me` | Public routes marked, middleware installed, `/auth/me` + 2 tests |
+| `test(auth): add authentication end-to-end tests` | 5 HTTP tests with the full middleware stack |
+| `test(auth): extend the full-stack PostgreSQL test to /auth/me` | Opt-in register → login → me |
+| `docs(java): add Phase 7D Core Java concepts` | `docs/CORE_JAVA_CONCEPTS.md` |
+| `docs: update API docs, architecture, README, plan, progress and changelog for Phase 7D` | This file and related docs |
+
+Acceptance criteria: all met.

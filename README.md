@@ -77,6 +77,16 @@ $env:PPMS_JWT_SECRET = [Convert]::ToBase64String((1..32 | ForEach-Object { Get-R
 mvn exec:java
 ```
 
+Try the authentication flow:
+
+```bash
+curl -s -X POST http://localhost:8080/api/v1/auth/register -H "Content-Type: application/json" \
+     -d '{"username":"asha.k","email":"asha@example.in","password":"tanker arrives every tuesday","fullName":"Asha Kulkarni"}'
+TOKEN=$(curl -s -X POST http://localhost:8080/api/v1/auth/login -H "Content-Type: application/json" \
+     -d '{"identifier":"asha.k","password":"tanker arrives every tuesday"}' | sed 's/.*"accessToken":"\([^"]*\)".*/\1/')
+curl -s http://localhost:8080/api/v1/auth/me -H "Authorization: Bearer $TOKEN"
+```
+
 On startup the application connects to PostgreSQL and applies Flyway migrations. If the database
 is unreachable or the password is wrong it stops immediately with a message saying what to check.
 

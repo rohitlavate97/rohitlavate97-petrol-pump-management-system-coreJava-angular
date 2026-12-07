@@ -240,12 +240,23 @@ Phase 7 was split again before 7C: 7C (login), 7D (authentication), 7E (token li
 
 ## Phase 7D acceptance criteria (authentication)
 
-- [ ] Routes declare whether they are public; everything else requires `Authorization: Bearer <token>` (secure by default)
-- [ ] Authentication route middleware verifies the token and stores the `AuthenticatedUser` on the request; missing/invalid → 401 `UNAUTHENTICATED`, expired → 401 `TOKEN_EXPIRED`, both with `WWW-Authenticate: Bearer`
-- [ ] Handlers read the principal through one accessor that fails loudly if called on a public route
-- [ ] `GET /api/v1/auth/me` returns the current user's profile (fresh from the database; a deleted or disabled account is rejected)
-- [ ] Health, register and login are public; CORS preflights keep working without a token
-- [ ] Unit tests for the middleware and route metadata; HTTP tests for the protected-route flow; opt-in PostgreSQL test
+- [x] Routes declare whether they are public; everything else requires `Authorization: Bearer <token>` (secure by default)
+- [x] Authentication route middleware verifies the token and stores the `AuthenticatedUser` on the request; missing/invalid → 401 `UNAUTHENTICATED`, expired → 401 `TOKEN_EXPIRED`, both with `WWW-Authenticate: Bearer`
+- [x] Handlers read the principal through one accessor that fails loudly if called on a public route
+- [x] `GET /api/v1/auth/me` returns the current user's profile (fresh from the database; a deleted or disabled account is rejected)
+- [x] Health, register and login are public; CORS preflights keep working without a token
+- [x] Unit tests for the middleware and route metadata; HTTP tests for the protected-route flow; opt-in PostgreSQL test
+
+## Phase 7E acceptance criteria (token lifecycle)
+
+- [ ] Refresh tokens: 256-bit random values, only their SHA-256 hash stored, 7-day lifetime, delivered as an `HttpOnly; Secure; SameSite=Strict` cookie scoped to `/api/v1/auth`
+- [ ] `POST /api/v1/auth/refresh` rotates the refresh token and issues a new access token; reuse of a rotated token revokes the whole token family (theft detection)
+- [ ] `POST /api/v1/auth/logout` revokes the current refresh token and clears the cookie (idempotent)
+- [ ] `POST /api/v1/auth/password/change` verifies the current password, applies the policy, and revokes all of the user's refresh tokens
+- [ ] Password reset: `forgot` always answers 200 (no account enumeration) and creates a hashed one-time token (30 min); `reset` consumes it once, applies the policy and revokes sessions; the token is delivered through a pluggable notifier (logged in dev, never in prod)
+- [ ] Refresh checks the account is still active, closing the stateless-token gap at each refresh
+- [ ] Expired tokens cleaned up periodically (`ScheduledExecutorService`, stopped on shutdown)
+- [ ] Everything audited without secrets; unit, HTTP and opt-in PostgreSQL tests (including concurrent refresh with the same token)
 
 ## Workflow per task
 

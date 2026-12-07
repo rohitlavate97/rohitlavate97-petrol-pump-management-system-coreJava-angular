@@ -5,6 +5,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 
 ## [Unreleased]
 
+### Added — Phase 7D: authentication
+- Routes are authenticated by default; `publicGet`/`publicPost` mark public ones (health, register, login).
+- `AuthenticationMiddleware`: `Authorization: Bearer` verification, `401 UNAUTHENTICATED` / `TOKEN_EXPIRED` with `WWW-Authenticate`; `Controller.principalOf`.
+- `GET /api/v1/auth/me` with a fresh account check (`UserProfileService`).
+- 18 new unit tests (488 total); the full-stack PostgreSQL test covers register → login → me.
+
+### Changed
+- Existing endpoints other than health, register and login now require a bearer token.
+
 ### Added — Phase 7C: login
 - `POST /api/v1/auth/login` (username or e-mail): HS256 access token (15 min) and profile; one `401 INVALID_CREDENTIALS` for every failure with equalized timing.
 - Temporary lock-out (`V3__login_lockout.sql`, `security.login.*`) with atomic `UPDATE ... RETURNING` counters; hash upgrade on login.

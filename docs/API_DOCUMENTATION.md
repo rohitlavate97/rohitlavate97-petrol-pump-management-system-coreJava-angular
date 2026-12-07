@@ -48,7 +48,7 @@ Actions that are not plain CRUD use a sub-resource verb with `POST`
 |--------|----------|-------|
 | `Content-Type: application/json` | For requests with a body | Case-insensitive; a `charset` parameter, if present, must be UTF-8. Missing or different → `415 UNSUPPORTED_MEDIA_TYPE` |
 | `Accept: application/json` | Optional | Responses are always JSON except exports |
-| `Authorization: Bearer <access-token>` | All endpoints except public ones | Public: health, login, register, refresh, forgot/reset password |
+| `Authorization: Bearer <access-token>` | Every endpoint not marked public (enforced since 7D) | Public: health, register, login (later also refresh, forgot/reset password). Missing/invalid → `401 UNAUTHENTICATED`, expired → `401 TOKEN_EXPIRED`, both with `WWW-Authenticate: Bearer` |
 | `Idempotency-Key: <uuid>` | `POST /sales` | Retrying with the same key returns the original sale |
 | `X-Request-Id` | Optional | 1–64 chars of `A-Z a-z 0-9 . _ -`; echoed back. Missing or malformed → a UUID is generated |
 
@@ -332,7 +332,7 @@ Docker health checks take the instance out of rotation. Any other method → `40
 | POST | `/auth/login` ✅ | Issue access token (7C); refresh cookie added in 7E | Public |
 | POST | `/auth/refresh` | Rotate refresh token, new access token | Public (cookie) |
 | POST | `/auth/logout` | Revoke refresh token | Any authenticated |
-| GET | `/auth/me` | Current user, roles, permissions | Any authenticated |
+| GET | `/auth/me` ✅ | Current user's profile (7D; permissions added in 8) | Any authenticated |
 | POST | `/auth/password/change` | Change own password | Any authenticated |
 | POST | `/auth/password/forgot` | Start reset; always returns 200 | Public |
 | POST | `/auth/password/reset` | Complete reset with one-time token | Public |
@@ -420,6 +420,28 @@ temporarily locked or disabled account — so responses don't reveal which accou
 After 5 wrong passwords (`security.login.max-failed-attempts`) the account is locked for
 15 minutes (`security.login.lockout-minutes`). Every attempt is audited (`LOGIN_SUCCEEDED` /
 `LOGIN_FAILED` with the reason).
+
+#### Authentication (Phase 7D)
+
+Every endpoint requires `Authorization: Bearer <accessToken>` unless it is explicitly public
+(health, register, login). The scheme is case-insensitive. CORS preflight requests never need a
+token.
+
+| Situation | Response |
+|-----------|----------|
+| No `Authorization` header, wrong scheme (`Basic ...`), malformed or forged token | `401 UNAUTHENTICATED`, `WWW-Authenticate: Bearer` |
+| Token expired | `401 TOKEN_EXPIRED`, `WWW-Authenticate: Bearer` — refresh and retry (7E) |
+| Unknown path | `404` (routing runs before authentication) |
+
+#### `GET /api/v1/auth/me` (Phase 7D)
+
+Authenticated. Returns the caller's current profile, read fresh from the database
+(`Cache-Control: no-store`). A token that is still valid stops working here as soon as the
+account is disabled, locked by an administrator or deleted (`401 UNAUTHENTICATED`).
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/v1/auth/me
+```
 
 ### Users and roles — Phase 8
 

@@ -224,8 +224,9 @@ Step by step:
    with the wrong method → `405` with an `Allow` header. Each route carries metadata:
    public or protected, and the permission it requires.
 6. **Route middleware** uses that metadata:
-   1. *Authentication* — on protected routes, verify `Authorization: Bearer <JWT>` and
-      attach the authenticated principal; otherwise `401`.
+   1. *Authentication* (implemented in 7D) — routes are authenticated unless registered as
+      public; verify `Authorization: Bearer <JWT>` and attach the `AuthenticatedUser`;
+      otherwise `401`.
    2. *Authorization* — check the route's required permission against the principal's
       roles; otherwise `403`.
 
@@ -387,14 +388,14 @@ petrol-pump-management-system/
 │       │   │   │                 RequestHandler ✔, ServerRequest ✔, ServerResponse ✔ (3A);
 │       │   │   │                 AttributeKey ✔, Middleware ✔, MiddlewareChain ✔, HttpPipeline ✔,
 │       │   │   │                 ExceptionMapper ✔ (3B); ResponseWriter ✔ (4A)
-│       │   │   ├── middleware/   RequestContextMiddleware ✔, SecurityHeadersMiddleware ✔,
+│       │   │   ├── middleware/   RequestContextMiddleware ✔, SecurityHeadersMiddleware ✔, AuthenticationMiddleware ✔ (7D),
 │       │   │   │                 CorsMiddleware ✔ (3B),
 │       │   │   │                 AuthenticationMiddleware (7B), AuthorizationMiddleware (8),
 │       │   │   │                 RateLimitMiddleware (26)
 │       │   │   ├── controller/   Controller ✔, health/ ✔ (5A), auth/ ✔ (7B), fuel/, tank/, dispenser/, purchase/, sale/,
 │       │   │   │                 employee/, attendance/, leave/, feedback/, expense/,
 │       │   │   │                 dashboard/, report/
-│       │   │   ├── service/      health/ ✔ (5A), auth/ ✔, audit/ ✔, RequestMetadata ✔ (7B); same feature sub-packages
+│       │   │   ├── service/      health/ ✔ (5A), auth/ ✔, audit/ ✔, RequestMetadata ✔ (7B), user/ ✔ (7D); ...
 │       │   │   ├── repository/   CrudRepository ✔ (5B); feature sub-packages +
 │       │   │   │                 jdbc/: JdbcTemplate ✔, RowMapper ✔, Columns ✔, SqlParameters ✔,
 │       │   │   │                 ConnectionProvider ✔, SqlExceptionTranslator ✔ (6B); TransactionManager ✔,
