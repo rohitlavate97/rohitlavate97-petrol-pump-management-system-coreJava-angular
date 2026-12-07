@@ -189,11 +189,19 @@ Step by step:
 3. **Single entry handler.** One root `HttpHandler` bound to `/` receives every request.
    (Registering one `HttpContext` per endpoint would scatter routing logic and cannot
    express path parameters.)
-4. **Global filters** run for every request, before routing:
-   1. *Request context* — assign or propagate `X-Request-Id`, put it in the logging MDC,
-      start a timer.
-   2. *CORS* — answer `OPTIONS` preflight requests immediately; add CORS headers.
-   3. *Rate limiting* (Phase 26) — reject floods with `429`.
+4. **Global middleware** runs for every request, before routing (implemented in Phase 3B,
+   outermost first):
+   1. *Request context* — accept a well-formed `X-Request-Id` or generate one, put it in the
+      logging MDC, echo it, and write the access-log line with the final status.
+   2. *Security headers* — `nosniff`, `X-Frame-Options`, CSP, `Cache-Control: no-store` on
+      every response, errors included.
+   3. *CORS* — answer preflight requests immediately; add CORS headers for allowed origins.
+   4. *Rate limiting* (Phase 26) — reject floods with `429`.
+
+   Below the global middleware sits the **exception boundary**: any exception thrown by
+   routing, route middleware or a handler is converted by the `ExceptionMapper` into an error
+   response *there*, so it still travels back out through the global middleware and gets the
+   request id and headers.
 5. **Routing.** The router matches HTTP method and path template
    (`/api/v1/sales/{id}`) and extracts path parameters. Unknown path → `404`; known path
    with the wrong method → `405` with an `Allow` header. Each route carries metadata:
@@ -227,16 +235,20 @@ Step by step:
 
 | Exception (Phases 3B–8) | Status | Error code |
 |-------------------------|--------|------------|
-| `MalformedRequestException` (bad JSON, bad parameter type) | 400 | `BAD_REQUEST` |
+| `BadRequestException` (bad JSON, bad parameter type) | 400 | `BAD_REQUEST` |
 | `ValidationException` | 422 | `VALIDATION_FAILED` |
-| `AuthenticationException` / expired token | 401 | `UNAUTHENTICATED` / `TOKEN_EXPIRED` |
+| `UnauthenticatedException` / `TokenExpiredException` | 401 | `UNAUTHENTICATED` / `TOKEN_EXPIRED` |
 | `AccessDeniedException` | 403 | `ACCESS_DENIED` |
-| `ResourceNotFoundException` / no route | 404 | `RESOURCE_NOT_FOUND` / `ROUTE_NOT_FOUND` |
-| Route exists, method not allowed | 405 | `METHOD_NOT_ALLOWED` |
+| `ResourceNotFoundException` / `RouteNotFoundException` | 404 | `RESOURCE_NOT_FOUND` / `ROUTE_NOT_FOUND` |
+| `MethodNotAllowedException` (adds `Allow`) | 405 | `METHOD_NOT_ALLOWED` |
+| `PayloadTooLargeException` | 413 | `PAYLOAD_TOO_LARGE` |
 | `DuplicateResourceException` (unique violation) | 409 | `DUPLICATE_RESOURCE` |
 | `BusinessRuleException` (e.g. insufficient stock) | 409 | rule-specific, e.g. `INSUFFICIENT_STOCK` |
 | `RateLimitExceededException` | 429 | `RATE_LIMITED` |
+| `NotImplementedException` (unknown HTTP method) | 501 | `NOT_IMPLEMENTED` |
 | Anything else | 500 | `INTERNAL_ERROR` (generic message only) |
+
+All of these extend `ApiException`; the mapping lives in one place, `server/ExceptionMapper`.
 
 ### Threading model
 
@@ -348,12 +360,15 @@ petrol-pump-management-system/
 │       │   │   ├── PetrolPumpApplication.java          ✔ entry point
 │       │   │   ├── ApplicationContext.java             (5)  composition root
 │       │   │   ├── config/       ApplicationProperties ✔, ServerConfig ✔, ApplicationInfo ✔,
-│       │   │   │                 DatabaseConfig (6A), SecurityConfig (7B), CorsConfig (3B)
+│       │   │   │                 CorsConfig ✔ (3B), DatabaseConfig (6A), SecurityConfig (7B)
 │       │   │   ├── server/       HttpServerApplication ✔, ServerExecutors ✔, NamedThreadFactory ✔,
 │       │   │   │                 RootHandler ✔, HttpResponses ✔ (2); Router ✔, Route ✔, RouteMatch ✔,
 │       │   │   │                 PathTemplate ✔, RequestPath ✔, QueryParameters ✔, HttpMethod ✔,
-│       │   │   │                 RequestHandler ✔, ServerRequest ✔, ServerResponse ✔ (3A)
-│       │   │   ├── middleware/   RequestContextFilter, CorsMiddleware (3B),
+│       │   │   │                 RequestHandler ✔, ServerRequest ✔, ServerResponse ✔ (3A);
+│       │   │   │                 AttributeKey ✔, Middleware ✔, MiddlewareChain ✔, HttpPipeline ✔,
+│       │   │   │                 ExceptionMapper ✔ (3B)
+│       │   │   ├── middleware/   RequestContextMiddleware ✔, SecurityHeadersMiddleware ✔,
+│       │   │   │                 CorsMiddleware ✔ (3B),
 │       │   │   │                 AuthenticationMiddleware (7B), AuthorizationMiddleware (8),
 │       │   │   │                 RateLimitMiddleware (26)
 │       │   │   ├── controller/   health/ ✔, auth/, fuel/, tank/, dispenser/, purchase/, sale/,
@@ -365,9 +380,11 @@ petrol-pump-management-system/
 │       │   │   ├── entity/       FuelCategory, FuelTank, Sale, Employee, ...
 │       │   │   ├── dto/          ApiResponse, ErrorResponse, PageResponse (4A) + per feature
 │       │   │   ├── mapper/       per-feature entity <-> DTO mappers
-│       │   │   ├── validation/   Validator, ValidationResult, FieldError, rules (4B)
-│       │   │   ├── exception/    ConfigurationException ✔, ApiException ✔, BadRequestException ✔,
-│       │   │   │                 PayloadTooLargeException ✔, rest of hierarchy + ExceptionMapper (3B)
+│       │   │   ├── validation/   FieldError ✔ (3B); Validator, ValidationResult, rules (4B)
+│       │   │   ├── exception/    ConfigurationException ✔, ApiException ✔ and subclasses ✔:
+│       │   │   │                 BadRequest, ResourceNotFound, RouteNotFound, MethodNotAllowed,
+│       │   │   │                 DuplicateResource, BusinessRule, Unauthenticated, TokenExpired,
+│       │   │   │                 AccessDenied, Validation, PayloadTooLarge, NotImplemented
 │       │   │   ├── security/     JwtService, PasswordService, AuthService,
 │       │   │   │                 RefreshTokenService, AuthenticatedUser (7A–7C)
 │       │   │   ├── util/         EnumParser ✔, JsonWriter ✔ (until 4A), JsonMapper (4A), DateTimeUtils

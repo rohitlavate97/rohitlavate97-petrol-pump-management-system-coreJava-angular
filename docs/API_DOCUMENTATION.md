@@ -50,7 +50,7 @@ Actions that are not plain CRUD use a sub-resource verb with `POST`
 | `Accept: application/json` | Optional | Responses are always JSON except exports |
 | `Authorization: Bearer <access-token>` | All endpoints except public ones | Public: health, login, register, refresh, forgot/reset password |
 | `Idempotency-Key: <uuid>` | `POST /sales` | Retrying with the same key returns the original sale |
-| `X-Request-Id` | Optional | Echoed back; generated if absent |
+| `X-Request-Id` | Optional | 1–64 chars of `A-Z a-z 0-9 . _ -`; echoed back. Missing or malformed → a UUID is generated |
 
 Request bodies are limited to 1 MB (`413 Payload Too Large`).
 
@@ -129,6 +129,33 @@ internal details and stack traces are never returned.
 | `PAYLOAD_TOO_LARGE` | 413 | Request body over 1 MB |
 | `RATE_LIMITED` | 429 | Too many requests |
 | `NOT_IMPLEMENTED` | 501 | Unsupported HTTP method |
+| `CORS_REJECTED` | 403 | CORS preflight from a disallowed origin, method or header |
+
+### Response headers (Phase 3B)
+
+Every response, including errors, carries:
+
+| Header | Value |
+|--------|-------|
+| `X-Request-Id` | Correlation id (also in the error body as `error.requestId` and in every server log line) |
+| `X-Content-Type-Options` | `nosniff` |
+| `X-Frame-Options` | `DENY` |
+| `Content-Security-Policy` | `default-src 'none'; frame-ancestors 'none'` |
+| `Referrer-Policy` | `no-referrer` |
+| `Cache-Control` | `no-store` (unless an endpoint sets its own) |
+
+Plus, by status: `Allow` on `405`, `WWW-Authenticate: Bearer` on `401`, `Location` on `201`.
+
+### CORS
+
+- Allowed origins come from `cors.allowed-origins` (default `http://localhost:4200`); matching is exact.
+- Preflight (`OPTIONS` + `Access-Control-Request-Method`) → `204` with `Access-Control-Allow-Origin`
+  (the request's origin, never `*`), `-Allow-Methods`, `-Allow-Headers`
+  (`Authorization, Content-Type, X-Request-Id, Idempotency-Key`), `-Max-Age`, `-Allow-Credentials: true`.
+  Disallowed origin, method or header → `403 CORS_REJECTED`.
+- Actual requests from allowed origins get `Access-Control-Allow-Origin`, `-Allow-Credentials` and
+  `Access-Control-Expose-Headers: X-Request-Id, Location`; other origins get no CORS headers.
+- `Vary: Origin` on every response to a request that carried an `Origin`.
 | `INTERNAL_ERROR` | 500 | Unexpected error |
 
 ### Pagination, sorting and filtering

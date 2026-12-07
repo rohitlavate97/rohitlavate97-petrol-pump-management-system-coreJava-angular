@@ -5,6 +5,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 
 ## [Unreleased]
 
+### Added — Phase 3B: middleware & error handling
+- Middleware chain and `HttpPipeline`: global middleware → exception boundary → routing → route middleware → handler.
+- `RequestContextMiddleware`: validated or generated `X-Request-Id`, SLF4J MDC (`%X{requestId}` in every log line), access log.
+- `SecurityHeadersMiddleware`: `nosniff`, `X-Frame-Options`, CSP, `Referrer-Policy`, `Cache-Control: no-store`.
+- `CorsMiddleware` + `CorsConfig` (`cors.*` properties): exact origin allow-list, preflight handling, `403 CORS_REJECTED`.
+- Full `ApiException` hierarchy (404, 405, 409, 401, 403, 422, 501) and central `ExceptionMapper`; error bodies include `requestId` and `fieldErrors`.
+- 55 new tests (191 total).
+
+### Changed
+- `ServerRequest` is created before routing: lazy method/query parsing, route bound after matching, typed attributes.
+- `HttpServerApplication` takes an `HttpPipeline`; `PetrolPumpApplication` takes a `CorsConfig`.
+
 ### Added — Phase 3A: routing
 - `Router` with method + path-template matching, path variables, specificity ordering (literal beats variable), HEAD fallback to GET, 405 with `Allow`, 501 for unknown methods, and startup rejection of conflicting routes.
 - `QueryParameters` (UTF-8 decoding, repeated keys, 100-parameter cap) and `RequestPath` (split-then-decode, one trailing slash ignored).

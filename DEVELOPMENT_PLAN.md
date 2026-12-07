@@ -125,14 +125,23 @@ Explicitly excluded: Spring (any module), Hibernate/JPA, Lombok.
 
 ## Phase 3B acceptance criteria (middleware & error handling)
 
-- [ ] `Middleware` abstraction and chain: global filters run before routing, route middleware after
-- [ ] Request-context filter: accept or generate `X-Request-Id`, echo it in responses, put it in the logging MDC
-- [ ] Access logging moved into a filter with method, path, status, duration and request id
-- [ ] CORS middleware with a configurable origin allow-list; `OPTIONS` preflight answered with `204`; credentials never combined with `*`
-- [ ] `ApplicationException` hierarchy: not found, conflict, business rule, validation, unauthenticated, access denied
-- [ ] Central `ExceptionMapper` turning any exception into the documented status, error code and envelope
-- [ ] Security headers on every response (`X-Content-Type-Options`, `Cache-Control` for API responses)
-- [ ] Unit tests for chain ordering and short-circuiting, CORS rules and exception mapping; integration tests over HTTP
+- [x] `Middleware` abstraction and chain: global filters run before routing, route middleware after
+- [x] Request-context filter: accept or generate `X-Request-Id`, echo it in responses, put it in the logging MDC
+- [x] Access logging moved into a filter with method, path, status, duration and request id
+- [x] CORS middleware with a configurable origin allow-list; `OPTIONS` preflight answered with `204`; credentials never combined with `*`
+- [x] `ApiException` hierarchy: not found, conflict, business rule, validation, unauthenticated, access denied
+- [x] Central `ExceptionMapper` turning any exception into the documented status, error code and envelope
+- [x] Security headers on every response (`X-Content-Type-Options`, `Cache-Control` for API responses)
+- [x] Unit tests for chain ordering and short-circuiting, CORS rules and exception mapping; integration tests over HTTP
+
+## Phase 4A acceptance criteria (JSON & DTOs)
+
+- [ ] Jackson (`jackson-databind` + `jackson-datatype-jsr310`) added; a single shared, preconfigured `ObjectMapper` (ISO-8601 dates, `BigDecimal` for decimals, fail on unknown properties, no nulls dropped silently)
+- [ ] `JsonMapper` wrapper: parse request bodies into records; malformed JSON → `400 BAD_REQUEST` with a safe message; wrong `Content-Type` → `415 UNSUPPORTED_MEDIA_TYPE`
+- [ ] Generic response DTOs (`ApiResponse<T>`, `ErrorResponse`, `PageResponse<T>`) as records; the writer serializes them with Jackson
+- [ ] `JsonWriter` stopgap removed; health endpoint and error envelope produce identical JSON as before (contract tests)
+- [ ] Money/quantity round-trip test: `105.50` stays `BigDecimal("105.50")` end to end
+- [ ] Unit tests for (de)serialization edge cases; integration test posting JSON through the real server
 
 ## Workflow per task
 

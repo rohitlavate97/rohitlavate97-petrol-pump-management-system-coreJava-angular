@@ -8,8 +8,9 @@ Legend: ✅ done · 🔄 in progress · ⏳ not started
 | 1B Architecture & design docs | ✅ | Architecture, database, API docs |
 | 2 Core Java HTTP server | ✅ | 64 tests passing; health endpoint live |
 | 3A Routing | ✅ | 136 tests passing |
-| 3B Middleware & error handling | ⏳ | Next |
-| 4A – 28 | ⏳ | See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) |
+| 3B Middleware & error handling | ✅ | 191 tests passing |
+| 4A JSON & DTOs | ⏳ | Next |
+| 4B – 28 | ⏳ | See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) |
 
 ## Phase 1A — Backend scaffold & configuration ✅
 
@@ -81,5 +82,25 @@ Acceptance criteria: all met (see DEVELOPMENT_PLAN.md).
 | `test(server): add routing integration tests over real HTTP` | 10 end-to-end routing tests |
 | `docs(java): add Phase 3A Core Java concepts` | `docs/CORE_JAVA_CONCEPTS.md` |
 | `docs: update API docs, architecture, plan, progress and changelog for Phase 3A` | This file and related docs |
+
+Acceptance criteria: all met (see DEVELOPMENT_PLAN.md).
+
+## Phase 3B — Middleware & error handling ✅
+
+| Commit | Functionality |
+|--------|---------------|
+| `feat(server): make ServerRequest available before routing with typed attributes` | Lazy parsing, `bindRoute`, `AttributeKey<T>`, `NotImplementedException` + 10 tests |
+| `feat(exception): add API exception hierarchy` | 404/405/409/401/403/422 exceptions, `FieldError` + 5 tests |
+| `feat(server): add central exception mapper` | `ExceptionMapper`, error body with requestId and fieldErrors + 9 tests |
+| `feat(server): add middleware chain` | `Middleware`, `MiddlewareChain` + 5 tests |
+| `refactor(server): introduce HttpPipeline with exception boundary and route dispatch` | `HttpPipeline`, slim `RootHandler` + 5 tests |
+| `feat(middleware): add request context middleware with X-Request-Id and MDC` | Request id, MDC, access log + 6 tests |
+| `feat(middleware): add security headers middleware` | 5 security headers + 2 tests |
+| `feat(config): add CORS configuration` | `CorsConfig`, `getList`/`getLong` + 8 tests |
+| `feat(middleware): add CORS middleware with preflight handling` | Preflight + actual-request CORS + 6 tests |
+| `feat(core): wire the middleware pipeline into the application` | Pipeline order in `PetrolPumpApplication` + 1 test |
+| `test(middleware): add middleware integration tests over real HTTP` | 5 end-to-end tests |
+| `docs(java): add Phase 3B Core Java concepts` | `docs/CORE_JAVA_CONCEPTS.md` |
+| `docs: update API docs, architecture, README, plan, progress and changelog for Phase 3B` | This file and related docs |
 
 Acceptance criteria: all met (see DEVELOPMENT_PLAN.md).

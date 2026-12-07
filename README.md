@@ -95,6 +95,9 @@ Resolution order (later wins): properties file → `PPMS_*` environment variable
 | `server.queue-capacity` | `PPMS_SERVER_QUEUE_CAPACITY` | `100` | Requests queued before back-pressure (platform executor) |
 | `server.backlog` | `PPMS_SERVER_BACKLOG` | `0` | Pending connection queue (0 = OS default) |
 | `server.shutdown-grace-seconds` | `PPMS_SERVER_SHUTDOWN_GRACE_SECONDS` | `5` | Drain time on shutdown |
+| `cors.allowed-origins` | `PPMS_CORS_ALLOWED_ORIGINS` | `http://localhost:4200` | Comma-separated browser origins allowed to call the API |
+| `cors.allow-credentials` | `PPMS_CORS_ALLOW_CREDENTIALS` | `true` | Allow cookies cross-origin (`*` origin then forbidden) |
+| `cors.max-age-seconds` | `PPMS_CORS_MAX_AGE_SECONDS` | `3600` | Preflight cache duration |
 
 Logging: `LOG_LEVEL` (default `INFO`) and `LOG_DIR` (default `logs`).
 Secrets are never committed; see `backend/.env.example`.
