@@ -157,15 +157,15 @@ keys only.
 | Area | Phases |
 |------|--------|
 | OOP, SOLID, interfaces, abstract classes, composition | 1A, 3B, 5, 13B |
-| Collections (`HashMap`, `TreeMap`, `Deque`, `PriorityQueue`, `ConcurrentHashMap`) | 3A, 7C, 10A, 10B |
+| Collections (`HashMap`, `TreeMap`, `Deque`, `PriorityQueue`, `ConcurrentHashMap`) | 3A, 7C, 10A, 10B, 10C |
 | Lambdas, functional interfaces, streams, collectors | 3A, 4B, 14, 18, 20A |
 | Generics, wildcards, bounded types | 3A, 4A, 6B |
 | Exceptions, try-with-resources, I/O, NIO | 1A, 2, 3B, 20B |
 | Reflection and annotations | 8 |
-| Records, enums, immutability | 1A, 4A, 11A, 17 |
-| Multithreading, executors, `CompletableFuture`, locks, atomics | 1A, 2, 13C, 16B, 19 |
-| Date and Time API | 11B, 15A, 15B, 16A |
-| JDBC, transactions, isolation, batching, pooling | 6A, 6B, 12B, 13A |
+| Records, enums, immutability | 1A, 4A, 10C, 11A, 17 |
+| Multithreading, executors, `CompletableFuture`, locks, atomics | 1A, 2, 10C, 13C, 16B, 19 |
+| Date and Time API | 10C, 11B, 15A, 15B, 16A |
+| JDBC, transactions, isolation, batching, pooling | 6A, 6B, 10C, 12B, 13A |
 
 ---
 
@@ -1610,3 +1610,61 @@ requires one intact chart.
 ### Validation paths into lists
 `Validator.each` reports errors per element (`points[1].dipMm`), so a client can highlight the exact
 row in a 2000-row chart instead of guessing.
+
+## Phase 10C — Stock movements
+
+### Lost updates and `SELECT ... FOR UPDATE`
+An adjustment is a read-modify-write: read the stock, check it, write stock ± quantity. Two
+transactions doing that at once under READ COMMITTED both read 5000, both write their own result,
+and one change vanishes — a *lost update*. `findByIdForUpdate` takes a row lock at the read, so
+the second transaction waits until the first commits and then reads the new stock. The rule is
+checked against the locked row, which is why the 409 message can quote the real numbers. The
+PostgreSQL test races 200 adjustments from 8 threads (a `CountDownLatch` releases them together)
+and requires the exact final stock and an unbroken ledger chain (each `balance_after` = previous
++ quantity, in id order); a second test races eight 30 L losses against 100 L and requires
+exactly three to win.
+
+**Interview questions**
+1. Name two alternatives to a row lock. *(Optimistic locking with a version column and retry;
+   an atomic `UPDATE ... SET stock = stock - ? WHERE stock >= ?` checking the row count.)*
+2. Why not `SERIALIZABLE` everywhere? *(Correct but aborts conflicting transactions; every caller
+   must retry. A targeted lock is cheaper and simpler here.)*
+3. Why does the ledger write belong in the same transaction? *(Atomicity: a failing ledger insert
+   must undo the stock change — tested by injecting a failing ledger.)*
+
+### `PriorityQueue` for top-k
+"The k most urgent of n tanks" doesn't need a full sort. A `PriorityQueue` ordered *least* urgent
+first, capped at k elements, drops its head whenever it grows to k + 1 — what remains are the k
+most urgent. O(n log k) time, O(k) memory; draining the heap yields least urgent first, so the
+result is reversed. A randomized test (200 rounds, fixed seed) checks it against `sorted().limit(k)`.
+
+**Interview questions**
+1. Is `PriorityQueue`'s iterator ordered? *(No — only `poll()`/`peek()` respect the order.)*
+2. Min-heap or max-heap for "k smallest"? *(A max-heap of size k: the largest of the kept ones
+   is the one to evict.)*
+3. Complexity of `offer`/`poll`/`peek`? *(O(log n), O(log n), O(1).)*
+
+### Comparing ratios exactly
+Urgency is stock ÷ threshold. Dividing `BigDecimal`s needs a scale and rounding, and two close
+ratios could round to the same value. Cross-multiplying compares them exactly:
+`a.stock × b.threshold` vs `b.stock × a.threshold` (thresholds are positive, so the direction of
+the inequality is preserved). `Comparator.thenComparing` adds the tie-breakers (litres, then tank
+number) so the order is total and stable.
+
+### Enums with behaviour
+`StockMovementType` constants override `allowsSignOf` (constant-specific class bodies): OPENING
+≥ 0, GAIN > 0, LOSS < 0 — the same rule as the database's `fuel_stock_transactions_sign_check`.
+`StockAdjustmentDirection` maps a request's direction to a movement type and a signed quantity,
+so the "sign" decision lives in one place.
+
+### Calendar days vs instants
+Timestamps are stored as instants (UTC). "Movements on 30 November" depends on *where*: in India
+that day is `[2026-11-29T18:30Z, 2026-11-30T18:30Z)`. The `Clock` carries the business zone
+(`app.time-zone`); `LocalDate.atStartOfDay(zone)` gives each bound, and `to` is made exclusive with
+`to.plusDays(1)` — half-open ranges never double-count the boundary and also handle days that are
+23 or 25 hours long under DST.
+
+### Precision at the boundary
+`Instant` has nanoseconds; PostgreSQL `TIMESTAMPTZ` keeps microseconds and *rounds* the rest, so
+`23:59:59.9999996` would be stored as the next day. Adjustments truncate to microseconds first
+(`truncatedTo(ChronoUnit.MICROS)`), keeping the response identical to the stored row.
