@@ -289,4 +289,21 @@ class DefaultNozzleServiceTest {
         fit(d1, 1, petrolTank);
         dispenserService.delete(ADMIN, d2, METADATA);
     }
+
+    @Test
+    @DisplayName("a nozzle with an open shift reading can't be removed or moved to another tank (READING_OPEN)")
+    void openReadingPinsTheNozzle() {
+        long id = fit(d1, 1, petrolTank).id();
+        nozzles.openReadingWhen(nozzleId -> nozzleId == id);
+        service.changeStatus(ADMIN, id, NozzleStatus.MAINTENANCE, METADATA);
+
+        assertEquals("READING_OPEN", assertThrows(BusinessRuleException.class,
+                () -> service.update(ADMIN, id, new NozzleRequests.Update(1, dieselTank), METADATA)).errorCode());
+        assertEquals("READING_OPEN", assertThrows(BusinessRuleException.class, () -> service.delete(ADMIN, id, METADATA)).errorCode());
+        assertEquals("D1-N4", service.update(ADMIN, id, new NozzleRequests.Update(4, petrolTank), METADATA).label(),
+                "renumbering stays possible");
+
+        nozzles.openReadingWhen(nozzleId -> false);
+        service.delete(ADMIN, id, METADATA);
+    }
 }

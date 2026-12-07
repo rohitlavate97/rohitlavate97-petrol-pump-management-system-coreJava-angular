@@ -116,6 +116,9 @@ public final class DefaultNozzleService implements NozzleService {
             FuelTank tank = moving ? lockFeedableTank(request.tankId())                         // lock 2: new tank
                     : tanks.findById(current.tankId()).orElseThrow();
             FuelNozzle nozzle = nozzles.findByIdForUpdate(id).orElseThrow(() -> notFound(id));  // lock 3: nozzle
+            if (moving && nozzles.hasOpenReading(id)) {
+                throw readingOpen(dispenser, nozzle, "connecting it to another tank");
+            }
             if (moving && !nozzle.status().allowsTankChange()) {
                 throw new BusinessRuleException("NOZZLE_ACTIVE", "Nozzle " + NozzleMapper.label(dispenser.code(), nozzle.nozzleNumber())
                         + " is selling; set it to MAINTENANCE or INACTIVE before connecting it to another tank");
@@ -155,6 +158,10 @@ public final class DefaultNozzleService implements NozzleService {
     public void delete(AuthenticatedUser actor, long id, RequestMetadata metadata) {
         transactions.runInTransaction(() -> {
             FuelNozzle nozzle = nozzles.findByIdForUpdate(id).orElseThrow(() -> notFound(id));
+            if (nozzles.hasOpenReading(id)) {
+                Dispenser dispenser = dispensers.findById(nozzle.dispenserId()).orElseThrow();
+                throw readingOpen(dispenser, nozzle, "removing it");
+            }
             nozzles.deleteById(id);
             auditLogger.record(new AuditEvent("NOZZLE_DELETED", "FuelNozzle", id, actor.userId(), Map.of(
                     "dispenserId", nozzle.dispenserId(), "nozzleNumber", nozzle.nozzleNumber(), "tankId", nozzle.tankId()), metadata));
@@ -170,6 +177,12 @@ public final class DefaultNozzleService implements NozzleService {
                     + " is inactive; a nozzle can't draw from it");
         }
         return tank;
+    }
+
+    /** A shift's open reading pins the nozzle: its dispensed fuel must come from one tank, through one nozzle. */
+    private static BusinessRuleException readingOpen(Dispenser dispenser, FuelNozzle nozzle, String action) {
+        return new BusinessRuleException("READING_OPEN", "Nozzle " + NozzleMapper.label(dispenser.code(), nozzle.nozzleNumber())
+                + " has an open meter reading; close it before " + action);
     }
 
     private void requireFreeNumber(Dispenser dispenser, int number, Long excludingId) {

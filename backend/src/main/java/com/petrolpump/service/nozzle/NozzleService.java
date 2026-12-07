@@ -36,13 +36,13 @@ public interface NozzleService {
      * Renumbers and/or re-plumbs a nozzle.
      *
      * @throws com.petrolpump.exception.BusinessRuleException (409) NOZZLE_ACTIVE (moving an active nozzle),
-     *                                                        TANK_INACTIVE
+     *                                                        READING_OPEN (moving a nozzle mid-shift), TANK_INACTIVE
      */
     NozzleResponse update(AuthenticatedUser actor, long id, NozzleRequests.Update request, RequestMetadata metadata);
 
     /** Idempotent: setting the current status changes and audits nothing. */
     NozzleResponse changeStatus(AuthenticatedUser actor, long id, NozzleStatus status, RequestMetadata metadata);
 
-    /** Soft delete; frees the number on the dispenser. */
+    /** Soft delete; frees the number on the dispenser. @throws com.petrolpump.exception.BusinessRuleException (409) READING_OPEN */
     void delete(AuthenticatedUser actor, long id, RequestMetadata metadata);
 }

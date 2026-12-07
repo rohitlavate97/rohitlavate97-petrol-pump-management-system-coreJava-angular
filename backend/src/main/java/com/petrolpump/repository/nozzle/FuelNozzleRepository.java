@@ -39,4 +39,7 @@ public interface FuelNozzleRepository extends CrudRepository<FuelNozzle, Long> {
      * nozzle row locked. The schema refuses a value below the opening reading.
      */
     void updateMeterReading(long id, BigDecimal reading);
+
+    /** Whether a shift's meter reading is open on the nozzle (Phase 11C); it then stays where it is. */
+    boolean hasOpenReading(long id);
 }

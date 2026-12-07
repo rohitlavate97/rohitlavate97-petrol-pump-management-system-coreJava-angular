@@ -116,6 +116,12 @@ public final class JdbcFuelNozzleRepository implements FuelNozzleRepository {
         }
     }
 
+    /** Served by the partial unique index nozzle_meter_readings_one_open. */
+    @Override
+    public boolean hasOpenReading(long id) {
+        return jdbc.queryForLong("SELECT count(*) FROM nozzle_meter_readings WHERE nozzle_id = ? AND closing_reading IS NULL", id) > 0;
+    }
+
     @Override
     public List<FuelNozzle> findAll() {
         return jdbc.query("SELECT " + COLUMNS + " FROM fuel_nozzles" + LIVE + " ORDER BY id", ROW);

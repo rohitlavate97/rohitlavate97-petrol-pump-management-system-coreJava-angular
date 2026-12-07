@@ -13,10 +13,14 @@ import java.time.Clock;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.function.LongPredicate;
 
 /** Test fake with the schema's unique index on (dispenser, number) among live nozzles. */
 public class InMemoryFuelNozzleRepository extends InMemoryRepository<FuelNozzle> implements FuelNozzleRepository {
+
+    private LongPredicate openReading = id -> false;
 
     public InMemoryFuelNozzleRepository(Clock clock) {
         super("FuelNozzle", FuelNozzle::new, Map.of(
@@ -63,6 +67,17 @@ public class InMemoryFuelNozzleRepository extends InMemoryRepository<FuelNozzle>
         FuelNozzle nozzle = findById(id).orElseThrow(() -> new ResourceNotFoundException("FuelNozzle", id));
         nozzle.correctMeterTo(reading);   // same rule as the schema: never below the opening reading
         super.save(nozzle);
+    }
+
+    @Override
+    public boolean hasOpenReading(long id) {
+        return openReading.test(id);
+    }
+
+    /** Stands in for the reading query, e.g. {@code id -> readings.findOpenByNozzle(id).isPresent()}. */
+    public InMemoryFuelNozzleRepository openReadingWhen(LongPredicate check) {
+        this.openReading = Objects.requireNonNull(check, "check");
+        return this;
     }
 
     @Override
