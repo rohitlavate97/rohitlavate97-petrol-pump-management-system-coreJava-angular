@@ -162,10 +162,10 @@ keys only.
 | Generics, wildcards, bounded types | 3A, 4A, 6B |
 | Exceptions, try-with-resources, I/O, NIO | 1A, 2, 3B, 20B |
 | Reflection and annotations | 8 |
-| Records, enums, immutability | 1A, 4A, 10C, 11A, 17 |
-| Multithreading, executors, `CompletableFuture`, locks, atomics | 1A, 2, 10C, 11B, 13C, 16B, 19 |
-| Date and Time API | 10C, 11A, 11C, 15A, 15B, 16A |
-| JDBC, transactions, isolation, batching, pooling | 6A, 6B, 10C, 11C, 12B, 13A |
+| Records, enums, immutability | 1A, 4A, 10C, 11A, 11D, 17 |
+| Multithreading, executors, `CompletableFuture`, locks, atomics | 1A, 2, 10C, 11B, 11D, 13C, 16B, 19 |
+| Date and Time API | 10C, 11A, 11C, 11D, 15A, 15B, 16A |
+| JDBC, transactions, isolation, batching, pooling | 6A, 6B, 10C, 11C, 11D, 12B, 13A |
 
 ---
 
@@ -1790,3 +1790,40 @@ computes the same values for responses, and the PostgreSQL test checks they agre
 "At most one open reading per nozzle" is `UNIQUE (nozzle_id) WHERE closing_reading IS NULL`. The
 service checks under the nozzle's row lock (so concurrent opens queue and the second sees the
 first), and the index guarantees it for any writer — eight concurrent opens yield exactly one.
+
+## Phase 11D — Nozzle maintenance
+
+### State machines inside enums and SQL check constraints
+`MaintenanceStatus` models a one-way lifecycle (`IN_PROGRESS` → `COMPLETED` or `CANCELLED`). Each
+constant knows `isOpen()` / `isTerminal()`, and `canTransitionTo(next)` uses an expression `switch`
+to allow leaving `IN_PROGRESS` only once. The database enforces the matching invariant in
+`nozzle_maintenance_logs_state_check`: `IN_PROGRESS` forbids completion/cancellation columns and
+cost, `COMPLETED` requires `completed_at`, `completed_by` and `cost`, and `CANCELLED` requires
+`cancelled_at` and `cancelled_by` with `cost IS NULL`. Entity methods (`complete`, `cancel`) fail
+with `IllegalStateException` on illegal transitions, and the service maps them to `409 Conflict`
+(`MAINTENANCE_NOT_OPEN`).
+
+**Interview questions**
+1. Why put transition rules on the enum/entity instead of only in the service? *(Domain invariants hold regardless of which caller or test constructs or mutates the entity.)*
+2. Why separate `completed_at` and `cancelled_at` instead of overloading one timestamp? *(Querying completed work duration and reporting costs never confuses cancelled logs with finished repairs.)*
+
+### `Duration` arithmetic and ISO-8601 vs numeric projection
+Elapsed maintenance time is `Duration.between(startedAt, completedAt)` when `COMPLETED` (`null`
+otherwise), and per-nozzle summaries combine durations with `Duration::plus` from `Duration.ZERO`.
+Because `JsonCodec` enables `JavaTimeModule` and disables `WRITE_DATES_AS_TIMESTAMPS`, Jackson
+serializes `Duration` as ISO-8601 (`"PT1H15M"`). Exposing both `duration` (`Duration`) and
+`durationMinutes` (`Long`) keeps API responses exact for time math and convenient for UI tables.
+Rounding to whole minutes happens only in the final projection, never before summing (`30s + 30s`
+is `1 minute`, not `0 + 0`).
+
+### PostgreSQL `FILTER (WHERE ...)` aggregates and shared nozzle locks
+`JdbcNozzleMaintenanceRepository` summarizes counts, total duration and total cost in one table
+scan using `count(*) FILTER (WHERE status = ...)`, `SUM(completed_at - started_at) FILTER (...)`
+and `SUM(cost) FILTER (...)`. `EXTRACT(EPOCH FROM ...)` converts the summed SQL `INTERVAL` to
+exact milliseconds (`Duration.ofMillis`), keeping Java and SQL summaries identical even when no
+completed rows match (`COALESCE(..., INTERVAL '0')`).
+
+Across Phases 11B–11D, every service locking a nozzle acquires `fuel_nozzles ... FOR UPDATE`
+*before* any reading or maintenance row (`Nozzle → MeterReading / NozzleMaintenanceLog`), so
+starting maintenance, opening a shift reading, changing nozzle status and deleting a nozzle
+serialize cleanly without deadlocks.
