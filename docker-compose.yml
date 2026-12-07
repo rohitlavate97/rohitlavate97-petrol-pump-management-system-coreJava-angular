@@ -1,0 +1,32 @@
+# Development infrastructure. Start:  docker compose up -d
+#                              Stop:   docker compose down        (data is kept in the volume)
+#                              Reset:  docker compose down -v     (deletes all data)
+# The full stack (backend, frontend, nginx) is added in Phase 27.
+name: ppms
+
+services:
+  postgres:
+    image: postgres:16.6-alpine
+    container_name: ppms-postgres
+    environment:
+      POSTGRES_DB: ppms
+      POSTGRES_USER: ppms
+      # Development only. Override with PPMS_DB_PASSWORD in your shell or a git-ignored .env file.
+      POSTGRES_PASSWORD: ${PPMS_DB_PASSWORD:-ppms_dev_password}
+      TZ: UTC
+    ports:
+      # Bound to localhost only: the database is not reachable from the network.
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - ppms-pgdata:/var/lib/postgresql/data
+      # Scripts here run once, when the data volume is first created.
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ppms -d ppms"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  ppms-pgdata:
