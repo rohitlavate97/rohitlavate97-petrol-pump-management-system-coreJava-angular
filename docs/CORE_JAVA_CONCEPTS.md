@@ -822,3 +822,89 @@ One `XxxMapper` per feature: a final class with static, pure methods (`toEntity`
 `applyUpdate`, `toResponse`). No I/O, no validation, no lookups — those belong to validators
 and services. Mapping is explicit code rather than reflection (no MapStruct/ModelMapper):
 greppable, debuggable and refactor-safe.
+
+---
+
+## Phase 6A — PostgreSQL, connection pooling, migrations
+
+### JDBC is a set of interfaces
+`javax.sql.DataSource`, `java.sql.Connection`, `PreparedStatement`, `ResultSet` are
+**interfaces** in the JDK; the PostgreSQL driver supplies the implementations at runtime (it
+registers itself through `ServiceLoader` via `META-INF/services/java.sql.Driver`). That is why:
+- the driver is a `runtime`-scope Maven dependency — our code never imports it;
+- tests can mock `DataSource` and `Connection` with Mockito and need no database.
+
+**`DataSource` vs `DriverManager`:** `DriverManager.getConnection(url, user, pw)` opens a new
+physical connection every time. A `DataSource` hides *how* connections are obtained — here from
+a pool — so callers don't change when the pool does.
+
+### Connection pooling (HikariCP)
+Opening a PostgreSQL connection costs a TCP handshake, possibly TLS, authentication and a
+server-side process — tens of milliseconds. The pool opens connections once and lends them out;
+`connection.close()` on a pooled connection **returns** it rather than closing it. Hence the rule:
+*every* borrowed connection is closed in try-with-resources — a leak is a connection the pool
+never gets back, and after `maximumPoolSize` leaks every request waits `connectionTimeout` and fails.
+`DatabaseHealthIndicatorTest` verifies the close on every path.
+
+Settings that matter: `maximumPoolSize` (≤ HTTP worker threads: each worker holds at most one),
+`connectionTimeout` (how long a caller waits for a free connection), `maxLifetime` (recycle before
+firewalls/servers cut idle connections), `initializationFailTimeout > 0` (connect at startup:
+**fail fast**).
+
+**Interview questions**
+1. Why not open a connection per request? Why not one shared connection for all threads? *(Cost; and `Connection` is not safe for concurrent use — transactions are per connection.)*
+2. How do you size a pool? *(Small: roughly cores × 2 on the DB side; more connections than the DB can run in parallel only adds contention.)*
+3. What happens when the pool is exhausted?
+
+### Fail fast at startup
+A wrong URL, password or broken migration should stop the application with a clear message, not
+surface as a 500 on the first request an hour later. `PostgresDatabaseFactory` turns low-level
+errors into `DatabaseStartupException` with what to check (`docker compose up -d`,
+`PPMS_DB_PASSWORD`); `main` logs it and exits with status 1. If the pool opened but migration
+failed, the pool is closed before rethrowing (close failures are kept with `addSuppressed`).
+
+### Schema migrations (Flyway)
+- Versioned files `V<n>__<description>.sql`, applied in order, each once.
+- `flyway_schema_history` stores each applied file's **checksum**: editing an applied migration
+  makes startup fail — schema history is immutable; fixes are new versions.
+- PostgreSQL supports **transactional DDL**: a failing migration rolls back completely.
+- `cleanDisabled(true)`: the "drop everything" command is unreachable from the application.
+- A database-free unit test guards names and contiguous versions — a file named `V2_users.sql`
+  (one underscore) is otherwise easy to miss.
+
+**Decision recorded:** the design document originally planned an `updated_at` trigger in V1. It
+was dropped: timestamps are set in Java from the injected `Clock` (`BaseEntity.markUpdated`), so
+tests control time and there is one source of truth; a trigger would silently overwrite the
+application's value with the database server's clock.
+
+### Secrets in configuration
+- No password in `application.properties` (the key exists but is empty); it comes from
+  `PPMS_DB_PASSWORD`, and a missing value fails with a hint.
+- **A record's generated `toString()` prints every component** — including a password.
+  `DatabaseConfig` overrides it and a test asserts the password never appears.
+- `char[]` instead of `String` for passwords (so they can be wiped) is classic advice, but JDBC
+  drivers and HikariCP take `String`, so the practical defences are: don't log, don't commit,
+  don't echo in errors.
+
+### `AutoCloseable.close()` and `InterruptedException`
+`-Xlint:try` warns when a resource's `close()` is declared `throws Exception`, because that
+includes `InterruptedException`, and try-with-resources would swallow the interrupt.
+`Database.close()` declares no checked exception, wraps failures, and re-asserts the interrupt
+flag (`Thread.currentThread().interrupt()`).
+
+### Dependency inversion for infrastructure
+`ApplicationContext` depends on the `DatabaseFactory` interface; production passes
+`PostgresDatabaseFactory`, tests pass `TestDatabases.healthy()` (mocked JDBC). The startup
+*sequence* (open → migrate → close on failure) is tested with lambdas injected in place of
+HikariCP and Flyway — the logic with real decisions is tested without the infrastructure.
+
+### Conditional integration tests
+`@EnabledIfEnvironmentVariable(named = "PPMS_TEST_DB_URL", ...)` runs the PostgreSQL tests only
+where a database is available; everywhere else they are reported as skipped. Unit tests stay
+fast and portable; integration tests stay real.
+
+### A test that passes for the wrong reason is worse than none
+While wiring the context, a test named "closes the database when wiring fails afterwards" turned
+out to fail *before* the database was opened — so it passed without exercising the close. It was
+removed rather than kept as false assurance. Check that a test fails when the behaviour it
+protects is broken.
