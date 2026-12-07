@@ -124,6 +124,7 @@ internal details and stack traces are never returned.
 | `METHOD_NOT_ALLOWED` | 405 | Wrong HTTP method |
 | `DUPLICATE_RESOURCE` | 409 | Unique value already exists |
 | `INSUFFICIENT_STOCK` | 409 | Tank stock lower than requested quantity |
+| `CAPACITY_EXCEEDED` | 409 | A quantity into a tank larger than its free space |
 | `INVALID_STATE_TRANSITION` | 409 | e.g. approving an already rejected leave |
 | `PAYMENT_MISMATCH` | 422 | Payments do not add up to the sale total |
 | `RESOURCE_IN_USE` | 409 | Delete blocked by dependent records, or a reference to a missing record (database foreign key) |
@@ -564,7 +565,7 @@ two decimals, ≤ 10000, returned with two decimals (`105.50`). Re-pricing to th
 (`106.2` vs `106.20`) is `422`. Duplicates are `409 DUPLICATE_RESOURCE`. Every change is audited;
 price changes also record who, when, old → new and the reason in the price history.
 
-### Fuel tanks and stock — Phases 10A–10B
+### Fuel tanks and stock — Phases 10A–10C
 
 | Method | Path | Description | Access |
 |--------|------|-------------|--------|
@@ -577,9 +578,35 @@ price changes also record who, when, old → new and the reason in the price his
 | GET | `/fuel-tanks/{id}/calibration` ✅ | Read the chart (10B) | `TANK_READ` (SA, A, M) |
 | PUT | `/fuel-tanks/{id}/calibration` ✅ | Replace the whole chart (10B) | `TANK_CALIBRATE` (SA, A, M) |
 | GET | `/fuel-tanks/{id}/calibration/volume?dipMm=` ✅ | Convert a dip reading to litres (10B) | `TANK_READ` |
-| POST | `/fuel-tanks/{id}/adjustments` | Stock adjustment with reason | SA, A, M |
-| GET | `/fuel-tanks/{id}/stock-movements` | Ledger (paged, date range) | SA, A, M |
-| GET | `/fuel-tanks/low-stock` | Tanks below threshold | SA, A, M |
+| POST | `/fuel-tanks/{id}/stock-adjustments` ✅ | Book a gain or loss found by dipping, with a reason (10C) | `STOCK_ADJUST` (SA, A, M) |
+| GET | `/fuel-tanks/{id}/stock-movements` ✅ | Ledger, paged, newest first; `from`, `to`, `type` (10C) | `TANK_READ` (SA, A, M) |
+| GET | `/fuel-tanks/{id}/stock-movements/{movementId}` ✅ | One ledger row of that tank (10C) | `TANK_READ` |
+| GET | `/fuel-tanks/low-stock` ✅ | Active tanks below their threshold, most urgent first; `limit` (10C) | `TANK_READ` |
+
+Stock movements (Phase 10C). An adjustment takes
+`{"direction": "LOSS", "quantityLitres": 12.5, "reason": "Evaporation loss at morning dip"}` —
+`direction` `GAIN` or `LOSS` (exact case), a positive quantity with up to three decimals, and a
+reason of 3–255 characters after trimming (stored trimmed). It answers `201` with
+`{"movement": {...}, "tank": {...}}` — the signed ledger row (`"quantityLitres": -12.500`,
+`"balanceAfterLitres": 4987.500`) and the tank afterwards — and `Location:
+/api/v1/fuel-tanks/1/stock-movements/{movementId}`. The tank row is locked for the whole
+read-check-write, so concurrent adjustments queue instead of overwriting each other. Conflicts with
+the locked stock are 409: `INSUFFICIENT_STOCK` (a loss larger than the stock), `CAPACITY_EXCEEDED`
+(a gain larger than the free space), `TANK_INACTIVE` (tanks under `MAINTENANCE` can be adjusted).
+Every adjustment is audited (`STOCK_ADJUSTED`, with the balance before and after).
+
+`GET /fuel-tanks/1/stock-movements?from=2026-11-01&to=2026-11-30&type=ADJUSTMENT_LOSS&page=0&size=20`
+— `from` and `to` are calendar days in the business time zone (`app.time-zone`, default
+`Asia/Kolkata`), both inclusive, either optional; `from` after `to`, a malformed date or an
+unknown `type` (`OPENING`, `ADJUSTMENT_GAIN`, `ADJUSTMENT_LOSS`) is 400. Default order is newest
+first (`createdAt,desc` then `id,desc`); `sort=createdAt,asc` reverses it. Each row:
+`id, tankId, type, quantityLitres (signed), balanceAfterLitres, reason, createdBy, createdAt`.
+
+`GET /fuel-tanks/low-stock?limit=5` (`limit` 1–100, default 20) lists `ACTIVE` tanks whose stock
+is strictly below their threshold, most urgent first: the lowest share of its own threshold
+(`percentOfThreshold`), then fewer litres, then tank number. Each entry carries
+`shortfallLitres` (threshold − stock, the least to order) and `refillableLitres` (capacity −
+stock, the most the tank can take). The literal path is matched before `/fuel-tanks/{id}`.
 
 Calibration (Phase 10B): `PUT` takes `{"points": [{"dipMm": 0, "volumeLitres": 0}, ...]}` —
 the complete chart, 2–2000 points in any order (returned sorted). Dips have at most one decimal,

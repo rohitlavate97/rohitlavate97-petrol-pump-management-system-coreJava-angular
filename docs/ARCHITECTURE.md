@@ -111,7 +111,7 @@ Every feature module follows the same shape, demonstrated end to end in
 | Piece | Type | Responsibility |
 |-------|------|----------------|
 | `XxxController implements Controller` | class | Registers routes; parses (`bodyAs`, `pageRequest`), validates, calls the service, wraps results |
-| `XxxService` / `DefaultXxxService` | interface + class | Business rules and transactions; no HTTP types; injected `Clock` |
+| `XxxService` / `DefaultXxxService` | interface + class | Business rules and transactions; no HTTP types; injected `Clock` (its zone is the business time zone, `app.time-zone`, used to turn calendar dates into instants; data is stored in UTC) |
 | `XxxRepository extends CrudRepository<Xxx, Long>` | interface | Persistence contract plus feature queries; JDBC implementation |
 | `Xxx extends BaseEntity` | class | Mutable domain object with identity; copy constructor |
 | `CreateXxxRequest`, `UpdateXxxRequest`, `XxxResponse` | records | Immutable API payloads |
@@ -237,8 +237,11 @@ Step by step:
    request DTO, validates it (`400`/`422` with field errors), and calls the service.
 8. **Service.** Applies business rules and opens a transaction through the
    `TransactionManager`, which binds one pooled connection to the current thread.
-9. **Repositories.** Execute parameterized SQL on that connection. For sales, the tank
-   row is locked with `SELECT ... FOR UPDATE` before stock is checked and reduced.
+9. **Repositories.** Execute parameterized SQL on that connection. Every stock change
+   (stock adjustments since 10C, purchase receipts and sales later) locks the tank row with
+   `SELECT ... FOR UPDATE` before the stock is checked and changed, and appends the ledger
+   row with the new balance in the same transaction - concurrent changes to one tank queue
+   up instead of overwriting each other.
 10. **Commit / rollback.** Success commits; any exception rolls back, so a sale is never
    saved without its stock deduction (or vice versa). The connection returns to the pool.
 11. **Response.** The service result is mapped to a response DTO, wrapped in the
@@ -392,7 +395,7 @@ petrol-pump-management-system/
 │       │   │   │                 CorsMiddleware ✔ (3B),
 │       │   │   │                 AuthenticationMiddleware (7B), AuthorizationMiddleware (8),
 │       │   │   │                 RateLimitMiddleware (26)
-│       │   │   ├── controller/   Controller ✔, health/ ✔ (5A), auth/ ✔ (7B–7F), user/ ✔ (8B), fuel/ ✔ (9), tank/ ✔ (10A), dispenser/, purchase/, sale/,
+│       │   │   ├── controller/   Controller ✔, health/ ✔ (5A), auth/ ✔ (7B–7F), user/ ✔ (8B), fuel/ ✔ (9), tank/ ✔ (10A–10C), dispenser/, purchase/, sale/,
 │       │   │   │                 employee/, attendance/, leave/, feedback/, expense/,
 │       │   │   │                 dashboard/, report/
 │       │   │   ├── service/      health/ ✔ (5A), auth/ ✔, audit/ ✔, RequestMetadata ✔ (7B), user/ ✔ (7D, 8B), bootstrap/ ✔ (8B); ...

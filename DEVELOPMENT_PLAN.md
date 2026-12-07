@@ -320,12 +320,25 @@ Phase 10 was split before starting: 10A (tanks), 10B (calibration), 10C (stock m
 - [x] Dip-to-volume conversion with linear interpolation between chart points (`TreeMap.floorEntry`/`ceilingEntry`); dips outside the chart are refused
 - [x] Unit, HTTP and opt-in PostgreSQL tests
 
-## Phase 10C acceptance criteria (stock movements) — to be refined before starting
+## Phase 10C acceptance criteria (stock movements)
 
-- [ ] Stock adjustments (gain/loss with a mandatory reason) applied under the tank row lock and written to the ledger in the same transaction; a `STOCK_ADJUST` permission (SA, A, M); the ledger's movement types widened in a new migration
-- [ ] `GET /fuel-tanks/{id}/stock-movements` with a date range, paged, newest first
-- [ ] `GET /fuel-tanks/low-stock`: tanks below their threshold, most urgent first
-- [ ] Concurrent adjustments never lose an update (PostgreSQL test); unit and HTTP tests
+Refined before starting: adjustments are booked as a direction plus a positive quantity, the
+date filter uses calendar days in a configurable business time zone, and the low-stock ranking
+is relative to each tank's own threshold (sales-based "days of cover" needs Phase 13 data).
+
+- [x] Business time zone `app.time-zone` (default `Asia/Kolkata`) drives the application clock; data stays in UTC
+- [x] `V8` widens the ledger's movement types (`ADJUSTMENT_GAIN`, `ADJUSTMENT_LOSS`), adds a per-type sign check and a mandatory adjustment reason; `STOCK_ADJUST` (SA, A, M)
+- [x] `POST /fuel-tanks/{id}/stock-adjustments`: locks the tank row, checks against the locked stock (`INSUFFICIENT_STOCK`, `CAPACITY_EXCEEDED`, `TANK_INACTIVE`), updates the tank and appends the ledger row in one transaction; audited with the balance before and after
+- [x] `GET /fuel-tanks/{id}/stock-movements` with `from`/`to` days (inclusive, business zone) and `type`, paged, newest first (created time, then id); `GET .../stock-movements/{movementId}`
+- [x] `GET /fuel-tanks/low-stock`: active tanks below their threshold, most urgent first, top-k with a bounded `PriorityQueue`; shortfall and refillable litres
+- [x] Concurrent adjustments never lose an update and never overdraw (opt-in PostgreSQL tests); unit, controller and HTTP tests
+
+## Phase 11A acceptance criteria (dispensers & nozzles) — to be refined before starting
+
+- [ ] `V9` dispensers and fuel nozzles (a nozzle belongs to one dispenser, has a unique number on it and is fed by exactly one tank) with dispenser permissions and the role mapping
+- [ ] Dispenser and nozzle CRUD with soft delete; a nozzle may only draw from an active tank
+- [ ] Status enums with behaviour (which statuses may dispense, allowed transitions)
+- [ ] A tank fed into live nozzles counts as in use (blocks deleting it); unit, HTTP and opt-in PostgreSQL tests
 
 ## Workflow per task
 

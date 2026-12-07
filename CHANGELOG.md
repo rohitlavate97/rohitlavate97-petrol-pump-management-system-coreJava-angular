@@ -5,6 +5,22 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 
 ## [Unreleased]
 
+### Added — Phase 10C: stock movements
+- `app.time-zone` (default `Asia/Kolkata`): the business time zone for calendar-date filters; data stays in UTC.
+- `V8__stock_adjustments.sql`: `ADJUSTMENT_GAIN` / `ADJUSTMENT_LOSS` movement types, per-type sign check, mandatory adjustment reason, `STOCK_ADJUST` (SA, A, M).
+- `POST /api/v1/fuel-tanks/{id}/stock-adjustments`: gains and losses under the tank row lock, ledger row in the same transaction, audited (`INSUFFICIENT_STOCK`, `CAPACITY_EXCEEDED`, `TANK_INACTIVE`).
+- `GET /api/v1/fuel-tanks/{id}/stock-movements` (days `from`/`to`, `type`, paged, newest first) and `GET .../stock-movements/{movementId}`.
+- `GET /api/v1/fuel-tanks/low-stock?limit=`: active tanks below their threshold, most urgent first (bounded `PriorityQueue`).
+- 38 new unit tests (696 total) and 6 more opt-in PostgreSQL tests (46 total), including 200 concurrent adjustments.
+
+### Changed
+- The application clock runs in the business time zone instead of the JVM default zone.
+- Planned migrations from V8 renumbered by one (V8 is now stock adjustments).
+- Managers and admins gain `STOCK_ADJUST`.
+
+### Fixed
+- Ledger timestamps are truncated to microseconds, PostgreSQL's precision, so a reading just before midnight can't be stored in the next day.
+
 ### Added — Phase 10B: tank calibration
 - `V7__tank_calibrations.sql` and `TANK_CALIBRATE` (SA, A, M).
 - `GET/PUT /api/v1/fuel-tanks/{id}/calibration` (atomic, serialized replace) and `GET .../calibration/volume?dipMm=` (linear interpolation).

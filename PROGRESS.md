@@ -27,8 +27,9 @@ Legend: ✅ done · 🔄 in progress · ⏳ not started
 | 9 Fuel categories | ✅ | 609 unit tests + 35 PostgreSQL integration tests (opt-in) |
 | 10A Fuel tanks | ✅ | 639 unit tests + 38 PostgreSQL integration tests (opt-in) |
 | 10B Tank calibration | ✅ | 658 unit tests + 40 PostgreSQL integration tests (opt-in) |
-| 10C Stock movements | ⏳ | Next |
-| 11A – 28 | ⏳ | See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) |
+| 10C Stock movements | ✅ | 696 unit tests + 46 PostgreSQL integration tests (opt-in) |
+| 11A Dispensers & nozzles | ⏳ | Next |
+| 11B – 28 | ⏳ | See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) |
 
 ## Phase 1A — Backend scaffold & configuration ✅
 
@@ -454,3 +455,29 @@ transcript, reproducing the Phase 9 result exactly (609 passed, 35 skipped) befo
 | `docs: update plan, API docs, database design, progress and changelog for Phase 10B` | This file and related docs |
 
 Acceptance criteria: all met.
+
+## Phase 10C — Stock movements ✅
+
+| Commit | Functionality |
+|--------|---------------|
+| `feat(config): add the business time zone (app.time-zone)` | Application clock in `Asia/Kolkata` by default + 2 tests |
+| `feat(db): widen the stock ledger for adjustments and seed STOCK_ADJUST` | `V8`, movement types with sign rules, `STOCK_ADJUST` (SA, A, M) + 2 tests |
+| `feat(inventory): book stock gains and losses under the tank row lock` | `DefaultStockMovementService.adjust`, DTOs, mapper, validator + 8 tests |
+| `feat(inventory): list a tank's stock movements by date range` | Ledger search (days in the business zone, type), single row, `QueryParams.dateParam`, controller, wiring + 9 tests |
+| `feat(api): expose stock adjustments at POST /fuel-tanks/{id}/stock-adjustments` | Endpoint + 6 controller/HTTP tests |
+| `feat(inventory): list low-stock tanks, most urgent first` | `LowStockRanking` (bounded `PriorityQueue`), `GET /fuel-tanks/low-stock` + 10 tests |
+| `test(inventory): prove concurrent stock adjustments against PostgreSQL` | 6 opt-in tests: 200 concurrent adjustments, no overdraw, rollback, V8 checks, SQL filters |
+| `fix(inventory): keep ledger times at microsecond precision` | Truncate to PostgreSQL precision + 1 test |
+| `docs(java): add Phase 10C Core Java concepts` | `docs/CORE_JAVA_CONCEPTS.md` |
+| `docs: update plan, API docs, database design, architecture, progress and changelog for Phase 10C` | This file and related docs |
+
+Acceptance criteria: all met (refined before starting; see DEVELOPMENT_PLAN.md).
+
+Verification note: the sandbox was reset again before this phase. The project was restored from
+`ppms-phase-10B.zip` and the verification harness rebuilt; this time it compiles and runs against
+the real Jackson (2.16.1) and SLF4J (1.7.36) jars available offline instead of stand-ins (the pom
+pins Jackson 2.18.2 and SLF4J 2.0.16; Maven Central is not reachable here). The Phase 10B result
+was reproduced exactly (658 passed, 40 skipped) before any change. The 46 PostgreSQL tests,
+including the new concurrency tests, are opt-in and were not run here: run them with
+`PPMS_TEST_DB_URL` set (see README) together with `mvn clean test`.
+
