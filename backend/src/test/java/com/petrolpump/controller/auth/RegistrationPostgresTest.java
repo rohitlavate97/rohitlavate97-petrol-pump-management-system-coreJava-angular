@@ -88,7 +88,7 @@ class RegistrationPostgresTest {
     }
 
     @Test
-    @DisplayName("register, log in and call /auth/me against PostgreSQL; anonymous calls are refused")
+    @DisplayName("register, log in, call /auth/me, refresh and log out against PostgreSQL")
     void registerThenLogin() throws Exception {
         register("asha.k", "asha@example.in");
 
@@ -112,8 +112,25 @@ class RegistrationPostgresTest {
         assertEquals(200, me.statusCode(), me.body());
         assertTrue(me.body().contains("\"username\":\"asha.k\""), me.body());
         assertEquals(401, anonymous.statusCode());
+
+        // Session lifecycle with the refresh cookie: refresh rotates it, logout ends the session.
+        String cookie = login.headers().firstValue("Set-Cookie").orElseThrow().replaceAll("^ppms_refresh=([^;]*);.*$", "$1");
+        HttpResponse<String> refreshed = postWithCookie("/api/v1/auth/refresh", cookie);
+        String rotated = refreshed.headers().firstValue("Set-Cookie").orElseThrow().replaceAll("^ppms_refresh=([^;]*);.*$", "$1");
+        assertEquals(200, refreshed.statusCode(), refreshed.body());
+        assertEquals(204, postWithCookie("/api/v1/auth/logout", rotated).statusCode());
+        assertEquals(401, postWithCookie("/api/v1/auth/refresh", rotated).statusCode());
+        assertEquals(1L, application.context().jdbcTemplate().queryForLong("SELECT count(*) FROM audit_logs WHERE action = 'LOGOUT'"));
         var jdbc = application.context().jdbcTemplate();
         assertEquals(1L, jdbc.queryForLong("SELECT count(*) FROM audit_logs WHERE action = 'LOGIN_SUCCEEDED'"));
         assertEquals(1L, jdbc.queryForLong("SELECT count(*) FROM users WHERE last_login_at IS NOT NULL"));
+    }
+
+    private HttpResponse<String> postWithCookie(String path, String refreshToken) throws Exception {
+        return HttpClient.newHttpClient().send(HttpRequest.newBuilder(
+                        URI.create("http://127.0.0.1:" + application.port() + path))
+                .header("Cookie", "ppms_refresh=" + refreshToken)
+                .POST(HttpRequest.BodyPublishers.noBody())
+                .build(), HttpResponse.BodyHandlers.ofString());
     }
 }
