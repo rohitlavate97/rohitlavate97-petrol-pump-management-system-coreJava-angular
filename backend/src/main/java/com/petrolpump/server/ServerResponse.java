@@ -85,6 +85,14 @@ public record ServerResponse(int status, Map<String, String> headers, ResponseBo
     }
 
     /** Returns a copy with one more header ("wither" style - the record stays immutable). */
+    /**
+     * Adds a {@code Set-Cookie} header. One cookie per response: headers are single-valued here,
+     * which is all the API needs (only the refresh-token cookie exists).
+     */
+    public ServerResponse withCookie(ResponseCookie cookie) {
+        return withHeader("Set-Cookie", cookie.toHeaderValue());
+    }
+
     public ServerResponse withHeader(String name, String value) {
         Map<String, String> merged = new LinkedHashMap<>(headers);
         merged.put(Objects.requireNonNull(name, "name"), Objects.requireNonNull(value, "value"));

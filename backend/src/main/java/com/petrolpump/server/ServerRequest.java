@@ -159,6 +159,27 @@ public final class ServerRequest {
     }
 
     /** First value of a header; header names are case-insensitive. */
+    /**
+     * A cookie sent by the client ({@code Cookie: a=1; b=2}), or empty. If a name appears twice,
+     * the first wins (browsers send the most specific path first).
+     */
+    public Optional<String> cookie(String name) {
+        Objects.requireNonNull(name, "name");
+        return header("Cookie").flatMap(header -> {
+            for (String pair : header.split(";")) {
+                int equals = pair.indexOf('=');
+                if (equals > 0 && pair.substring(0, equals).strip().equals(name)) {
+                    String value = pair.substring(equals + 1).strip();
+                    if (value.length() >= 2 && value.startsWith("\"") && value.endsWith("\"")) {
+                        value = value.substring(1, value.length() - 1);
+                    }
+                    return Optional.of(value);
+                }
+            }
+            return Optional.empty();
+        });
+    }
+
     public Optional<String> header(String name) {
         return Optional.ofNullable(exchange.getRequestHeaders().getFirst(name));
     }
