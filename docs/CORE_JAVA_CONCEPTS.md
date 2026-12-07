@@ -418,3 +418,93 @@ on-demand `.*` import.)
 **Interview questions**
 1. Why is reading a request body fully into memory dangerous, and how do you bound it?
 2. What is a TCP reset and when does closing a socket cause one?
+
+---
+
+## Phase 3B — Middleware and error handling
+
+### Chain of responsibility with lambdas
+`MiddlewareChain.proceed(index, ...)` hands each middleware a `Next` built from a lambda that
+captures `index + 1`. Each middleware decides whether to call `next.proceed(...)` (continue),
+skip it (short-circuit, e.g. CORS preflight) or wrap it (timing, MDC, adding headers on the way
+back). This is the same model as Servlet filters, Spring `HandlerInterceptor`/`OncePerRequestFilter`,
+and Express/Koa middleware.
+
+**Interview questions**
+1. How does a filter modify the response if responses are immutable? *(It returns a modified copy — `withHeader` — up the chain.)*
+2. Why does middleware order matter? *(The outermost sees everything below it; e.g. the access log must be outside the exception boundary to log the final status.)*
+
+### Exception design: one hierarchy, one mapper
+- **Unchecked** (`RuntimeException`) so exceptions cross lambdas, interfaces and layers without
+  polluting every signature.
+- **Each subclass fixes its status and code** (`ResourceNotFoundException` → 404
+  `RESOURCE_NOT_FOUND`); throwing code states *what* happened, never *how to respond*.
+- **One `ExceptionMapper`** decides the HTTP response (the role of `@ControllerAdvice`).
+- **Exception boundary placement:** mapping happens *inside* the global middleware, so error
+  responses still get the request id, security and CORS headers.
+- **No leaks:** unknown exceptions become a generic 500; details go only to the log, tagged
+  with the request id the user sees.
+
+### Pattern matching over a class hierarchy: dominance and guards
+
+```java
+return switch (failure) {
+    case ValidationException e -> ...;                       // most specific first
+    case MethodNotAllowedException e -> ...;
+    case UnauthenticatedException e -> ...;                  // also catches TokenExpiredException
+    case ApiException e when e.status() >= 500 -> ...;       // guarded pattern
+    case ApiException e -> ...;
+    default -> ...;                                          // Throwable is not sealed
+};
+```
+
+- Cases are tested top to bottom. Putting `case ApiException e` before
+  `case ValidationException e` is a **compile error** ("dominated by a preceding case label").
+- `when` adds a boolean guard to a pattern.
+- `default` is required here because `Throwable` is not sealed (contrast with `RouteMatch`).
+
+### Typesafe heterogeneous container
+`ServerRequest` stores attributes in `Map<AttributeKey<?>, Object>`. The generic key carries
+the value's `Class<T>`, so `attribute(AttributeKey<T>)` returns `Optional<T>` and
+`key.type().cast(value)` guarantees the stored type at runtime (Effective Java, item 33).
+Callers never cast.
+
+### ThreadLocal and the MDC
+SLF4J's MDC (Mapped Diagnostic Context) is a `ThreadLocal<Map<String, String>>`. Logback reads
+it for `%X{requestId}`, so every log line written on that thread during the request carries the
+id — without passing it through every method.
+
+- **Leak risk:** pooled threads are reused; a value not removed would appear on the next,
+  unrelated request. `MDC.putCloseable(...)` in try-with-resources removes it in every case
+  (test `mdcCleanedOnFailure`).
+- **Doesn't cross threads:** work submitted to another executor sees an empty MDC unless the
+  context is copied (`MDC.getCopyOfContextMap()` / `setContextMap()`).
+- **Virtual threads** support `ThreadLocal`, but millions of them each holding large maps cost
+  memory; Java 21 previews `ScopedValue` as the long-term replacement.
+- `@SuppressWarnings("try")`: `-Xlint:try` flags a try-with-resources variable never used in the
+  block; here holding the scope *is* the purpose.
+
+### Input validation as a security control
+The incoming `X-Request-Id` ends up in logs. Without validation, a value containing line
+breaks could forge log entries (**log injection**), and a huge value bloats every line. A strict
+allow-list regex (`[A-Za-z0-9._-]{1,64}`) is safer than trying to escape bad characters. (The
+JDK's `Headers` class already rejects a bare CRLF, but the obsolete folded form `CRLF + space`
+can still arrive.)
+
+### CORS in one paragraph
+Browsers block a page on origin A from reading responses from origin B unless B opts in with
+`Access-Control-Allow-Origin`. For non-simple requests (JSON body, `Authorization` header,
+PUT/PATCH/DELETE) the browser first sends a **preflight** `OPTIONS` request with
+`Access-Control-Request-Method/Headers`. Rules implemented: exact origin allow-list, echo the
+origin (never `*` with credentials), `Vary: Origin` for caches, and `Max-Age` to cache
+preflights. CORS is **not** authentication: non-browser clients ignore it, so every endpoint
+still needs real access control (Phases 7–8).
+
+**Interview questions**
+1. Why can't `Access-Control-Allow-Origin: *` be combined with credentials?
+2. Which requests trigger a preflight?
+3. Does CORS protect the server from `curl`? *(No — it protects browser users from malicious pages.)*
+
+### Security response headers
+`nosniff`, `X-Frame-Options: DENY`, a deny-all CSP and `Cache-Control: no-store` are cheap
+defense-in-depth for an API. HSTS belongs on the TLS-terminating proxy.
