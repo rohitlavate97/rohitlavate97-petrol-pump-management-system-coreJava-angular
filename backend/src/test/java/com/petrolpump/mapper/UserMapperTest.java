@@ -23,7 +23,7 @@ class UserMapperTest {
     @Test
     @DisplayName("maps the public profile with roles in declaration order and no hash")
     void toResponse() {
-        User user = UserRestorer.restore(7, "asha.k", "asha@example.in", HASH, "Asha", null, UserStatus.ACTIVE, 0, null,
+        User user = UserRestorer.restore(7, "asha.k", "asha@example.in", HASH, "Asha", null, UserStatus.ACTIVE, 0, null, null,
                 Instant.parse("2026-11-23T04:30:00Z"), Instant.parse("2026-11-23T04:30:00Z"),
                 Set.of(RoleCode.CUSTOMER, RoleCode.ADMIN));
 

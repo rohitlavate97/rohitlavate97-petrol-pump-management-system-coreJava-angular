@@ -38,6 +38,7 @@ class JdbcUserRepositoryMappingTest {
         when(rs.getString("status")).thenReturn("ACTIVE");
         when(rs.getInt("failed_login_attempts")).thenReturn(1);
         when(rs.getObject("created_at", OffsetDateTime.class)).thenReturn(created);
+        when(rs.getObject("locked_until", OffsetDateTime.class)).thenReturn(created.plusMinutes(15));
         when(rs.getObject("updated_at", OffsetDateTime.class)).thenReturn(created);
         when(rs.getArray("role_codes")).thenReturn(roles);
         when(roles.getArray()).thenReturn(new String[] {"EMPLOYEE", "MANAGER"});
@@ -49,6 +50,7 @@ class JdbcUserRepositoryMappingTest {
         assertEquals(UserStatus.ACTIVE, user.status());
         assertEquals(1, user.failedLoginAttempts());
         assertEquals(Set.of(RoleCode.EMPLOYEE, RoleCode.MANAGER), user.roles());
+        assertEquals(created.plusMinutes(15).toInstant(), user.lockedUntil());
         verify(roles).free();
     }
 

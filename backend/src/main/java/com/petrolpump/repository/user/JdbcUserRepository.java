@@ -48,7 +48,7 @@ public final class JdbcUserRepository implements UserRepository {
 
     private static final String SELECT_USERS = """
             SELECT u.id, u.username, u.email, u.password_hash, u.full_name, u.phone, u.status,
-                   u.failed_login_attempts, u.last_login_at, u.created_at, u.updated_at,
+                   u.failed_login_attempts, u.last_login_at, u.locked_until, u.created_at, u.updated_at,
                    COALESCE(array_agg(r.code) FILTER (WHERE r.code IS NOT NULL), '{}') AS role_codes
               FROM users u
               LEFT JOIN user_roles ur ON ur.user_id = u.id
@@ -67,6 +67,7 @@ public final class JdbcUserRepository implements UserRepository {
             Columns.enumValue(rs, "status", UserStatus.class),
             rs.getInt("failed_login_attempts"),
             Columns.instant(rs, "last_login_at"),
+            Columns.instant(rs, "locked_until"),
             Columns.instant(rs, "created_at"),
             Columns.instant(rs, "updated_at"),
             roles(rs.getArray("role_codes")));
@@ -107,10 +108,10 @@ public final class JdbcUserRepository implements UserRepository {
         user.markCreated(clock.instant());
         long id = jdbc.insertAndReturnId("""
                 INSERT INTO users (username, email, password_hash, full_name, phone, status,
-                                   failed_login_attempts, last_login_at, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                                   failed_login_attempts, last_login_at, locked_until, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 user.username(), user.email(), user.passwordHash(), user.fullName(), user.phone(), user.status(),
-                user.failedLoginAttempts(), user.lastLoginAt(), user.createdAt(), user.updatedAt());
+                user.failedLoginAttempts(), user.lastLoginAt(), user.lockedUntil(), user.createdAt(), user.updatedAt());
         user.assignId(id);
         insertRoles(user);
         return user;
@@ -122,10 +123,10 @@ public final class JdbcUserRepository implements UserRepository {
         int updated = jdbc.update("""
                 UPDATE users
                    SET email = ?, password_hash = ?, full_name = ?, phone = ?, status = ?,
-                       failed_login_attempts = ?, last_login_at = ?, updated_at = ?
+                       failed_login_attempts = ?, last_login_at = ?, locked_until = ?, updated_at = ?
                  WHERE id = ? AND deleted_at IS NULL""",
                 user.email(), user.passwordHash(), user.fullName(), user.phone(), user.status(),
-                user.failedLoginAttempts(), user.lastLoginAt(), now, user.id());
+                user.failedLoginAttempts(), user.lastLoginAt(), user.lockedUntil(), now, user.id());
         if (updated == 0) {
             throw new ResourceNotFoundException("User", user.id());
         }

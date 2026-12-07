@@ -18,7 +18,7 @@ public final class UserRestorer {
 
     /** One parameter per stored column, on purpose: the row mapper passes them straight through. */
     public static User restore(long id, String username, String email, String passwordHash, String fullName, String phone,
-                               UserStatus status, int failedLoginAttempts, Instant lastLoginAt,
+                               UserStatus status, int failedLoginAttempts, Instant lastLoginAt, Instant lockedUntil,
                                Instant createdAt, Instant updatedAt, Set<RoleCode> roles) {
         User user = new User(username, email, passwordHash, fullName);
         user.assignId(id);
@@ -26,7 +26,7 @@ public final class UserRestorer {
         user.markUpdated(updatedAt);
         user.changePhone(phone);
         user.changeStatus(status);
-        user.restoreLoginState(failedLoginAttempts, lastLoginAt);
+        user.restoreLoginState(failedLoginAttempts, lastLoginAt, lockedUntil);
         roles.forEach(user::grant);
         return user;
     }

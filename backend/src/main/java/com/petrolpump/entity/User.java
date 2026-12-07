@@ -27,6 +27,7 @@ public final class User extends BaseEntity {
     private UserStatus status = UserStatus.ACTIVE;
     private int failedLoginAttempts;
     private Instant lastLoginAt;
+    private Instant lockedUntil;
     private final EnumSet<RoleCode> roles = EnumSet.noneOf(RoleCode.class);
 
     /** A new account. */
@@ -48,6 +49,7 @@ public final class User extends BaseEntity {
         this.status = source.status;
         this.failedLoginAttempts = source.failedLoginAttempts;
         this.lastLoginAt = source.lastLoginAt;
+        this.lockedUntil = source.lockedUntil;
         this.roles.addAll(source.roles);
     }
 
@@ -104,16 +106,29 @@ public final class User extends BaseEntity {
 
     public void recordSuccessfulLogin(Instant at) {
         this.failedLoginAttempts = 0;
+        this.lockedUntil = null;
         this.lastLoginAt = Objects.requireNonNull(at, "at");
     }
 
+    /** Temporarily locks the account (failed-login lock-out) and restarts the attempt count. */
+    public void lockUntil(Instant until) {
+        this.lockedUntil = Objects.requireNonNull(until, "until");
+        this.failedLoginAttempts = 0;
+    }
+
+    /** Whether a temporary lock-out is in force at {@code now}. */
+    public boolean isTemporarilyLocked(Instant now) {
+        return lockedUntil != null && now.isBefore(lockedUntil);
+    }
+
     /** Restores persisted counters when loading from the database. */
-    void restoreLoginState(int failedAttempts, Instant lastLogin) {
+    void restoreLoginState(int failedAttempts, Instant lastLogin, Instant lockedUntilTime) {
         if (failedAttempts < 0) {
             throw new IllegalArgumentException("failedAttempts must not be negative");
         }
         this.failedLoginAttempts = failedAttempts;
         this.lastLoginAt = lastLogin;
+        this.lockedUntil = lockedUntilTime;
     }
 
     // ---------------------------------------------------------------- accessors
@@ -149,6 +164,10 @@ public final class User extends BaseEntity {
 
     public Instant lastLoginAt() {
         return lastLoginAt;
+    }
+
+    public Instant lockedUntil() {
+        return lockedUntil;
     }
 
     /** Read-only view; change roles through {@link #grant} / {@link #revoke}. */

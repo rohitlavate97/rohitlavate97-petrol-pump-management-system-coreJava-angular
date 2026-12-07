@@ -109,7 +109,7 @@ class UserTest {
         Instant updated = Instant.parse("2026-11-20T00:00:00Z");
 
         User user = UserRestorer.restore(7, "asha.k", "asha.k@example.in", HASH, "Asha", null, UserStatus.LOCKED,
-                3, null, created, updated, Set.of(RoleCode.EMPLOYEE));
+                3, null, null, created, updated, Set.of(RoleCode.EMPLOYEE));
 
         assertEquals(7L, user.id());
         assertEquals(created, user.createdAt());
@@ -118,5 +118,21 @@ class UserTest {
         assertEquals(3, user.failedLoginAttempts());
         assertNull(user.phone());
         assertEquals(Set.of(RoleCode.EMPLOYEE), user.roles());
+    }
+
+    @Test
+    @DisplayName("temporary lock-out: in force until the instant, restarts the count, cleared by a success")
+    void temporaryLock() {
+        Instant now = Instant.parse("2026-11-24T04:30:00Z");
+        User user = asha();
+        user.recordFailedLogin();
+        user.lockUntil(now.plusSeconds(900));
+
+        assertTrue(user.isTemporarilyLocked(now));
+        assertFalse(user.isTemporarilyLocked(now.plusSeconds(900)));
+        assertEquals(0, user.failedLoginAttempts());
+        user.recordSuccessfulLogin(now);
+        assertFalse(user.isTemporarilyLocked(now));
+        assertNull(user.lockedUntil());
     }
 }
