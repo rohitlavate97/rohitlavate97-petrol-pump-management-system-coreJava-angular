@@ -70,7 +70,8 @@ class DefaultUserProfileServiceTest {
         assertEquals(List.of("USER_READ", "USER_MANAGE", "AUDIT_READ", "FUEL_READ", "FUEL_MANAGE", "FUEL_PRICE_HISTORY_READ",
                         "TANK_READ", "TANK_MANAGE", "TANK_CALIBRATE", "STOCK_ADJUST",
                         "DISPENSER_READ", "DISPENSER_MANAGE", "DISPENSER_STATUS",
-                        "METER_READING_RECORD", "METER_READING_READ", "METER_READING_REVIEW"),
+                        "METER_READING_RECORD", "METER_READING_READ", "METER_READING_REVIEW",
+                        "SUPPLIER_READ", "SUPPLIER_MANAGE", "PURCHASE_READ", "PURCHASE_ORDER_MANAGE"),
                 service.currentUser(principal).permissions());
     }
 }
