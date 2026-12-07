@@ -9,8 +9,9 @@ Legend: ✅ done · 🔄 in progress · ⏳ not started
 | 2 Core Java HTTP server | ✅ | 64 tests passing; health endpoint live |
 | 3A Routing | ✅ | 136 tests passing |
 | 3B Middleware & error handling | ✅ | 191 tests passing |
-| 4A JSON & DTOs | ⏳ | Next |
-| 4B – 28 | ⏳ | See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) |
+| 4A JSON & DTOs | ✅ | 218 tests in sandbox; Jackson behaviour to be confirmed by `mvn test` |
+| 4B Validation | ⏳ | Next |
+| 5 – 28 | ⏳ | See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) |
 
 ## Phase 1A — Backend scaffold & configuration ✅
 
@@ -104,3 +105,20 @@ Acceptance criteria: all met (see DEVELOPMENT_PLAN.md).
 | `docs: update API docs, architecture, README, plan, progress and changelog for Phase 3B` | This file and related docs |
 
 Acceptance criteria: all met (see DEVELOPMENT_PLAN.md).
+
+## Phase 4A — JSON & DTOs ✅
+
+| Commit | Functionality |
+|--------|---------------|
+| `build(backend): add Jackson databind and JSR-310 via the Jackson BOM` | `pom.xml` |
+| `feat(util): add JsonCodec with a strict, preconfigured ObjectMapper` | `JsonCodec`, `JsonCodecException` + 10 contract tests |
+| `feat(dto): add ApiResponse, ErrorResponse and PageResponse envelopes` | Envelope records + 9 tests |
+| `feat(server): parse JSON request bodies with content-type checks` | `ServerRequest.bodyAs`, `UnsupportedMediaTypeException` + 4 tests |
+| `refactor(server): serialize responses with Jackson through ResponseWriter` | `ResponseWriter`, `HealthResponse`; `JsonWriter` removed + 5 tests |
+| `test(server): add JSON integration tests over real HTTP` | 4 end-to-end tests |
+| `docs(java): add Phase 4A Core Java concepts` | `docs/CORE_JAVA_CONCEPTS.md` |
+| `docs: update API docs, architecture, plan, progress and changelog for Phase 4A` | This file and related docs |
+
+Verification note: the development sandbox has no access to Maven Central, so Jackson-backed
+tests ran against an API-compatible stand-in there. `mvn clean test` with the real Jackson
+2.18.2 is the authoritative run for this phase.

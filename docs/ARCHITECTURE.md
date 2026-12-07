@@ -362,11 +362,11 @@ petrol-pump-management-system/
 │       │   │   ├── config/       ApplicationProperties ✔, ServerConfig ✔, ApplicationInfo ✔,
 │       │   │   │                 CorsConfig ✔ (3B), DatabaseConfig (6A), SecurityConfig (7B)
 │       │   │   ├── server/       HttpServerApplication ✔, ServerExecutors ✔, NamedThreadFactory ✔,
-│       │   │   │                 RootHandler ✔, HttpResponses ✔ (2); Router ✔, Route ✔, RouteMatch ✔,
+│       │   │   │                 RootHandler ✔ (2); Router ✔, Route ✔, RouteMatch ✔,
 │       │   │   │                 PathTemplate ✔, RequestPath ✔, QueryParameters ✔, HttpMethod ✔,
 │       │   │   │                 RequestHandler ✔, ServerRequest ✔, ServerResponse ✔ (3A);
 │       │   │   │                 AttributeKey ✔, Middleware ✔, MiddlewareChain ✔, HttpPipeline ✔,
-│       │   │   │                 ExceptionMapper ✔ (3B)
+│       │   │   │                 ExceptionMapper ✔ (3B); ResponseWriter ✔ (4A)
 │       │   │   ├── middleware/   RequestContextMiddleware ✔, SecurityHeadersMiddleware ✔,
 │       │   │   │                 CorsMiddleware ✔ (3B),
 │       │   │   │                 AuthenticationMiddleware (7B), AuthorizationMiddleware (8),
@@ -378,7 +378,7 @@ petrol-pump-management-system/
 │       │   │   ├── repository/   same feature sub-packages + jdbc/ (JdbcTemplate, RowMapper,
 │       │   │   │                 TransactionManager, Page, Sort) (6B)
 │       │   │   ├── entity/       FuelCategory, FuelTank, Sale, Employee, ...
-│       │   │   ├── dto/          ApiResponse, ErrorResponse, PageResponse (4A) + per feature
+│       │   │   ├── dto/          ApiResponse ✔, ErrorResponse ✔, PageResponse ✔, health/ ✔ (4A) + per feature
 │       │   │   ├── mapper/       per-feature entity <-> DTO mappers
 │       │   │   ├── validation/   FieldError ✔ (3B); Validator, ValidationResult, rules (4B)
 │       │   │   ├── exception/    ConfigurationException ✔, ApiException ✔ and subclasses ✔:
@@ -387,7 +387,7 @@ petrol-pump-management-system/
 │       │   │   │                 AccessDenied, Validation, PayloadTooLarge, NotImplemented
 │       │   │   ├── security/     JwtService, PasswordService, AuthService,
 │       │   │   │                 RefreshTokenService, AuthenticatedUser (7A–7C)
-│       │   │   ├── util/         EnumParser ✔, JsonWriter ✔ (until 4A), JsonMapper (4A), DateTimeUtils
+│       │   │   ├── util/         EnumParser ✔, JsonCodec ✔ (4A), DateTimeUtils
 │       │   │   ├── enums/        Environment ✔, ExecutorType ✔, RoleCode, Permission, SaleStatus,
 │       │   │   │                 PaymentMethod, LeaveStatus, ...
 │       │   │   └── constants/    AppConstants ✔, HttpHeaders, ErrorCodes

@@ -46,7 +46,7 @@ Actions that are not plain CRUD use a sub-resource verb with `POST`
 
 | Header | Required | Notes |
 |--------|----------|-------|
-| `Content-Type: application/json` | For requests with a body | Otherwise `415 Unsupported Media Type` |
+| `Content-Type: application/json` | For requests with a body | Case-insensitive; a `charset` parameter, if present, must be UTF-8. Missing or different → `415 UNSUPPORTED_MEDIA_TYPE` |
 | `Accept: application/json` | Optional | Responses are always JSON except exports |
 | `Authorization: Bearer <access-token>` | All endpoints except public ones | Public: health, login, register, refresh, forgot/reset password |
 | `Idempotency-Key: <uuid>` | `POST /sales` | Retrying with the same key returns the original sale |
@@ -127,6 +127,7 @@ internal details and stack traces are never returned.
 | `PAYMENT_MISMATCH` | 422 | Payments do not add up to the sale total |
 | `RESOURCE_IN_USE` | 409 | Delete blocked by dependent records |
 | `PAYLOAD_TOO_LARGE` | 413 | Request body over 1 MB |
+| `UNSUPPORTED_MEDIA_TYPE` | 415 | Body sent without `application/json` (UTF-8) content type |
 | `RATE_LIMITED` | 429 | Too many requests |
 | `NOT_IMPLEMENTED` | 501 | Unsupported HTTP method |
 | `CORS_REJECTED` | 403 | CORS preflight from a disallowed origin, method or header |
@@ -187,6 +188,25 @@ Paged `data`:
   "sort": ["saleTime,desc"]
 }
 ```
+
+### Request body rules (Phase 4A)
+
+Request bodies are parsed strictly; each problem is a `400 BAD_REQUEST` whose `message` names
+the field using a JSON path such as `items[0].quantityLitres`:
+
+| Problem | Example | `message` |
+|---------|---------|-----------|
+| Empty or blank body | (no body) | `Request body is required` |
+| JSON `null` | `null` | `Request body must be a JSON object, not null` |
+| Malformed JSON | `{"name": }` | `Malformed JSON` |
+| Unknown field (often a typo) | `{"pricePerLiter": 105.5}` | `Unknown field 'pricePerLiter'` |
+| Wrong type or format | `{"pricePerLitre": "cheap"}`, `{"invoiceDate": "16/11/2026"}` | `Invalid value for field 'pricePerLitre'` |
+| Fraction for an integer field | `{"nozzleId": 1.5}` | `Invalid value for field 'nozzleId'` |
+| `null` for a required primitive | `{"nozzleId": null}` | `Invalid value for field 'nozzleId'` |
+| Wrong top-level shape / trailing content | `[1,2]`, `{} {}` | `JSON does not have the expected structure` |
+
+Semantic rules (blank names, negative prices, ...) are validation errors: `422 VALIDATION_FAILED`
+with `fieldErrors` (Phase 4B).
 
 ### Data formats
 

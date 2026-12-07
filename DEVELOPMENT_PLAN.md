@@ -136,12 +136,22 @@ Explicitly excluded: Spring (any module), Hibernate/JPA, Lombok.
 
 ## Phase 4A acceptance criteria (JSON & DTOs)
 
-- [ ] Jackson (`jackson-databind` + `jackson-datatype-jsr310`) added; a single shared, preconfigured `ObjectMapper` (ISO-8601 dates, `BigDecimal` for decimals, fail on unknown properties, no nulls dropped silently)
-- [ ] `JsonMapper` wrapper: parse request bodies into records; malformed JSON → `400 BAD_REQUEST` with a safe message; wrong `Content-Type` → `415 UNSUPPORTED_MEDIA_TYPE`
-- [ ] Generic response DTOs (`ApiResponse<T>`, `ErrorResponse`, `PageResponse<T>`) as records; the writer serializes them with Jackson
-- [ ] `JsonWriter` stopgap removed; health endpoint and error envelope produce identical JSON as before (contract tests)
-- [ ] Money/quantity round-trip test: `105.50` stays `BigDecimal("105.50")` end to end
-- [ ] Unit tests for (de)serialization edge cases; integration test posting JSON through the real server
+- [x] Jackson (`jackson-databind` + `jackson-datatype-jsr310`) added; a single shared, preconfigured `ObjectMapper` (ISO-8601 dates, `BigDecimal` for decimals, fail on unknown properties, no nulls dropped silently)
+- [x] `JsonCodec` wrapper (named to avoid clashing with Jackson's `JsonMapper`): parse request bodies into records; malformed JSON → `400 BAD_REQUEST` with a safe message; wrong `Content-Type` → `415 UNSUPPORTED_MEDIA_TYPE`
+- [x] Generic response DTOs (`ApiResponse<T>`, `ErrorResponse`, `PageResponse<T>`) as records; the writer serializes them with Jackson
+- [x] `JsonWriter` stopgap removed; health endpoint and error envelope produce identical JSON as before (contract tests)
+- [x] Money/quantity round-trip test: `105.50` stays `BigDecimal("105.50")` end to end
+- [x] Unit tests for (de)serialization edge cases; integration test posting JSON through the real server
+
+## Phase 4B acceptance criteria (validation)
+
+- [ ] Reusable, composable validation rules (not blank, length, pattern, positive, range, scale, past/future date, enum membership) built from functional interfaces
+- [ ] A `Validator<T>` per request type collecting **all** field errors in one pass (not failing on the first)
+- [ ] `ValidationResult` → `ValidationException` → `422 VALIDATION_FAILED` with `fieldErrors` in the documented envelope
+- [ ] Nested and list validation with paths like `items[0].quantityLitres`
+- [ ] Domain-relevant rules ready for upcoming modules: fuel price (positive, max 2 decimals), litres (positive, max 3 decimals), codes (`^[A-Z0-9_]{2,20}$`), Indian phone numbers, GSTIN format
+- [ ] Rejected values for sensitive fields (passwords, tokens) are never echoed
+- [ ] Unit tests per rule and per validator; integration test of a 422 over HTTP
 
 ## Workflow per task
 

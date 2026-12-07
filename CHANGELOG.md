@@ -5,6 +5,20 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 
 ## [Unreleased]
 
+### Added — Phase 4A: JSON & DTOs
+- Jackson 2.18.2 (databind + JSR-310) via the Jackson BOM.
+- `JsonCodec`: single shared, strict `ObjectMapper` (ISO-8601 dates with offsets kept, unknown fields / null primitives / fractional ints / trailing content rejected, exact `BigDecimal`); client-safe error messages with JSON paths.
+- `ApiResponse<T>`, `ErrorResponse`, `PageResponse<T>` envelope records with pinned field order.
+- `ServerRequest.bodyAs(type)`: JSON body binding with `415 UNSUPPORTED_MEDIA_TYPE` and `400` rules.
+- `ResponseWriter`: envelopes serialized by Jackson; timestamps from an injectable `Clock`.
+- 27 new tests (218 total).
+
+### Changed
+- `ServerResponse.SuccessBody` carries a data object instead of pre-serialized JSON; health returns a `HealthResponse` DTO.
+
+### Removed
+- `JsonWriter` (hand-written JSON stopgap) and the static `HttpResponses` writer.
+
 ### Added — Phase 3B: middleware & error handling
 - Middleware chain and `HttpPipeline`: global middleware → exception boundary → routing → route middleware → handler.
 - `RequestContextMiddleware`: validated or generated `X-Request-Id`, SLF4J MDC (`%X{requestId}` in every log line), access log.
