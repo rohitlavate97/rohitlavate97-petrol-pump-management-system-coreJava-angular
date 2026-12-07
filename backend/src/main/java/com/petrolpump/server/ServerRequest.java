@@ -27,6 +27,14 @@ import java.util.Optional;
  */
 public final class ServerRequest {
 
+    /**
+     * How much of a rejected (too large) body is read and discarded before responding.
+     * Closing a socket that still has unread incoming data makes TCP send a reset, and the
+     * client may then lose the 413 response it already received. Draining avoids that for
+     * moderately oversized bodies; beyond this cap the connection is simply dropped.
+     */
+    static final long MAX_SWALLOW_BYTES = 4L * 1024 * 1024;
+
     private final HttpExchange exchange;
     private final HttpMethod method;
     private final Map<String, String> pathParams;
@@ -103,8 +111,9 @@ public final class ServerRequest {
      * Request body bytes, read once and cached.
      *
      * <p>Two defenses against oversized bodies: a declared {@code Content-Length} above the
-     * limit is rejected before reading anything; otherwise at most {@code limit + 1} bytes
-     * are read, which detects a too-long chunked body without buffering all of it.
+     * limit is rejected without buffering it; otherwise at most {@code limit + 1} bytes are
+     * buffered, which detects a too-long chunked body. In both cases a bounded amount of the
+     * rest is drained (see {@link #MAX_SWALLOW_BYTES}) so the 413 reaches the client.
      *
      * @throws PayloadTooLargeException if the body exceeds the limit
      */
@@ -112,19 +121,31 @@ public final class ServerRequest {
         if (body != null) {
             return body;
         }
-        Optional<String> declared = header("Content-Length");
-        if (declared.isPresent() && parseContentLength(declared.get()) > maxBodyBytes) {
-            throw new PayloadTooLargeException(maxBodyBytes);
-        }
         try (InputStream in = exchange.getRequestBody()) {
+            Optional<String> declared = header("Content-Length");
+            if (declared.isPresent() && parseContentLength(declared.get()) > maxBodyBytes) {
+                discard(in, MAX_SWALLOW_BYTES);
+                throw new PayloadTooLargeException(maxBodyBytes);
+            }
             byte[] read = in.readNBytes(maxBodyBytes + 1);
             if (read.length > maxBodyBytes) {
+                discard(in, MAX_SWALLOW_BYTES);
                 throw new PayloadTooLargeException(maxBodyBytes);
             }
             body = read;
             return body;
         } catch (IOException e) {
             throw new UncheckedIOException("Failed to read request body", e);
+        }
+    }
+
+    /** Reads and throws away at most {@code limit} bytes. */
+    private static void discard(InputStream in, long limit) throws IOException {
+        byte[] buffer = new byte[8192];
+        long remaining = limit;
+        int read;
+        while (remaining > 0 && (read = in.read(buffer, 0, (int) Math.min(buffer.length, remaining))) != -1) {
+            remaining -= read;
         }
     }
 
