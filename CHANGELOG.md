@@ -5,6 +5,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 
 ## [Unreleased]
 
+### Added — Phase 9: fuel categories
+- `V5__fuel_categories.sql`: fuel categories, append-only price history, `FUEL_READ` / `FUEL_MANAGE` / `FUEL_PRICE_HISTORY_READ`.
+- `/api/v1/fuel-categories`: list/search, create, get, update, status, price (history, race-safe), price history, soft delete.
+- `SqlLike` shared LIKE escaping.
+- 24 new unit tests (609 total) and 2 more opt-in PostgreSQL tests (35 total).
+
+### Changed
+- Employees now hold `FUEL_READ`; managers hold `FUEL_READ` and `FUEL_PRICE_HISTORY_READ`.
+
 ### Added — Phase 8B: user administration
 - `GET /api/v1/users` (search by role, status, term; paged), `GET /api/v1/users/{id}`, `PUT /api/v1/users/{id}/roles`, `PATCH /api/v1/users/{id}/status`.
 - Rules: no self-modification, privileged accounts need `PRIVILEGED_ROLE_ASSIGN`, the last active SUPER_ADMIN is protected under a row lock, revoked rights end sessions immediately; all changes audited.

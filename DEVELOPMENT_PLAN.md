@@ -295,11 +295,18 @@ Phase 8 was split before starting: 8A (permissions & authorization) and 8B (user
 | `GET /roles`, `GET /permissions` | Phase 8 catalogue | Phase 23 — with the admin screens that display them |
 | JDBC executor benchmark numbers | Phase 6C | First run on a machine with PostgreSQL |
 
-## Phase 9 acceptance criteria (fuel categories) — to be refined before starting
+## Phase 9 acceptance criteria (fuel categories)
 
-- [ ] `V5` fuel_categories (code, name, unit, price per litre, active, soft delete) and price history; permissions `FUEL_READ` / `FUEL_MANAGE` seeded with the role mapping (sync test)
-- [ ] CRUD endpoints with validation, activation/deactivation, soft delete blocked while referenced
-- [ ] Price changes recorded in history (who, when, old → new) atomically with the update
+- [x] `V5` fuel_categories (code, name, description, price per litre, active, soft delete) and append-only price history; permissions `FUEL_READ` / `FUEL_MANAGE` / `FUEL_PRICE_HISTORY_READ` seeded with the role mapping (sync test)
+- [x] CRUD endpoints with validation, activation/deactivation, soft delete blocked while referenced (the reference checks themselves arrive with tanks in 10A and sales in 13A)
+- [x] Price changes recorded in history (who, when, old → new, reason) atomically with the update, race-safe under a row lock
+- [x] Unit, HTTP and opt-in PostgreSQL tests
+
+## Phase 10A acceptance criteria (fuel tanks) — to be refined before starting
+
+- [ ] `V6` fuel_tanks (code, fuel category, capacity, current stock with `0 ≤ stock ≤ capacity`, minimum level, active) and tank permissions
+- [ ] CRUD endpoints; a tank's fuel category must be active; deleting a fuel category is refused while tanks use it (`isInUse`)
+- [ ] Low-stock flag when stock falls below the minimum level
 - [ ] Unit, HTTP and opt-in PostgreSQL tests
 
 ## Workflow per task

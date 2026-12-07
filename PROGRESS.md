@@ -24,8 +24,9 @@ Legend: ✅ done · 🔄 in progress · ⏳ not started
 | 7F Passwords & cleanup | ✅ | 540 unit tests + 30 PostgreSQL integration tests (opt-in) |
 | 8A Permissions & authorization | ✅ | 557 unit tests + 31 PostgreSQL integration tests (opt-in) |
 | 8B User administration | ✅ | 585 unit tests + 33 PostgreSQL integration tests (opt-in) |
-| 9 Fuel categories | ⏳ | Next |
-| 10A – 28 | ⏳ | See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) |
+| 9 Fuel categories | ✅ | 609 unit tests + 35 PostgreSQL integration tests (opt-in) |
+| 10A Fuel tanks | ⏳ | Next |
+| 10B – 28 | ⏳ | See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) |
 
 ## Phase 1A — Backend scaffold & configuration ✅
 
@@ -397,3 +398,20 @@ Acceptance criteria: all met.
 Acceptance criteria: all met. `POST /users`, `GET /roles` and `GET /permissions` from the original
 catalogue were outside 8B's criteria and are now tracked under *Deferred items* in the plan.
 **Phase 8 (authorization) is complete.**
+
+## Phase 9 — Fuel categories ✅
+
+| Commit | Functionality |
+|--------|---------------|
+| `feat(db): add fuel categories, price history and fuel permissions (V5)` | Schema, permissions, role mapping |
+| `feat(entity): add FuelCategory and FuelPriceChange` | Entity, restorer, history record + 6 tests |
+| `refactor(jdbc): share LIKE escaping in SqlLike` | Shared helper (no behaviour change) |
+| `feat(repository): add fuel category and price history repositories` | JDBC + fakes + 4 tests |
+| `feat(fuel): add fuel category service` | Service, DTOs, mapper, validators + 7 tests (mutation-checked) |
+| `feat(fuel): add fuel category endpoints` | Controller, wiring + 4 tests |
+| `test(fuel): add fuel category end-to-end tests` | 3 HTTP tests (permission matrix per role) |
+| `test(fuel): add opt-in PostgreSQL fuel category tests` | 2 opt-in tests incl. concurrent re-pricing |
+| `docs(java): add Phase 9 Core Java concepts` | `docs/CORE_JAVA_CONCEPTS.md` |
+| `docs: update API docs, plan, database design, architecture, progress and changelog for Phase 9` | This file and related docs |
+
+Acceptance criteria: all met.

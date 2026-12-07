@@ -549,14 +549,20 @@ settings create a new one (break-glass recovery).
 
 | Method | Path | Description | Access |
 |--------|------|-------------|--------|
-| GET | `/fuel-categories` | List (filter `active`, `q`) | SA, A, M, E |
-| POST | `/fuel-categories` | Create | SA, A |
-| GET | `/fuel-categories/{id}` | Details | SA, A, M, E |
-| PUT | `/fuel-categories/{id}` | Update name, code, description | SA, A |
-| PATCH | `/fuel-categories/{id}/status` | Activate / deactivate | SA, A |
-| PATCH | `/fuel-categories/{id}/price` | Change price (writes price history) | SA, A |
-| GET | `/fuel-categories/{id}/price-history` | Price changes | SA, A, M |
-| DELETE | `/fuel-categories/{id}` | Soft delete if no tanks/sales reference it | SA, A |
+| GET | `/fuel-categories` ✅ | List (filter `active=true|false`, `q`), paged, sortable (`code`, `name`, `pricePerLitre`, `createdAt`) | `FUEL_READ` (SA, A, M, E) |
+| POST | `/fuel-categories` ✅ | Create; the initial price is the first history entry | `FUEL_MANAGE` (SA, A) |
+| GET | `/fuel-categories/{id}` ✅ | Details | `FUEL_READ` |
+| PUT | `/fuel-categories/{id}` ✅ | Update code, name, description | `FUEL_MANAGE` |
+| PATCH | `/fuel-categories/{id}/status` ✅ | `{"active": false}` | `FUEL_MANAGE` |
+| PATCH | `/fuel-categories/{id}/price` ✅ | `{"pricePerLitre": 106.20, "reason": "OMC revision"}`; writes price history | `FUEL_MANAGE` |
+| GET | `/fuel-categories/{id}/price-history` ✅ | Price changes, newest first, paged | `FUEL_PRICE_HISTORY_READ` (SA, A, M) |
+| DELETE | `/fuel-categories/{id}` ✅ | Soft delete; `409 RESOURCE_IN_USE` once tanks/sales reference it (checks added in 10A/13A) | `FUEL_MANAGE` |
+
+Fuel category rules (Phase 9): `code` is 2–20 upper-case letters, digits or `_` (e.g. `PETROL`,
+`XP95`), unique; `name` 2–60 characters, unique ignoring case; `pricePerLitre` positive, at most
+two decimals, ≤ 10000, returned with two decimals (`105.50`). Re-pricing to the same value
+(`106.2` vs `106.20`) is `422`. Duplicates are `409 DUPLICATE_RESOURCE`. Every change is audited;
+price changes also record who, when, old → new and the reason in the price history.
 
 ### Fuel tanks and stock — Phases 10A–10B
 

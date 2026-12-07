@@ -426,8 +426,8 @@ unless noted as append-only. "Soft delete" means a nullable `deleted_at` column.
 
 | Table | Purpose | Key columns and constraints |
 |-------|---------|----------------------------|
-| `fuel_categories` | Configurable fuel types | `code` UK, `name` UK, `description`, `price_per_litre` NUMERIC(10,2) > 0, `active`; soft delete |
-| `fuel_price_history` | Every price change | `fuel_category_id`, `old_price`, `new_price`, `effective_from`, `changed_by`, `reason`; append-only |
+| `fuel_categories` ✔ | Configurable fuel types | `code` upper-case, unique among live rows; `name` unique ignoring case (`lower(name)` index) among live rows; `description`, `price_per_litre` NUMERIC(10,2) > 0, `active`; soft delete |
+| `fuel_price_history` ✔ | Every price change | `fuel_category_id`, `old_price` (NULL for the initial price), `new_price`, `effective_from`, `changed_by`, `reason`; append-only; old ≠ new |
 | `fuel_tanks` | Underground storage tanks | `tank_number` UK, `fuel_category_id`, `capacity_litres` > 0, `opening_stock_litres`, `current_stock_litres` CHECK (≥ 0 AND ≤ capacity), `min_threshold_litres`, `status`; soft delete |
 | `tank_calibrations` | Dip-to-volume chart for each tank | `tank_id`, `dip_mm`, `volume_litres`, UK (`tank_id`, `dip_mm`) |
 | `fuel_stock_transactions` | Append-only stock ledger | `tank_id`, `txn_type` ∈ {OPENING, PURCHASE, SALE, SALE_REVERSAL, ADJUSTMENT}, `quantity_change` (signed, ≠ 0), `balance_after` ≥ 0, `reference_type`, `reference_id`, `reason`, `created_by` |
@@ -624,7 +624,7 @@ versioned files; **applied migrations are never edited** — corrections are new
 | `V2__identity_and_access.sql` ✔ | 7A | users, roles, permissions, junctions, refresh and reset tokens, audit_logs; seeds the five roles (registration needs `CUSTOMER`) |
 | `V3__login_lockout.sql` ✔ | 7C | `users.locked_until` for the temporary login lock-out (added when Phase 7C was designed; later migrations renumbered) |
 | `V4__seed_permissions.sql` ✔ | 8A | Identity/admin permissions and their role mapping, mirroring `RolePermissions` (sync-tested); modules add their own permissions in their migrations |
-| `V5__fuel_categories.sql` | 9 | fuel_categories, fuel_price_history |
+| `V5__fuel_categories.sql` ✔ | 9 | fuel_categories, fuel_price_history, fuel permissions |
 | `V6__fuel_tanks_and_stock.sql` | 10A–10B | fuel_tanks, tank_calibrations, fuel_stock_transactions |
 | `V7__dispensers_and_nozzles.sql` | 11A–11B | shifts, dispensers, fuel_nozzles, meter readings, maintenance logs |
 | `V8__suppliers_and_purchases.sql` | 12A–12B | suppliers, purchase_orders, items, fuel_purchases |
