@@ -585,3 +585,82 @@ the cause for the logs.
 Our JSON class is `JsonCodec`, not `JsonMapper`, because
 `com.fasterxml.jackson.databind.json.JsonMapper` is imported in the same file. Same lesson as
 `ServerRequest` vs `java.net.http.HttpRequest` in Phase 3A.
+
+---
+
+## Phase 4B — Validation
+
+### Functional composition
+`Rule<T>` is a functional interface (`Optional<String> check(T)`), so rules are lambdas and
+method references, and `and(...)` is a **default method** returning a new lambda that
+short-circuits. This is the same pattern as `Predicate.and`, `Comparator.thenComparing`
+and `Function.andThen`: behaviour composed from small values instead of class hierarchies.
+
+**Interview questions**
+1. Why can an interface with default methods still be a functional interface? *(Only abstract methods count; it has exactly one.)*
+2. How is `Rule.and` different from `Predicate.and`? *(It carries a message and returns the first failure, not just a boolean.)*
+
+### Wildcards in practice (PECS everywhere)
+
+| Signature | Why the wildcard |
+|-----------|------------------|
+| `Rule<T>.and(Rule<? super T> next)` | A rule *consumes* values: a `Rule<Object>` can check a `String` |
+| `field(name, Function<? super T, ? extends F> getter, Rule<? super F>... rules)` | The getter consumes `T` and produces `F`; rules consume `F` |
+| `each(name, Function<..., ? extends Collection<? extends E>>, Validator<? super E>)` | A `List<SaleItem>` is a producer of `E`; the validator consumes `E` |
+| `Rules.notEmpty(): Rule<Collection<?>>` | Fits any `List<X>` field because `Collection<?>` is a supertype of `List<X>` |
+| `<C extends Comparable<? super C>> min(C)` | Accepts types that inherit `compareTo` from a supertype |
+
+### `@SafeVarargs` and heap pollution
+`field(..., Rule<? super F>... rules)` has a **generic varargs** parameter. Java implements
+varargs with an array, and arrays of generic types can't be created safely (they are not
+reifiable). So the compiler warns about *possible heap pollution* at every call site.
+`@SafeVarargs` is the author's promise that the method only reads the array:
+- It is only allowed on `static`, `final` or `private` methods (which can't be overridden by
+  code that would break the promise), hence `public final <F> Builder<T> field(...)`.
+- `-Xlint:varargs` partially *checks* the promise. Passing the array to any other method,
+  even `List.of(rules)` or a private helper, counts as letting it escape. The copy loop must
+  live inside the annotated method.
+
+**Interview questions**
+1. What is heap pollution? *(A variable of a parameterized type refers to an object that is not of that type, e.g. via an unchecked cast through an array.)*
+2. Why can't you write `new List<String>[10]`?
+3. Why is `@SafeVarargs` not allowed on overridable methods?
+
+### Unicode-aware length
+`"😀".length()` is **2**: `String.length()` counts UTF-16 `char`s, and characters outside the
+Basic Multilingual Plane are surrogate pairs. Users (and PostgreSQL's `VARCHAR(n)`) count
+code points, so `Rules.length` uses `codePointCount`. (Grapheme clusters such as flags or
+emoji with skin tones are longer still; code points are the right unit for a DB limit.)
+
+### `BigDecimal` details used by the rules
+- `signum()` for sign checks: `0.000` is zero regardless of scale.
+- `compareTo` for bounds (`100.000` is not greater than `100`), `equals` would say they differ.
+- `stripTrailingZeros().scale()` for "decimal places as the user meant them": `105.50` has 1
+  significant decimal; `1E+3` has a negative scale.
+
+### Clock-based rules
+`Rules.notInFuture(clock)` asks for "today" from an injected `Clock` with a zone. "Today" is a
+time-zone question: at 04:30 UTC it is already the 16th in India. Tests pin the date, and the
+station's zone (from configuration) decides business dates.
+
+### A checksum algorithm: Luhn mod 36 (GSTIN)
+Each of the first 14 characters maps to 0-35 and is multiplied alternately by 1 and 2; each
+product contributes `product / 36 + product % 36` (its base-36 digit sum); the check character
+makes the total divisible by 36. Like the Luhn check on card numbers, it detects every
+single-character error. The test proves that exhaustively: all 14 × 35 = 490 one-character
+typos of the sample GSTIN are rejected.
+
+### Validate everything, report everything
+Rules for one field stop at the first failure (one clear message), but the validator continues
+with the other fields, so the client receives **all** problems in one 422 response. This is a
+better user experience and fewer round trips than failing fast on the first field.
+
+### 400 vs 422
+- **400 Bad Request:** we could not understand the request (malformed JSON, wrong type, unknown field).
+- **422 Unprocessable Content:** we understood it, but the values break rules (blank name, negative price).
+
+The split lets a client tell "my code is sending the wrong shape" from "the user typed something invalid".
+
+### Never echo secrets
+`sensitiveField` reports the problem but stores `rejectedValue = null`: error responses are shown
+in UIs, logged by proxies and copied into bug reports.
