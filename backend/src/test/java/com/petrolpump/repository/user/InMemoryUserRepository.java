@@ -5,6 +5,7 @@ import com.petrolpump.exception.DataIntegrityViolationException;
 import com.petrolpump.repository.InMemoryRepository;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
 
@@ -34,6 +35,24 @@ public class InMemoryUserRepository extends InMemoryRepository<User> implements 
                     "duplicate key value violates unique constraint \"" + constraint + "\"", null);
         }
         return super.save(user);
+    }
+
+    /** Synchronized: the read-modify-write must be atomic, like the single SQL UPDATE. */
+    @Override
+    public synchronized FailedLogin recordFailedLogin(long userId, int threshold, Instant lockUntil) {
+        User user = findById(userId).orElseThrow();
+        if (user.recordFailedLogin() >= threshold) {
+            user.lockUntil(lockUntil);
+        }
+        super.save(user);
+        return new FailedLogin(user.failedLoginAttempts(), user.lockedUntil());
+    }
+
+    @Override
+    public synchronized void recordSuccessfulLogin(long userId, Instant at) {
+        User user = findById(userId).orElseThrow();
+        user.recordSuccessfulLogin(at);
+        super.save(user);
     }
 
     @Override

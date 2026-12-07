@@ -192,6 +192,30 @@ public final class JdbcUserRepository implements UserRepository {
         return jdbc.queryForLong("SELECT count(*) FROM users WHERE deleted_at IS NULL");
     }
 
+    @Override
+    public FailedLogin recordFailedLogin(long userId, int threshold, Instant lockUntil) {
+        // Every SET expression sees the row as it was before this UPDATE, so both CASEs test the
+        // same incremented value. RETURNING gives the outcome without a second query.
+        return jdbc.queryForObject("""
+                UPDATE users
+                   SET failed_login_attempts = CASE WHEN failed_login_attempts + 1 >= ? THEN 0
+                                                    ELSE failed_login_attempts + 1 END,
+                       locked_until          = CASE WHEN failed_login_attempts + 1 >= ? THEN ?
+                                                    ELSE locked_until END,
+                       updated_at            = ?
+                 WHERE id = ? AND deleted_at IS NULL
+                RETURNING failed_login_attempts, locked_until""",
+                (rs, row) -> new FailedLogin(rs.getInt("failed_login_attempts"), Columns.instant(rs, "locked_until")),
+                threshold, threshold, lockUntil, clock.instant(), userId);
+    }
+
+    @Override
+    public void recordSuccessfulLogin(long userId, Instant at) {
+        jdbc.update("""
+                UPDATE users SET failed_login_attempts = 0, locked_until = NULL, last_login_at = ?, updated_at = ?
+                 WHERE id = ? AND deleted_at IS NULL""", at, clock.instant(), userId);
+    }
+
     /** Soft delete: the row stays for audit and foreign keys; username and e-mail become free. */
     @Override
     public boolean deleteById(Long id) {
