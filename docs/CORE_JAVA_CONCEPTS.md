@@ -1192,3 +1192,64 @@ Saying "e-mail already registered" tells an attacker that an account exists. The
 mitigation — always answer "check your inbox" and e-mail the owner — needs an e-mail service,
 which this project doesn't have. The API therefore reports conflicts explicitly; rate limiting
 (Phase 26) limits probing. A documented, deliberate trade-off.
+
+---
+
+## Phase 7C — Login and JWT
+
+### JSON Web Tokens
+`base64url(header).base64url(claims).base64url(HMAC-SHA256(header.claims, key))`.
+- **Signed, not encrypted:** anyone can read the claims; the signature only proves who issued them
+  and that nobody changed them. Tokens carry the user id, username and roles — never secrets.
+- **Verification:** signature, `exp` (with 30 s clock skew), `iss`, `aud`. Tests cover a tampered
+  payload (role changed to SUPER_ADMIN), a foreign key, foreign issuer/audience, and the classic
+  `"alg":"none"` downgrade; a mutation that drops the audience check is caught.
+- **Stateless and short-lived:** the server keeps no session; the price is that a stolen access
+  token can't be revoked individually — hence 15 minutes, and revocable refresh tokens (7E).
+- **Keys:** HS256 needs ≥ 256 bits (RFC 7518); the key comes from `PPMS_JWT_SECRET`, is masked in
+  `SecurityConfig.toString()`, and issued tokens are masked in `IssuedToken.toString()`.
+
+**Interview questions**
+1. JWT vs server-side sessions — trade-offs? *(No lookup per request and easy scaling vs no instant revocation and larger requests.)*
+2. HS256 vs RS256? *(Shared secret vs public/private key: RS256 lets other services verify without being able to issue.)*
+3. Where should a browser keep an access token? *(Memory; not localStorage, which any XSS can read.)*
+
+### Not leaking information at login
+- **One error for every failure** (`INVALID_CREDENTIALS`): unknown user, wrong password, locked or
+  disabled account. The reason goes to the audit log only.
+- **Timing:** BCrypt takes ~250 ms; returning early for an unknown username would make "user
+  exists" measurable. Unknown users are checked against a dummy hash of the same cost, and
+  passwords are verified even for locked accounts.
+
+### Atomic counters in SQL
+```sql
+UPDATE users
+   SET failed_login_attempts = CASE WHEN failed_login_attempts + 1 >= ? THEN 0 ELSE failed_login_attempts + 1 END,
+       locked_until          = CASE WHEN failed_login_attempts + 1 >= ? THEN ? ELSE locked_until END
+ WHERE id = ?
+RETURNING failed_login_attempts, locked_until
+```
+Read-modify-write in Java (`load, count++, save`) loses increments under concurrency. A single
+`UPDATE` is atomic per row; every `SET` expression sees the *old* row; `RETURNING` hands back the
+result without a second query. The PostgreSQL test fires eight concurrent failures and requires
+eight. The in-memory fake gets the same guarantee with `synchronized`.
+
+### Temporary vs permanent lock-out
+A permanent lock after N failures turns the defence into a denial-of-service tool: anyone can lock
+any user out by guessing badly. A temporary lock (`locked_until`, 15 minutes) slows guessing to
+a crawl while legitimate users recover automatically. Administrative locks remain a separate
+status.
+
+### Rehash on login
+Raising the BCrypt cost doesn't change stored hashes. At login — the only time the plain password
+is known — `needsRehash` detects older costs and the hash is upgraded (computed outside the
+transaction).
+
+### Defensive guards catching our own code
+The audit guard from 7B rejected a key named `hashUpgraded` while this phase was being written —
+the guard is blunt (any key containing "hash"), and that bluntness is intended: renaming a field
+is cheap, a secret in an append-only log is not.
+
+### Schema evolution
+Adding `locked_until` meant a new migration (`V3__login_lockout.sql`) — applied migrations are
+never edited — and renumbering the *planned* later migrations in the design document.
