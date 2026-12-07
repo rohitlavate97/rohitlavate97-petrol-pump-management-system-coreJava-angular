@@ -4,7 +4,7 @@ import com.petrolpump.config.ApplicationInfo;
 import com.petrolpump.config.ApplicationProperties;
 import com.petrolpump.config.CorsConfig;
 import com.petrolpump.config.ServerConfig;
-import com.petrolpump.controller.health.HealthHandler;
+import com.petrolpump.controller.health.HealthController;
 import com.petrolpump.exception.ConfigurationException;
 import com.petrolpump.middleware.CorsMiddleware;
 import com.petrolpump.middleware.RequestContextMiddleware;
@@ -12,13 +12,17 @@ import com.petrolpump.middleware.SecurityHeadersMiddleware;
 import com.petrolpump.server.HttpPipeline;
 import com.petrolpump.server.HttpServerApplication;
 import com.petrolpump.server.Router;
+import com.petrolpump.service.health.DefaultHealthService;
+import com.petrolpump.service.health.DiskSpaceHealthIndicator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.UncheckedIOException;
+import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -69,9 +73,11 @@ public final class PetrolPumpApplication {
     }
 
     private static Router router(ApplicationInfo applicationInfo) {
-        return Router.builder()
-                .get(HealthHandler.PATH, new HealthHandler(applicationInfo, Clock.systemUTC()))
-                .build();
+        Router.Builder routes = Router.builder();
+        new HealthController(new DefaultHealthService(applicationInfo, Clock.systemUTC(),
+                List.of(new DiskSpaceHealthIndicator(Path.of("."), DiskSpaceHealthIndicator.DEFAULT_THRESHOLD_BYTES))))
+                .registerRoutes(routes);
+        return routes.build();
     }
 
     /**

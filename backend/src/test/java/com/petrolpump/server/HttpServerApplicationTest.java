@@ -2,7 +2,8 @@ package com.petrolpump.server;
 
 import com.petrolpump.config.ApplicationInfo;
 import com.petrolpump.config.ServerConfig;
-import com.petrolpump.controller.health.HealthHandler;
+import com.petrolpump.controller.health.HealthController;
+import com.petrolpump.service.health.DefaultHealthService;
 import com.petrolpump.enums.Environment;
 import com.petrolpump.enums.ExecutorType;
 import org.junit.jupiter.api.AfterEach;
@@ -17,6 +18,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -40,9 +42,10 @@ class HttpServerApplicationTest {
     }
 
     static Router healthRoute() {
-        return Router.builder()
-                .get(HealthHandler.PATH, new HealthHandler(new ApplicationInfo("PPMS", "test", Environment.TEST), Clock.systemUTC()))
-                .build();
+        Router.Builder routes = Router.builder();
+        new HealthController(new DefaultHealthService(new ApplicationInfo("PPMS", "test", Environment.TEST),
+                Clock.systemUTC(), List.of())).registerRoutes(routes);
+        return routes.build();
     }
 
     static HttpResponse<String> get(int port, String path) throws IOException, InterruptedException {
@@ -66,7 +69,7 @@ class HttpServerApplicationTest {
         app = new HttpServerApplication(config(ExecutorType.PLATFORM), HttpPipeline.builder(healthRoute()).build());
         app.start();
 
-        HttpResponse<String> response = get(app.port(), HealthHandler.PATH);
+        HttpResponse<String> response = get(app.port(), HealthController.PATH);
 
         assertTrue(app.port() > 0);
         assertEquals(200, response.statusCode());
@@ -81,7 +84,7 @@ class HttpServerApplicationTest {
         app = new HttpServerApplication(config(ExecutorType.VIRTUAL), HttpPipeline.builder(healthRoute()).build());
         app.start();
 
-        assertEquals(200, get(app.port(), HealthHandler.PATH).statusCode());
+        assertEquals(200, get(app.port(), HealthController.PATH).statusCode());
     }
 
     @Test
@@ -126,6 +129,6 @@ class HttpServerApplicationTest {
         app.stop();
 
         assertFalse(app.isRunning());
-        assertThrows(IOException.class, () -> get(port, HealthHandler.PATH));
+        assertThrows(IOException.class, () -> get(port, HealthController.PATH));
     }
 }
