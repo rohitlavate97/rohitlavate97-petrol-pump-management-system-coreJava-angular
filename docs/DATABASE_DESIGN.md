@@ -432,7 +432,7 @@ unless noted as append-only. "Soft delete" means a nullable `deleted_at` column.
 | `tank_calibrations` ✔ | Dip-to-volume chart for each tank | `tank_id`, `dip_mm` NUMERIC(7,1) ≥ 0, `volume_litres` NUMERIC(12,3) ≥ 0, UK (`tank_id`, `dip_mm`); chart-level rules (strictly increasing, within capacity) enforced by the application on the whole chart |
 | `fuel_stock_transactions` ✔ | Append-only stock ledger | `tank_id`, `movement_type` ∈ {OPENING, ADJUSTMENT_GAIN, ADJUSTMENT_LOSS} (10C; widened again by 12B/13A), `quantity_litres` signed, its sign fixed per type by `fuel_stock_transactions_sign_check` (OPENING ≥ 0, GAIN > 0, LOSS < 0), `balance_after_litres` ≥ 0, `reason` (≥ 3 characters after trimming for adjustments), `created_by`, `created_at` (microseconds); index (`tank_id`, `created_at` DESC) serves the date-range listing. `reference_type`/`reference_id` are added by the phases whose rows they reference (12B purchases, 13A sales). Column names differ from the first draft (`txn_type`, `quantity_change`) for unit clarity |
 | `dispensers` ✔ | Physical dispensing machines | `code` upper-case, unique among live rows; `name` not blank; `make`; `serial_number` upper-case, unique among live rows when present; `installed_on` DATE; `status` ∈ {ACTIVE, MAINTENANCE, INACTIVE}; soft delete |
-| `fuel_nozzles` | Nozzles on a dispenser, each fed by one tank | `dispenser_id`, `nozzle_number`, `tank_id`, `current_meter_reading` NUMERIC(14,3), `status` ∈ {ACTIVE, INACTIVE, MAINTENANCE}, UK (`dispenser_id`, `nozzle_number`) |
+| `fuel_nozzles` ✔ | Nozzles on a dispenser, each fed by one tank | `dispenser_id` FK, `nozzle_number` 1–99 unique per dispenser among live rows, `tank_id` FK (index among live rows; the fuel comes from the tank), `opening_meter_reading` ≥ 0 and `current_meter_reading` ≥ opening, NUMERIC(14,3); `status` ∈ {ACTIVE, MAINTENANCE, INACTIVE}; soft delete |
 | `nozzle_meter_readings` | Opening/closing totalizer readings per shift | `nozzle_id`, `shift_id`, `reading_date`, `opening_reading`, `closing_reading` ≥ opening, `dispensed_litres` (generated), `recorded_sales_litres`, `discrepancy_litres`, `recorded_by`, UK (`nozzle_id`, `reading_date`, `shift_id`) |
 | `nozzle_maintenance_logs` | Maintenance history | `nozzle_id`, `maintenance_type`, `description`, `started_at`, `completed_at`, `cost` NUMERIC(12,2), `performed_by` |
 
@@ -629,7 +629,7 @@ versioned files; **applied migrations are never edited** — corrections are new
 | `V7__tank_calibrations.sql` ✔ | 10B | tank_calibrations (dip-to-volume charts) and the calibration permission |
 | `V8__stock_adjustments.sql` ✔ | 10C | Ledger movement types widened with ADJUSTMENT_GAIN / ADJUSTMENT_LOSS, per-type sign check, mandatory adjustment reason, `STOCK_ADJUST` |
 | `V9__dispensers.sql` ✔ | 11A | dispensers and the dispenser permissions |
-| `V10__fuel_nozzles.sql` | 11B | fuel_nozzles (nozzle → dispenser and tank) |
+| `V10__fuel_nozzles.sql` ✔ | 11B | fuel_nozzles (nozzle → dispenser and tank) |
 | `V11__meter_readings.sql` | 11C | shifts, nozzle meter readings, maintenance logs |
 | `V12__suppliers_and_purchases.sql` | 12A–12B | suppliers, purchase_orders, items, fuel_purchases |
 | `V13__customers_and_sales.sql` | 13A–13C | customers, sales, sale_items, payments |

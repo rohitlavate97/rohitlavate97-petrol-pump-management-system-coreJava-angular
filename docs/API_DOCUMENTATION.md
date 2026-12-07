@@ -634,10 +634,14 @@ tank is 409 `RESOURCE_IN_USE`. Responses include `fuelCategoryCode`, `fuelCatego
 | GET | `/dispensers/{id}` ✅ | Details | `DISPENSER_READ` |
 | PUT | `/dispensers/{id}` ✅ | Replace details (not the status) | `DISPENSER_MANAGE` |
 | PATCH | `/dispensers/{id}/status` ✅ | `ACTIVE` / `MAINTENANCE` / `INACTIVE` | `DISPENSER_STATUS` (SA, A, M) |
-| DELETE | `/dispensers/{id}` ✅ | Soft delete; 409 `RESOURCE_IN_USE` while nozzles are fitted (11B) | `DISPENSER_MANAGE` |
-| GET / POST | `/dispensers/{id}/nozzles` | List / add nozzle linked to a tank (11B) | SA, A, M (read), SA, A (add) |
-| PUT | `/nozzles/{id}` | Update nozzle (tank link, number) (11B) | SA, A |
-| PATCH | `/nozzles/{id}/status` | Active / inactive / maintenance (11B) | `DISPENSER_STATUS` (SA, A, M) |
+| DELETE | `/dispensers/{id}` ✅ | Soft delete; 409 `RESOURCE_IN_USE` while nozzles are fitted | `DISPENSER_MANAGE` |
+| GET | `/dispensers/{id}/nozzles` ✅ | A dispenser's nozzles by number (11B) | `DISPENSER_READ` |
+| POST | `/dispensers/{id}/nozzles` ✅ | Fit a nozzle drawing from a tank (11B) | `DISPENSER_MANAGE` (SA, A) |
+| GET | `/nozzles` ✅ | Search; filters `dispenserId`, `tankId`, `status`; sort `dispenserId`, `nozzleNumber` (default), `createdAt` (11B) | `DISPENSER_READ` |
+| GET | `/nozzles/{id}` ✅ | Details (11B) | `DISPENSER_READ` |
+| PUT | `/nozzles/{id}` ✅ | Renumber / connect to another tank (11B) | `DISPENSER_MANAGE` |
+| PATCH | `/nozzles/{id}/status` ✅ | `ACTIVE` / `MAINTENANCE` / `INACTIVE` (11B) | `DISPENSER_STATUS` (SA, A, M) |
+| DELETE | `/nozzles/{id}` ✅ | Soft delete; frees the number (11B) | `DISPENSER_MANAGE` |
 | POST | `/nozzles/{id}/meter-readings` | Record opening/closing reading | SA, A, M, E |
 | GET | `/nozzles/{id}/meter-readings` | Reading history | SA, A, M |
 | GET | `/meter-readings/discrepancies` | Readings vs recorded sales mismatches | SA, A, M |
@@ -653,6 +657,23 @@ unique among live dispensers ignoring case (409 `DUPLICATE_RESOURCE` naming the 
 dispenser frees both. Responses add `status` and `canDispense` (only `ACTIVE` dispenses; an
 `INACTIVE` dispenser also takes no new nozzles). Setting the current status again is a no-op.
 Every change is audited (`DISPENSER_CREATED`, `_UPDATED`, `_STATUS_CHANGED`, `_DELETED`).
+
+Nozzles (Phase 11B). Fitting takes `{"nozzleNumber": 2, "tankId": 1, "openingMeterReading": 125430.5}`
+— a number 1–99 unique on the dispenser among live nozzles, the tank it draws from, and the
+totalizer reading when fitted (optional, default 0; ≥ 0, up to three decimals). `PUT` takes
+`{"nozzleNumber": 3, "tankId": 2}`. Responses: `id, label` (e.g. `D1-N2`), `dispenserId,
+dispenserCode, nozzleNumber, tankId, tankNumber, fuelCategoryId, fuelCategoryCode,
+fuelCategoryName` (the tank's fuel — a nozzle has none of its own), `openingMeterReading,
+currentMeterReading` (moved on by meter readings in 11C), `status`, `canDispense` (nozzle,
+dispenser and tank all `ACTIVE`), `createdAt, updatedAt`.
+
+Errors: unknown dispenser 404; unknown tank 422 on `tankId`; 409 `DISPENSER_INACTIVE` (fitting to
+an inactive dispenser — one under maintenance is fine), `TANK_INACTIVE` (drawing from an
+inactive tank), `NOZZLE_ACTIVE` (connecting an `ACTIVE` nozzle to another tank — set it to
+`MAINTENANCE` or `INACTIVE` first), `DUPLICATE_RESOURCE` (number taken, naming the label). While a
+live nozzle draws from a tank, the tank can't be deleted or change its fuel, and a dispenser
+with live nozzles can't be deleted (409 `RESOURCE_IN_USE`). Audited: `NOZZLE_CREATED`, `_UPDATED`,
+`_STATUS_CHANGED`, `_DELETED`.
 
 ### Suppliers and purchases — Phases 12A–12B
 

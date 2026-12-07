@@ -346,12 +346,25 @@ with its own migration.
 - [x] Duplicate code or serial number is 409 from the pre-check and from the unique index under a race; deleting a dispenser with nozzles is blocked (check wired in 11B)
 - [x] Unit, controller and HTTP tests; opt-in PostgreSQL tests including concurrent creates
 
-## Phase 11B acceptance criteria (nozzles) — to be refined before starting
+## Phase 11B acceptance criteria (nozzles)
 
-- [ ] `V10` fuel_nozzles: a nozzle belongs to one dispenser, has a number unique on it among live nozzles, is fed by exactly one tank and starts from an opening totalizer reading
-- [ ] Nozzle CRUD under `/dispensers/{id}/nozzles` and `/nozzles/{id}`, status changes with `DISPENSER_STATUS`; a nozzle can't be fitted to an inactive dispenser or draw from an inactive tank
-- [ ] `canDispense` = nozzle, dispenser and tank all able to dispense; the nozzle shows the tank's fuel
-- [ ] Tanks fed into live nozzles and dispensers with live nozzles count as in use (no delete; no change of a tank's fuel); row locks close the races between fitting a nozzle and deleting its tank or dispenser; unit, HTTP and opt-in PostgreSQL tests
+Refined before starting: nozzles reuse the dispenser permissions; an unknown tank is invalid input
+(422) while an inactive one conflicts with its state (409); a nozzle must be out of service before
+it is connected to another tank.
+
+- [x] `V10` fuel_nozzles: one dispenser, a number 1–99 unique on it among live nozzles, exactly one tank, an opening totalizer reading and a current reading never below it
+- [x] `/dispensers/{id}/nozzles` (list, fit) and `/nozzles` (search, get, update, status, delete), with `DISPENSER_READ`/`MANAGE`/`STATUS`
+- [x] Fitting needs a dispenser that takes nozzles and a tank that may feed one; moving tanks needs the nozzle out of service; `NozzleStatus` and `TankStatus` carry these rules
+- [x] `canDispense` = nozzle, dispenser and tank in service; the nozzle shows the tank's fuel and a label (`D1-N2`)
+- [x] Tanks feeding live nozzles can't be deleted or change fuel; dispensers with live nozzles can't be deleted
+- [x] One lock order (dispenser, tank, nozzle); opt-in PostgreSQL races (fit vs delete tank) and a no-deadlock test; unit, controller and HTTP tests
+
+## Phase 11C acceptance criteria (meter readings & maintenance) — to be refined before starting
+
+- [ ] `V11`: shifts, nozzle meter readings (opening/closing per shift, closing ≥ opening), maintenance logs
+- [ ] Recording readings moves the nozzle's totalizer forward under its row lock; dispensed quantity = closing − opening
+- [ ] Discrepancies between dispensed quantity and recorded sales (sales arrive in 13A; until then the report shows readings only)
+- [ ] Maintenance records per nozzle; employees may record readings; unit, HTTP and opt-in PostgreSQL tests
 
 ## Workflow per task
 

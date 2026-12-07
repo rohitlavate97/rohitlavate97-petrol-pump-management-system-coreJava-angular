@@ -5,6 +5,19 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 
 ## [Unreleased]
 
+### Added — Phase 11B: nozzles
+- `V10__fuel_nozzles.sql`: nozzles on dispensers, each drawing from one tank, number unique per dispenser, opening and current totalizer readings.
+- `/api/v1/dispensers/{id}/nozzles` (list, fit) and `/api/v1/nozzles` (search, get, update, status, delete) under the dispenser permissions.
+- `canDispense` and a `D1-N2` label on every nozzle; the fuel comes from the tank.
+- 35 new unit tests (767 total) and 7 more opt-in PostgreSQL tests (58 total), including fit-vs-delete races and a no-deadlock run.
+
+### Changed
+- A tank feeding live nozzles can't be deleted or change its fuel; a dispenser with live nozzles can't be deleted (409 `RESOURCE_IN_USE`).
+- `TankStatus` now says whether a tank dispenses and may feed a new nozzle.
+
+### Fixed
+- The migration-file test sorted file names as text (`V10__` before `V1__`); it now orders by version, as Flyway does.
+
 ### Added — Phase 11A: dispensers
 - `V9__dispensers.sql`: dispensers (code and serial number unique among live rows, upper-case; status; soft delete); `DISPENSER_READ` (SA, A, M), `DISPENSER_MANAGE` (SA, A), `DISPENSER_STATUS` (SA, A, M).
 - `/api/v1/dispensers`: list (status, code/name search, sort), create, get, update, status change, soft delete; all changes audited.

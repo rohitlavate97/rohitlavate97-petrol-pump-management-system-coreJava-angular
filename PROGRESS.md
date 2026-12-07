@@ -29,8 +29,9 @@ Legend: ✅ done · 🔄 in progress · ⏳ not started
 | 10B Tank calibration | ✅ | 658 unit tests + 40 PostgreSQL integration tests (opt-in) |
 | 10C Stock movements | ✅ | 696 unit tests + 46 PostgreSQL integration tests (opt-in) |
 | 11A Dispensers | ✅ | 732 unit tests + 51 PostgreSQL integration tests (opt-in) |
-| 11B Nozzles | ⏳ | Next |
-| 11C – 28 | ⏳ | See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) |
+| 11B Nozzles | ✅ | 767 unit tests + 58 PostgreSQL integration tests (opt-in) |
+| 11C Meter readings | ⏳ | Next |
+| 12A – 28 | ⏳ | See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) |
 
 ## Phase 1A — Backend scaffold & configuration ✅
 
@@ -500,4 +501,22 @@ maintenance (see DEVELOPMENT_PLAN.md).
 Acceptance criteria: all met (refined before starting; see DEVELOPMENT_PLAN.md). The workspace
 from Phase 10C was still intact, so no restore was needed; the opt-in PostgreSQL tests (51) were
 not run here — run them with `PPMS_TEST_DB_URL` set.
+
+## Phase 11B — Nozzles ✅
+
+| Commit | Functionality |
+|--------|---------------|
+| `test(db): list migrations in version order, as Flyway applies them` | Fix: `V10__` sorted before `V1__` by name + 1 test |
+| `feat(db): add the fuel_nozzles table` | `V10`, `NozzleStatus`, `TankStatus` behaviour + 3 tests |
+| `feat(nozzle): add the FuelNozzle entity and its repositories` | Entity, restorer, JDBC repository, in-memory fake + 6 tests |
+| `feat(inventory): count tanks and dispensers with live nozzles as in use` | Real `isInUse` queries, tank fuel change blocked + 1 test |
+| `feat(nozzle): manage nozzles in DefaultNozzleService` | Service with one lock order, DTOs, mapper, validators + 15 tests |
+| `feat(api): expose nozzles under /dispensers/{id}/nozzles and /nozzles` | Controller, wiring + 9 controller/HTTP tests |
+| `test(nozzle): verify nozzles and their locking against PostgreSQL` | 7 opt-in tests: constraints, in-use queries, fit-vs-delete races, no deadlocks |
+| `docs(java): add Phase 11B Core Java concepts` | `docs/CORE_JAVA_CONCEPTS.md` |
+| `docs: update plan, API docs, database design, architecture, progress and changelog for Phase 11B` | This file and related docs |
+
+Acceptance criteria: all met (refined before starting; see DEVELOPMENT_PLAN.md). Found on the way:
+the migration-file test sorted names as text, which broke as soon as `V10` existed; fixed in its own
+commit before the migration. The 58 PostgreSQL tests are opt-in and were not run here.
 
