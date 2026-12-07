@@ -145,6 +145,7 @@ Resolution order (later wins): properties file → `PPMS_*` environment variable
 | Key | Env variable | Default | Purpose |
 |-----|--------------|---------|---------|
 | `app.environment` | `PPMS_APP_ENVIRONMENT` | `dev` | `dev`, `test` or `prod` |
+| `app.time-zone` | `PPMS_APP_TIME_ZONE` | `Asia/Kolkata` | Business time zone for date filters (calendar days); data is stored in UTC |
 | `server.host` | `PPMS_SERVER_HOST` | `0.0.0.0` | Bind address |
 | `server.port` | `PPMS_SERVER_PORT` | `8080` | HTTP port (`0` = OS-assigned) |
 | `server.executor` | `PPMS_SERVER_EXECUTOR` | `platform` | `platform` (bounded pool) or `virtual` (virtual threads) |

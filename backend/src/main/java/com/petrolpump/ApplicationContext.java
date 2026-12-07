@@ -146,11 +146,12 @@ public final class ApplicationContext implements AutoCloseable {
     private final HttpServerApplication httpServer;
 
     public ApplicationContext(ApplicationProperties properties) {
-        this(properties, Clock.systemDefaultZone(), new PostgresDatabaseFactory());
+        this(properties, Clock.system(ApplicationInfo.timeZone(properties)), new PostgresDatabaseFactory());
     }
 
     /**
-     * @param clock           the application's single time source (tests pass a fixed clock)
+     * @param clock           the application's single time source (tests pass a fixed clock); its zone is
+     *                        the business time zone that turns calendar dates into instants
      * @param databaseFactory how the database is opened (tests pass one that needs no PostgreSQL)
      * @throws com.petrolpump.exception.ConfigurationException on invalid configuration
      * @throws com.petrolpump.exception.DatabaseStartupException if the database is unusable;
