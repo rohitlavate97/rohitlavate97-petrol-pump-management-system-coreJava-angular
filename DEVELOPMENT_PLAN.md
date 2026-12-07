@@ -21,7 +21,8 @@ phase starts; a phase may be split further if it turns out bigger than expected.
 | 5A | Application wiring | `ApplicationContext` composition root, `Controller` abstraction, service layer (health service + indicators), Mockito | SOLID, DI, composition, strategy pattern, test doubles |
 | 5B | Domain & persistence abstractions | `BaseEntity`, generic `CrudRepository`, in-memory repository, `PageRequest`/`Sort` with whitelists, mappers | Generics, equals/hashCode contracts, `ConcurrentHashMap`, interfaces vs abstract classes |
 | 6A | PostgreSQL setup | Docker Compose PostgreSQL, HikariCP pool, Flyway baseline migration, `DatabaseConfig` | Connection pooling, JDBC drivers |
-| 6B | JDBC foundation | JDBC template, row mappers, transaction manager, pagination/sorting helpers | `PreparedStatement`, `ResultSet`, commit/rollback, isolation levels, batch |
+| 6B | JDBC foundation | `JdbcTemplate`, row mappers, parameter binding, connection provider, SQL error translation | `PreparedStatement`, `ResultSet`, try-with-resources, SQLSTATE, batch |
+| 6C | Transactions & paged queries | `TransactionManager` (thread-bound connection, nesting, isolation), paged SQL, JDBC executor benchmark | `ThreadLocal`, commit/rollback, isolation levels, virtual-thread pinning |
 | 7A | Users & passwords | Users/roles schema, registration, BCrypt hashing | Immutable value objects, `char[]` handling |
 | 7B | Login & JWT | Login, access tokens, `JwtService`, authentication middleware | Instant/Duration, security principal |
 | 7C | Token lifecycle | Refresh tokens, logout/revocation, password change and reset | `ConcurrentHashMap`, scheduled cleanup |
@@ -184,14 +185,23 @@ Phase 5 was split into 5A and 5B before starting, to keep each delivery reviewab
 - [x] Startup fails fast with a clear message when the database is unreachable or migrations fail
 - [x] Integration tests against a real PostgreSQL, opt-in via `PPMS_TEST_DB_URL` and skipped otherwise; unit tests need no database
 
+Phase 6 data access was split into 6B and 6C before starting 6B.
+
 ## Phase 6B acceptance criteria (JDBC foundation)
 
-- [ ] `JdbcTemplate`-style helper: query (list/optional/single value), update, insert returning the generated id, batch — all with `PreparedStatement` parameters and try-with-resources
-- [ ] `RowMapper<T>` functional interface; null-safe column helpers for `BigDecimal`, `LocalDate`, `OffsetDateTime`, nullable `Long`
+- [x] `JdbcTemplate`-style helper: query (list/optional/single value), update, insert returning the generated id, batch — all with `PreparedStatement` parameters and try-with-resources
+- [x] `RowMapper<T>` functional interface; null-safe column helpers for `BigDecimal`, `LocalDate`, `LocalTime`, `Instant`/`TIMESTAMPTZ`, nullable `Long`/`Integer`, enums
+- [x] Type-safe parameter binding; `double`/`float` rejected
+- [x] `ConnectionProvider` abstraction so transactions (6C) can supply the thread's connection
+- [x] SQL errors translated by SQLSTATE: unique → 409 `DUPLICATE_RESOURCE`, foreign key → 409 `RESOURCE_IN_USE`, check/exclusion → 409 `CONSTRAINT_VIOLATION`, transient → 503 with `Retry-After`, others → 500
+- [x] Unit tests with mocked JDBC for every path (results, binding, release on success/failure, translation); opt-in PostgreSQL integration tests
+
+## Phase 6C acceptance criteria (transactions & paged queries)
+
 - [ ] `TransactionManager`: `inTransaction(...)` binds one connection to the current thread (commit on success, rollback on any exception, restore auto-commit, always release), nested calls join the outer transaction, isolation level selectable
-- [ ] SQL errors translated: unique violation → `DuplicateResourceException`, foreign-key violation → conflict, check violation, others → data access exception (SQLState-based)
-- [ ] Paged queries: `LIMIT`/`OFFSET` from `PageRequest` with `ORDER BY` built only from `SortFields` columns, plus `COUNT(*)`
-- [ ] Unit tests with mocked JDBC for every path (commit, rollback, release, translation); integration tests against PostgreSQL (opt-in) including rollback visibility
+- [ ] `JdbcTemplate` uses the transaction's connection when one is active (transaction-aware `ConnectionProvider`)
+- [ ] Paged queries: `LIMIT`/`OFFSET` from `PageRequest` with `ORDER BY` built only from `SortFields` columns plus an id tie-break, and `COUNT(*)`
+- [ ] Unit tests with mocked JDBC for commit, rollback, nesting and release; integration tests against PostgreSQL (opt-in) including rollback visibility and isolation
 - [ ] Executor comparison revisited with real JDBC (platform pool vs virtual threads, pinning check)
 
 ## Workflow per task

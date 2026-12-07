@@ -14,7 +14,8 @@ Legend: ✅ done · 🔄 in progress · ⏳ not started
 | 5A Application wiring | ✅ | 273 tests in sandbox; Mockito-based tests to be confirmed by `mvn test` |
 | 5B Domain & persistence abstractions | ✅ | 313 tests passing |
 | 6A PostgreSQL setup | ✅ | 338 unit tests in sandbox + 5 PostgreSQL integration tests (opt-in) |
-| 6B JDBC foundation | ⏳ | Next |
+| 6B JDBC foundation | ✅ | 367 unit tests + 9 PostgreSQL integration tests (opt-in) |
+| 6C Transactions & paged queries | ⏳ | Next |
 | 7A – 28 | ⏳ | See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) |
 
 ## Phase 1A — Backend scaffold & configuration ✅
@@ -199,3 +200,24 @@ Verification note: the development sandbox has no PostgreSQL and no access to Ma
 HikariCP/Flyway usage was compile-checked against API-compatible stand-ins; startup sequencing,
 health checks and configuration are unit-tested with mocked JDBC. The PostgreSQL integration
 tests run on a machine with `docker compose up -d` and `PPMS_TEST_DB_URL` set.
+
+## Phase 6B — JDBC foundation ✅
+
+The original Phase 6B was split into 6B (JDBC foundation) and 6C (transactions & paged queries).
+
+| Commit | Functionality |
+|--------|---------------|
+| `feat(jdbc): add RowMapper and null-safe column readers` | `RowMapper`, `Columns` + 5 tests |
+| `feat(jdbc): add type-safe SQL parameter binding` | `SqlParameters` + 4 tests |
+| `feat(jdbc): translate SQL exceptions by SQLSTATE` | `DataAccessException` hierarchy, `SqlExceptionTranslator` + 4 tests |
+| `feat(server): map database exceptions to HTTP responses` | 409 / 503 / 500 mapping + 3 tests |
+| `feat(jdbc): add ConnectionProvider abstraction` | `ConnectionProvider`, `DataSourceConnectionProvider` + 1 test |
+| `feat(jdbc): add JdbcTemplate for queries, updates, generated ids and batches` | `JdbcTemplate` + 12 tests |
+| `feat(core): provide a shared JdbcTemplate from the application context` | Context wiring |
+| `test(jdbc): add opt-in JdbcTemplate integration tests against PostgreSQL` | 4 tests with `PPMS_TEST_DB_URL` |
+| `docs(java): add Phase 6B Core Java concepts` | `docs/CORE_JAVA_CONCEPTS.md` |
+| `docs: update plan, API docs, architecture, progress and changelog for Phase 6B` | This file and related docs |
+
+Verification note: all JDBC logic is unit-tested with mocked `java.sql` interfaces in the sandbox
+(a manual mutation check confirmed the release guarantees are protected). The PostgreSQL
+integration tests need `docker compose up -d` and `PPMS_TEST_DB_URL`.

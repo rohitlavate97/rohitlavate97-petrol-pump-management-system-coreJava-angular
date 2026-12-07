@@ -125,11 +125,12 @@ internal details and stack traces are never returned.
 | `INSUFFICIENT_STOCK` | 409 | Tank stock lower than requested quantity |
 | `INVALID_STATE_TRANSITION` | 409 | e.g. approving an already rejected leave |
 | `PAYMENT_MISMATCH` | 422 | Payments do not add up to the sale total |
-| `RESOURCE_IN_USE` | 409 | Delete blocked by dependent records |
+| `RESOURCE_IN_USE` | 409 | Delete blocked by dependent records, or a reference to a missing record (database foreign key) |
+| `CONSTRAINT_VIOLATION` | 409 | The write conflicts with current data (database check or exclusion constraint, e.g. stock would go negative) |
 | `PAYLOAD_TOO_LARGE` | 413 | Request body over 1 MB |
 | `UNSUPPORTED_MEDIA_TYPE` | 415 | Body sent without `application/json` (UTF-8) content type |
 | `RATE_LIMITED` | 429 | Too many requests |
-| `SERVICE_UNAVAILABLE` | 503 | Health check failed for one or more components |
+| `SERVICE_UNAVAILABLE` | 503 | Health check failed, or a transient database problem (deadlock, serialization failure, lost connection) — then with `Retry-After` |
 | `NOT_IMPLEMENTED` | 501 | Unsupported HTTP method |
 | `CORS_REJECTED` | 403 | CORS preflight from a disallowed origin, method or header |
 

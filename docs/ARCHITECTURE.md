@@ -395,8 +395,9 @@ petrol-pump-management-system/
 │       │   │   │                 employee/, attendance/, leave/, feedback/, expense/,
 │       │   │   │                 dashboard/, report/
 │       │   │   ├── service/      health/ ✔ (5A); same feature sub-packages (interfaces + implementations)
-│       │   │   ├── repository/   CrudRepository ✔ (5B); feature sub-packages + jdbc/ (JdbcTemplate, RowMapper,
-│       │   │   │                 TransactionManager, Page, Sort) (6B)
+│       │   │   ├── repository/   CrudRepository ✔ (5B); feature sub-packages +
+│       │   │   │                 jdbc/: JdbcTemplate ✔, RowMapper ✔, Columns ✔, SqlParameters ✔,
+│       │   │   │                 ConnectionProvider ✔, SqlExceptionTranslator ✔ (6B); TransactionManager (6C)
 │       │   │   ├── entity/       BaseEntity ✔ (5B); FuelCategory, FuelTank, Sale, Employee, ...
 │       │   │   ├── paging/       Sort ✔, PageRequest ✔, Page ✔, SortFields ✔ (5B)
 │       │   │   ├── dto/          ApiResponse ✔, ErrorResponse ✔, PageResponse ✔, health/ ✔ (4A) + per feature

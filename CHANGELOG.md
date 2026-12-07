@@ -5,6 +5,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 
 ## [Unreleased]
 
+### Added — Phase 6B: JDBC foundation
+- `JdbcTemplate`: query, queryForOptional, queryForObject, queryForLong, update, insertAndReturnId (generated keys), batchUpdate — with centralized resource handling.
+- `RowMapper<T>`, `Columns` (null-safe numeric reads, java.time, enums), `SqlParameters` (Java 21 pattern-switch binding; rejects `double`/`float`).
+- `ConnectionProvider` abstraction (`DataSourceConnectionProvider`).
+- SQLSTATE-based translation: `DataAccessException`, `DataIntegrityViolationException` (unique, foreign key, check, not null, exclusion), `TransientDataAccessException`; HTTP mapping to 409 `DUPLICATE_RESOURCE` / `RESOURCE_IN_USE` / `CONSTRAINT_VIOLATION`, 503 with `Retry-After`, 500.
+- `ApplicationContext.jdbcTemplate()` shared by future repositories.
+- 29 new unit tests (367 total) and 4 more opt-in PostgreSQL integration tests (9 total).
+
+### Changed
+- Roadmap: Phase 6B split into 6B (JDBC foundation) and 6C (transactions & paged queries).
+
 ### Added — Phase 6A: PostgreSQL setup
 - Docker Compose with PostgreSQL 16 (localhost-only, health check, `ppms_test` database for integration tests).
 - PostgreSQL driver, HikariCP 6.2.1 and Flyway 10.21.0.
