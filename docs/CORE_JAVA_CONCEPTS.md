@@ -295,3 +295,126 @@ asserted exactly. The same technique will drive attendance (late check-in) tests
 `JsonWriter.quote` escapes `"`, `\` and control characters. Concatenating raw input into
 JSON (or SQL, or HTML) lets the input change the document's structure — the same class of
 bug as SQL injection. Jackson replaces this helper in Phase 4A.
+
+---
+
+## Phase 3A — Routing
+
+### Sealed interfaces
+**What:** `sealed interface X permits A, B, C` fixes the complete set of implementations at
+compile time. Used three times in this phase:
+
+| Sealed type | Permitted subtypes | Why |
+|-------------|--------------------|-----|
+| `PathTemplate.Segment` | `Literal`, `Variable` | A path segment is exactly one of two kinds |
+| `ServerResponse.ResponseBody` | `SuccessBody`, `ErrorBody`, `EmptyBody` | The writer must handle every body kind |
+| `RouteMatch` | `Found`, `MethodNotAllowed`, `NotFound` | Resolution has exactly three outcomes |
+
+Compared with an `enum`, each case carries its own data (`Found` holds the route and path
+params; `MethodNotAllowed` holds the allowed methods). Compared with an open interface,
+the compiler knows every case, which enables exhaustive `switch`.
+
+**Interview questions**
+1. What may a permitted subclass of a sealed type be? *(`final`, `sealed`, or `non-sealed`; records are implicitly final.)*
+2. Sealed interface + records vs an enum — when do you choose which? *(Enum: fixed set of singletons with the same shape. Sealed + records: fixed set of cases with different data.)*
+3. What does `non-sealed` do? *(Re-opens that branch of the hierarchy to arbitrary subclasses.)*
+
+### Pattern matching for `switch` and record patterns (Java 21)
+
+```java
+return switch (router.resolve(method, segments)) {
+    case RouteMatch.Found(Route route, Map<String, String> params) -> invoke(route, ...);
+    case RouteMatch.MethodNotAllowed notAllowed -> error(405, ...).withHeader("Allow", notAllowed.allowHeader());
+    case RouteMatch.NotFound() -> error(404, ...);
+};
+```
+
+- **Type patterns** (`case RouteMatch.MethodNotAllowed notAllowed`) test the type and bind a variable.
+- **Record patterns** (`case Found(Route route, Map<...> params)`) also *deconstruct* the
+  record into its components.
+- **Exhaustiveness:** because `RouteMatch` is sealed, no `default` is needed. Adding a fourth
+  outcome makes every such `switch` fail to compile until it handles the new case — the
+  compiler finds all the places to update.
+- `instanceof` supports the same patterns: `a instanceof Literal(String left)` in
+  `PathTemplate.compareTo`.
+
+**Common mistake:** adding `default ->` to a switch over a sealed type. It compiles, but it
+silently swallows future cases and throws away the exhaustiveness check.
+
+### Records as immutable value types, with "withers"
+`ServerResponse` is a record whose compact constructor validates (status range, 204 has no
+body) and defensively copies headers (`Map.copyOf`). `withHeader` returns a *new* record
+instead of mutating — the same style as `String.replace` or `LocalDate.plusDays`.
+
+### Comparable and the "consistent with equals" contract
+`PathTemplate implements Comparable<PathTemplate>` to sort routes by specificity: at the
+first differing segment, a literal sorts before a variable. `compareTo` returns 0 for
+`/a/{id}` and `/a/{name}`, while `equals` (template text) says they differ — so the ordering
+is **not consistent with equals**. That is legal, but a `TreeSet<PathTemplate>` would treat
+the two as duplicates and drop one. The Javadoc says so, and the router uses `List.sort`
+(stable) instead of a sorted set.
+
+**Interview questions**
+1. What does "consistent with equals" mean, and what breaks when it doesn't hold?
+2. Is `List.sort` stable? *(Yes — it is a merge sort (TimSort); equal elements keep their relative order.)*
+3. `Comparable` vs `Comparator`? *(Natural ordering inside the class vs external, pluggable orderings, e.g. `Comparator.comparing(Route::template)`.)*
+
+### EnumSet
+The 405 `Allow` header is built from an `EnumSet<HttpMethod>`: a bit-vector set that is
+compact, fast, and iterates in declaration order. That makes the header stable
+(`GET, HEAD, POST`) no matter in which order routes were registered.
+
+### Builder pattern with an immutable product
+`Router.builder().get(...).post(...).build()`: the mutable `Builder` collects routes and
+validates them (conflict detection at registration); `build()` produces an immutable
+`Router` that is shared by all request threads without locks. Same idea as
+`HttpClient.newBuilder()` or `StringBuilder` → `String`.
+
+### Functional interfaces and lambdas as handlers
+`RequestHandler` has one abstract method, so routes can be lambdas:
+`.get("/api/v1/ping", request -> ServerResponse.ok("pong", null))`. It declares
+`throws Exception`, so handlers may throw checked exceptions; the root handler catches them.
+Note that `java.util.function.Function` could not be used here because its `apply` cannot
+throw checked exceptions.
+
+### Collections choices in this phase
+
+| Need | Choice | Why |
+|------|--------|-----|
+| Query params in arrival order | `LinkedHashMap<String, List<String>>` | Predictable iteration, repeated keys |
+| Freeze after parsing | `List.copyOf`, `Collections.unmodifiableMap` | Immutable, shareable |
+| Group routes by segment count | `HashMap<Integer, List<Route>>` + `computeIfAbsent` | O(1) lookup of candidates |
+| Detect conflicts | `Map.putIfAbsent` returning the existing route | One call checks and inserts |
+| Allowed methods | `EnumSet` | Ordered, compact |
+
+### Text processing: URL decoding and regex
+- `URLDecoder.decode(s, UTF_8)` implements HTML *form* decoding: `+` becomes a space. That is
+  right for query strings but wrong for paths, so `RequestPath` protects literal pluses
+  first (`replace("+", "%2B")`).
+- **Split first, decode second.** Decoding `a%26b=c` before splitting on `&` would break one
+  value into two; decoding `/files/a%2Fb` before splitting on `/` would create an extra segment.
+- `String.split("/", -1)`: the `-1` limit keeps trailing empty strings, so `/a//` really
+  yields an empty segment instead of silently dropping it.
+- `Pattern.compile(...)` is done once in a `static final` field; `Pattern` is immutable and
+  thread-safe, while each `Matcher` is per-use and not thread-safe.
+
+### Name shadowing: single-type imports beat same-package classes
+Our first names, `HttpRequest`/`HttpResponse`, collided with `java.net.http.HttpRequest`/
+`HttpResponse`. In a test in package `com.petrolpump.server` that imported the JDK types,
+`HttpResponse.ok(...)` resolved to the **JDK** class, because a single-type import shadows
+a class of the same name in the current package. Renaming to `ServerRequest`/
+`ServerResponse` removed the trap. (Precedence: single-type import > same package >
+on-demand `.*` import.)
+
+### I/O: bounded reads and the "lingering close" problem
+- `InputStream.readNBytes(limit + 1)` reads at most `limit + 1` bytes: if more came back
+  than the limit, the body is too large — detected without buffering an arbitrarily large
+  upload.
+- Found by the integration test: when the server rejects a large body *without reading it*
+  and closes the connection, unread bytes in the socket make TCP send a **reset**, and the
+  client may discard the 413 response it already received. The fix drains (reads and
+  discards) a bounded amount — the same idea as Tomcat's `maxSwallowSize`.
+
+**Interview questions**
+1. Why is reading a request body fully into memory dangerous, and how do you bound it?
+2. What is a TCP reset and when does closing a socket cause one?
