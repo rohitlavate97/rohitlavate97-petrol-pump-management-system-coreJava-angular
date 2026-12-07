@@ -19,9 +19,12 @@ import com.petrolpump.repository.jdbc.TransactionManager;
 import com.petrolpump.repository.user.JdbcUserRepository;
 import com.petrolpump.repository.user.UserRepository;
 import com.petrolpump.security.PasswordHasher;
+import com.petrolpump.security.JwtService;
 import com.petrolpump.security.PasswordPolicy;
 import com.petrolpump.service.audit.AuditLogger;
+import com.petrolpump.service.auth.DefaultLoginService;
 import com.petrolpump.service.auth.DefaultRegistrationService;
+import com.petrolpump.service.auth.LoginService;
 import com.petrolpump.service.auth.RegistrationService;
 import com.petrolpump.middleware.RequestContextMiddleware;
 import com.petrolpump.middleware.SecurityHeadersMiddleware;
@@ -83,6 +86,8 @@ public final class ApplicationContext implements AutoCloseable {
     private final UserRepository userRepository;
     private final AuditLogger auditLogger;
     private final RegistrationService registrationService;
+    private final JwtService jwtService;
+    private final LoginService loginService;
     private final Clock clock;
     private final JsonCodec jsonCodec;
     private final HealthService healthService;
@@ -129,12 +134,15 @@ public final class ApplicationContext implements AutoCloseable {
             this.userRepository = new JdbcUserRepository(jdbcTemplate, transactionManager, clock);
             this.auditLogger = new JdbcAuditLogger(jdbcTemplate, jsonCodec, clock);
             this.registrationService = new DefaultRegistrationService(userRepository, passwordHasher, transactionManager, auditLogger);
+            this.jwtService = new JwtService(securityConfig, clock);
+            this.loginService = new DefaultLoginService(userRepository, passwordHasher, jwtService, transactionManager,
+                    auditLogger, securityConfig, clock);
             this.healthService = new DefaultHealthService(applicationInfo, clock, healthIndicators(database));
 
             // 4. Web layer.
             this.controllers = List.of(
                     new HealthController(healthService),
-                    new AuthController(registrationService, RegisterRequestValidator.create(passwordPolicy)));
+                    new AuthController(registrationService, RegisterRequestValidator.create(passwordPolicy), loginService));
             this.router = buildRouter(controllers);
             this.pipeline = buildPipeline(router, corsConfig, jsonCodec, clock);
             this.httpServer = new HttpServerApplication(serverConfig, pipeline);
@@ -259,6 +267,14 @@ public final class ApplicationContext implements AutoCloseable {
 
     public RegistrationService registrationService() {
         return registrationService;
+    }
+
+    public JwtService jwtService() {
+        return jwtService;
+    }
+
+    public LoginService loginService() {
+        return loginService;
     }
 
     public TransactionManager transactionManager() {

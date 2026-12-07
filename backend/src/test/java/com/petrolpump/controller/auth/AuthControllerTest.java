@@ -9,6 +9,7 @@ import com.petrolpump.server.FakeHttpExchange;
 import com.petrolpump.server.ServerRequest;
 import com.petrolpump.server.ServerResponse;
 import com.petrolpump.service.RequestMetadata;
+import com.petrolpump.service.auth.LoginService;
 import com.petrolpump.service.auth.RegistrationService;
 import com.petrolpump.validation.auth.RegisterRequestValidator;
 import org.junit.jupiter.api.BeforeEach;
@@ -40,7 +41,7 @@ class AuthControllerTest {
     @BeforeEach
     void setUp() {
         service = mock(RegistrationService.class);
-        controller = new AuthController(service, RegisterRequestValidator.create(new PasswordPolicy()));
+        controller = new AuthController(service, RegisterRequestValidator.create(new PasswordPolicy()), mock(LoginService.class));
     }
 
     private static ServerRequest post(String body) {

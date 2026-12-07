@@ -63,6 +63,8 @@ class ApplicationContextTest {
         assertInstanceOf(JdbcUserRepository.class, context.userRepository());
         assertInstanceOf(RouteMatch.Found.class,
                 context.router().resolve(HttpMethod.POST, RequestPath.segments("/api/v1/auth/register")));
+        assertInstanceOf(RouteMatch.Found.class,
+                context.router().resolve(HttpMethod.POST, RequestPath.segments("/api/v1/auth/login")));
     }
 
     @Test

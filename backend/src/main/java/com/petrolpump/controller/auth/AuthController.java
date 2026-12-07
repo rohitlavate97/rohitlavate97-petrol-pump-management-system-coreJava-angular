@@ -2,36 +2,56 @@ package com.petrolpump.controller.auth;
 
 import com.petrolpump.constants.AppConstants;
 import com.petrolpump.controller.Controller;
+import com.petrolpump.dto.auth.LoginRequest;
+import com.petrolpump.dto.auth.LoginResponse;
 import com.petrolpump.dto.auth.RegisterRequest;
 import com.petrolpump.dto.user.UserResponse;
 import com.petrolpump.server.Router;
 import com.petrolpump.server.ServerRequest;
 import com.petrolpump.server.ServerResponse;
+import com.petrolpump.service.auth.LoginService;
 import com.petrolpump.service.auth.RegistrationService;
 import com.petrolpump.validation.Validator;
+import com.petrolpump.validation.auth.LoginRequestValidator;
 
 import java.util.Objects;
 
 /**
- * Public authentication endpoints. Phase 7B: registration. Login, refresh and logout follow in
- * 7C-7D.
+ * Public authentication endpoints: registration (7B) and login (7C). Refresh, logout and
+ * password changes follow in 7E.
  */
 public final class AuthController implements Controller {
 
     public static final String REGISTER = AppConstants.API_BASE_PATH + "/auth/register";
+    public static final String LOGIN = AppConstants.API_BASE_PATH + "/auth/login";
     static final String USERS = AppConstants.API_BASE_PATH + "/users/";
 
     private final RegistrationService registrationService;
     private final Validator<RegisterRequest> registerValidator;
+    private final LoginService loginService;
 
-    public AuthController(RegistrationService registrationService, Validator<RegisterRequest> registerValidator) {
+    public AuthController(RegistrationService registrationService, Validator<RegisterRequest> registerValidator,
+                          LoginService loginService) {
         this.registrationService = Objects.requireNonNull(registrationService, "registrationService");
         this.registerValidator = Objects.requireNonNull(registerValidator, "registerValidator");
+        this.loginService = Objects.requireNonNull(loginService, "loginService");
     }
 
     @Override
     public void registerRoutes(Router.Builder routes) {
         routes.post(REGISTER, this::register);
+        routes.post(LOGIN, this::login);
+    }
+
+    /**
+     * {@code POST /api/v1/auth/login}: 200 with the access token and profile; 401
+     * INVALID_CREDENTIALS for every failure; 422 for a malformed body.
+     */
+    ServerResponse login(ServerRequest request) {
+        LoginRequest body = request.bodyAs(LoginRequest.class, LoginRequestValidator.VALIDATOR);
+        LoginResponse response = loginService.login(body, Controller.metadataOf(request));
+        // Tokens must not be stored by browsers or proxies (SecurityHeadersMiddleware sets no-store too).
+        return ServerResponse.ok("Login successful", response).withHeader("Cache-Control", "no-store");
     }
 
     /**
