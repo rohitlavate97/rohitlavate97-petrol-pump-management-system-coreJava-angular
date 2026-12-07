@@ -1525,3 +1525,44 @@ permissions) → wiring → unit, HTTP and opt-in PostgreSQL tests → docs.
 Codes must already be upper case (`PETROL`): identifiers are compared exactly, and silently
 rewriting input hides client bugs. `?active=` accepts only `true`/`false` — `?active=yes` is a
 400, not "no filter".
+
+---
+
+## Phase 10A — Fuel tanks
+
+### Invariants in two places, on purpose
+`0 ≤ stock ≤ capacity` and `0 ≤ threshold < capacity` live in the entity (clear error messages,
+caught before any SQL) **and** as named CHECK constraints (nothing — a bug, a script, a manual
+`UPDATE` — can break them). The PostgreSQL test bypasses the application with raw SQL and the
+database still refuses.
+
+### A ledger as the source of truth
+Stock is never just overwritten. Every change is a signed movement in `fuel_stock_transactions`
+with the balance after it, written in the same transaction as the tank's `current_stock_litres`
+(a fast, lockable copy). Even a tank registered empty gets an `OPENING` row of 0 L, so the ledger
+explains every litre from the first day. The double entry is what makes inventory auditable — and
+what the inventory report (Phase 20A) will reconcile.
+
+### `BigDecimal` division needs a scale
+`stock.multiply(100).divide(capacity)` throws `ArithmeticException` for 1/3 (no exact decimal).
+`divide(capacity, 1, RoundingMode.HALF_UP)` states the precision. Rounding is fine for a display
+percentage — and only there; quantities themselves are never rounded (`setScale(3, UNNECESSARY)`).
+
+### 422 vs 409
+- **422** — the input is wrong on its own: threshold ≥ capacity, a fuel category that doesn't exist.
+- **409** — the input is fine but conflicts with current state: capacity below the litres in the
+  tank right now (`CAPACITY_BELOW_STOCK`), switching fuel or deleting while fuel remains (`TANK_NOT_EMPTY`).
+The client fixes a 422 by changing the request; a 409 by changing the world first.
+
+### Ordering two dependent updates
+Capacity and threshold must satisfy `threshold < capacity` at every step. Growing: capacity first,
+then threshold. Shrinking: threshold first, then capacity. Doing it in a fixed order would reject
+valid requests that change both.
+
+### Avoiding N+1 with a small lookup table
+Listing tanks shows each tank's fuel name. Instead of one category query per tank, the service
+loads the (tiny) category table once into a `Map<Long, FuelCategory>` per request.
+
+### References in request bodies
+A `fuelCategoryId` that doesn't resolve is a field error (422 on `fuelCategoryId`), not a 404:
+the resource being created exists conceptually; one of its inputs is invalid.
