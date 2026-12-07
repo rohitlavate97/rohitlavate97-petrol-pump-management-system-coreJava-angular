@@ -12,6 +12,7 @@ import com.petrolpump.paging.SortFields;
 import com.petrolpump.repository.jdbc.Columns;
 import com.petrolpump.repository.jdbc.JdbcTemplate;
 import com.petrolpump.repository.jdbc.RowMapper;
+import com.petrolpump.repository.jdbc.SqlLike;
 import com.petrolpump.repository.jdbc.TransactionManager;
 
 import java.sql.Array;
@@ -199,9 +200,9 @@ public final class JdbcUserRepository implements UserRepository {
         }
         if (criteria.term() != null) {
             // A user typing "a_b" means the characters a, _, b - not "a, any character, b".
-            String pattern = "%" + escapeLike(criteria.term()) + "%";
-            conditions.append(" AND (u.username LIKE ? ESCAPE '\\' OR u.email LIKE ? ESCAPE '\\'"
-                    + " OR lower(u.full_name) LIKE ? ESCAPE '\\')");
+            String pattern = SqlLike.contains(criteria.term());
+            conditions.append(" AND (u.username LIKE ?" + SqlLike.ESCAPE_CLAUSE + " OR u.email LIKE ?" + SqlLike.ESCAPE_CLAUSE
+                    + " OR lower(u.full_name) LIKE ?" + SqlLike.ESCAPE_CLAUSE + ")");
             params.add(pattern);
             params.add(pattern);
             params.add(pattern);
@@ -209,11 +210,6 @@ public final class JdbcUserRepository implements UserRepository {
         Object[] args = params.toArray();
         return jdbc.queryPage(SELECT_USERS + conditions + GROUP_BY,
                 "SELECT count(*) FROM users u WHERE u.deleted_at IS NULL" + conditions, USER_ROW, request, SORT_FIELDS, args);
-    }
-
-    /** Escapes LIKE wildcards so user input matches literally (escape character: backslash). */
-    static String escapeLike(String value) {
-        return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
 
     @Override

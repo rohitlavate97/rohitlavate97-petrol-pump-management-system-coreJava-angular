@@ -68,13 +68,4 @@ class UserSearchTest {
         assertEquals(2L, users.countActiveWithRole(RoleCode.EMPLOYEE));
         assertEquals(1L, users.countActiveWithRole(RoleCode.SUPER_ADMIN));
     }
-
-    @Test
-    @DisplayName("LIKE wildcards in search terms are escaped so they match literally")
-    void escapeLike() {
-        assertEquals("a\\_b", JdbcUserRepository.escapeLike("a_b"));
-        assertEquals("100\\%", JdbcUserRepository.escapeLike("100%"));
-        assertEquals("c:\\\\x", JdbcUserRepository.escapeLike("c:\\x"));
-        assertEquals("plain", JdbcUserRepository.escapeLike("plain"));
-    }
 }
