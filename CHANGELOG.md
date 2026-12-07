@@ -5,6 +5,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 
 ## [Unreleased]
 
+### Added — Phase 2: Core Java HTTP server
+- Embedded `jdk.httpserver` server with configurable host, port (0 = OS-assigned), backlog and grace period.
+- Request executors: bounded `ThreadPoolExecutor` (named threads, bounded queue, caller-runs back-pressure) or virtual threads, via `server.executor`.
+- `RootHandler`: 404/500 JSON envelopes, guaranteed exchange close, access logging.
+- `GET /api/v1/health` liveness endpoint.
+- Graceful shutdown: stop accepting, drain in-flight requests, then stop the executor.
+- Executor comparison benchmark and `docs/EXECUTOR_COMPARISON.md`.
+- 33 new tests (64 total) including HTTP integration and concurrency tests.
+
+### Changed
+- `ServerConfig` gains `executorType` and `queueCapacity`; enum parsing moved to generic `EnumParser`.
+
 ### Added — Phase 1B: architecture & design docs
 - `docs/ARCHITECTURE.md`: system architecture, HttpServer rationale, request lifecycle, threading model, frontend–backend contract and auth flow, target directory structure.
 - `docs/DATABASE_DESIGN.md`: ER diagrams, catalogue of 37 tables, data type conventions, normalization decisions, indexing strategy, inventory concurrency strategy, Flyway migration plan.

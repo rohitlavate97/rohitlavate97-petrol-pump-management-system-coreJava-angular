@@ -349,12 +349,13 @@ petrol-pump-management-system/
 │       │   │   ├── ApplicationContext.java             (5)  composition root
 │       │   │   ├── config/       ApplicationProperties ✔, ServerConfig ✔, ApplicationInfo ✔,
 │       │   │   │                 DatabaseConfig (6A), SecurityConfig (7B), CorsConfig (3B)
-│       │   │   ├── server/       HttpServerApplication (2), Router, RouteDefinition,
+│       │   │   ├── server/       HttpServerApplication ✔, ServerExecutors ✔, NamedThreadFactory ✔,
+│       │   │   │                 RootHandler ✔, HttpResponses ✔ (2); Router, RouteDefinition,
 │       │   │   │                 RequestHandler, HttpRequest, HttpResponse (3A)
 │       │   │   ├── middleware/   RequestContextFilter, CorsMiddleware (3B),
 │       │   │   │                 AuthenticationMiddleware (7B), AuthorizationMiddleware (8),
 │       │   │   │                 RateLimitMiddleware (26)
-│       │   │   ├── controller/   health/, auth/, fuel/, tank/, dispenser/, purchase/, sale/,
+│       │   │   ├── controller/   health/ ✔, auth/, fuel/, tank/, dispenser/, purchase/, sale/,
 │       │   │   │                 employee/, attendance/, leave/, feedback/, expense/,
 │       │   │   │                 dashboard/, report/
 │       │   │   ├── service/      same feature sub-packages (interfaces + implementations)
@@ -368,8 +369,8 @@ petrol-pump-management-system/
 │       │   │   │                 ExceptionMapper (3B)
 │       │   │   ├── security/     JwtService, PasswordService, AuthService,
 │       │   │   │                 RefreshTokenService, AuthenticatedUser (7A–7C)
-│       │   │   ├── util/         JsonMapper (4A), DateTimeUtils, IoUtils
-│       │   │   ├── enums/        Environment ✔, RoleCode, Permission, SaleStatus,
+│       │   │   ├── util/         EnumParser ✔, JsonWriter ✔ (until 4A), JsonMapper (4A), DateTimeUtils
+│       │   │   ├── enums/        Environment ✔, ExecutorType ✔, RoleCode, Permission, SaleStatus,
 │       │   │   │                 PaymentMethod, LeaveStatus, ...
 │       │   │   └── constants/    AppConstants ✔, HttpHeaders, ErrorCodes
 │       │   └── resources/

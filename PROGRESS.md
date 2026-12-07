@@ -6,8 +6,9 @@ Legend: ✅ done · 🔄 in progress · ⏳ not started
 |-------|--------|-------|
 | 1A Backend scaffold & configuration | ✅ | 31 unit tests passing |
 | 1B Architecture & design docs | ✅ | Architecture, database, API docs |
-| 2 Core Java HTTP server | ⏳ | Next |
-| 3A – 28 | ⏳ | See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) |
+| 2 Core Java HTTP server | ✅ | 64 tests passing; health endpoint live |
+| 3A Routing | ⏳ | Next |
+| 3B – 28 | ⏳ | See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) |
 
 ## Phase 1A — Backend scaffold & configuration ✅
 
@@ -42,5 +43,23 @@ Acceptance criteria: all met (see DEVELOPMENT_PLAN.md).
 | `docs(api): define REST API conventions and response envelope` | Envelopes, status and error codes, pagination |
 | `docs(api): add endpoint catalogue and role access matrix` | All planned endpoints with access |
 | `docs: update README, plan, progress and changelog for Phase 1B` | This file and related docs |
+
+Acceptance criteria: all met (see DEVELOPMENT_PLAN.md).
+
+## Phase 2 — Core Java HTTP server ✅
+
+| Commit | Functionality |
+|--------|---------------|
+| `feat(config): add executor type and queue capacity to server settings` | `ExecutorType`, `EnumParser`, extended `ServerConfig` + tests |
+| `feat(server): add named thread factory and request executors` | `NamedThreadFactory`, `ServerExecutors` (bounded pool / virtual), graceful executor shutdown + 8 tests |
+| `feat(server): add JSON response writer with API envelopes` | `JsonWriter`, `HttpResponses` + 4 tests |
+| `feat(server): add root handler with 404, 500 and access logging` | `RootHandler`, `FakeHttpExchange` test double + 6 tests |
+| `feat(health): add GET /api/v1/health liveness endpoint` | `HealthHandler` + 2 tests |
+| `feat(server): add HttpServer bootstrap with graceful stop` | `HttpServerApplication` + 6 integration tests |
+| `test(server): add concurrency and graceful shutdown tests` | 40 concurrent requests, in-flight drain on stop |
+| `feat(core): wire HTTP server into application lifecycle` | `PetrolPumpApplication` serves HTTP, shutdown hook drains |
+| `perf(server): add executor comparison benchmark and findings` | Benchmark + `docs/EXECUTOR_COMPARISON.md` |
+| `docs(java): add Phase 2 Core Java concepts` | `docs/CORE_JAVA_CONCEPTS.md` |
+| `docs: update README, API docs, plan, progress and changelog for Phase 2` | This file and related docs |
 
 Acceptance criteria: all met (see DEVELOPMENT_PLAN.md).

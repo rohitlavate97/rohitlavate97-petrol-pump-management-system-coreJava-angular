@@ -173,11 +173,31 @@ required permission by default. **Own** means the user can only act on their own
 All paths are relative to `/api/v1`. Abbreviations: SA = SUPER_ADMIN, A = ADMIN,
 M = MANAGER, E = EMPLOYEE, C = CUSTOMER.
 
-### System — Phase 2
+### System — Phase 2 ✅ implemented
 
 | Method | Path | Description | Access |
 |--------|------|-------------|--------|
 | GET | `/health` | Liveness and version | Public |
+
+`GET /api/v1/health` → `200 OK`
+
+```json
+{
+  "success": true,
+  "message": "Service is healthy",
+  "data": {
+    "status": "UP",
+    "application": "Petrol Pump Management System",
+    "version": "0.1.0",
+    "environment": "DEV",
+    "uptimeSeconds": 12
+  },
+  "timestamp": "2026-11-18T10:00:00+05:30"
+}
+```
+
+Any other method → `405 METHOD_NOT_ALLOWED` with `Allow: GET`. The endpoint does not
+touch the database; a readiness check including the database is added in Phase 6A.
 
 ### Authentication — Phases 7A–7C
 

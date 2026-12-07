@@ -104,13 +104,24 @@ Explicitly excluded: Spring (any module), Hibernate/JPA, Lombok.
 
 ## Phase 2 acceptance criteria (Core Java HTTP server)
 
-- [ ] `mvn exec:java` starts an HTTP server on `server.host:server.port` using `ServerConfig`
-- [ ] Requests run on a bounded `ThreadPoolExecutor` sized by `server.thread-pool-size`, with named threads
-- [ ] `GET /api/v1/health` returns `200` with status, application name, version and uptime as JSON
-- [ ] Unknown paths return `404` with a JSON body
-- [ ] Ctrl+C / SIGTERM stops accepting connections, waits up to `server.shutdown-grace-seconds`, then exits
-- [ ] Integration tests start the server on port `0`, call it with `java.net.http.HttpClient`, and stop it
-- [ ] Virtual-thread executor compared with the platform pool and documented
+- [x] `mvn exec:java` starts an HTTP server on `server.host:server.port` using `ServerConfig`
+- [x] Requests run on a bounded `ThreadPoolExecutor` sized by `server.thread-pool-size`, with named threads
+- [x] `GET /api/v1/health` returns `200` with status, application name, version and uptime as JSON
+- [x] Unknown paths return `404` with a JSON body
+- [x] Ctrl+C / SIGTERM stops accepting connections, waits up to `server.shutdown-grace-seconds`, then exits
+- [x] Integration tests start the server on port `0`, call it with `java.net.http.HttpClient`, and stop it
+- [x] Virtual-thread executor compared with the platform pool and documented
+
+## Phase 3A acceptance criteria (routing)
+
+- [ ] `Router` matches HTTP method + path template (`/api/v1/fuel-categories/{id}`) and extracts path parameters
+- [ ] Query parameters parsed and URL-decoded (UTF-8), including repeated keys (`sort=a,asc&sort=b,desc`)
+- [ ] `HttpRequest` / `HttpResponse` abstractions so handlers no longer touch `HttpExchange` directly
+- [ ] Unknown path → `404 ROUTE_NOT_FOUND`; known path, wrong method → `405` with an accurate `Allow` header
+- [ ] `HEAD` served automatically for `GET` routes; trailing-slash policy defined and tested
+- [ ] Duplicate or ambiguous route registrations rejected at startup
+- [ ] `RootHandler`'s exact-path map replaced by the router; health endpoint migrated
+- [ ] Unit tests for matching, parameters and edge cases; integration test through the real server
 
 ## Workflow per task
 

@@ -49,8 +49,21 @@ petrol-pump-management-system/
 ```bash
 cd backend
 mvn clean test        # compile and run unit tests
-mvn exec:java         # start the application
+mvn exec:java         # start the application on http://localhost:8080
 ```
+
+Check it is up:
+
+```bash
+curl http://localhost:8080/api/v1/health
+```
+
+```json
+{"success":true,"message":"Service is healthy","data":{"status":"UP","application":"Petrol Pump Management System","version":"0.1.0","environment":"DEV","uptimeSeconds":12},"timestamp":"2026-11-18T10:00:00+05:30"}
+```
+
+Stop with Ctrl+C: the shutdown hook lets in-flight requests finish before exiting.
+On Windows PowerShell use `curl.exe` (plain `curl` is an alias for `Invoke-WebRequest`).
 
 Windows PowerShell, overriding configuration through environment variables:
 
@@ -77,7 +90,9 @@ Resolution order (later wins): properties file → `PPMS_*` environment variable
 | `app.environment` | `PPMS_APP_ENVIRONMENT` | `dev` | `dev`, `test` or `prod` |
 | `server.host` | `PPMS_SERVER_HOST` | `0.0.0.0` | Bind address |
 | `server.port` | `PPMS_SERVER_PORT` | `8080` | HTTP port (`0` = OS-assigned) |
-| `server.thread-pool-size` | `PPMS_SERVER_THREAD_POOL_SIZE` | `16` | Request worker threads |
+| `server.executor` | `PPMS_SERVER_EXECUTOR` | `platform` | `platform` (bounded pool) or `virtual` (virtual threads) |
+| `server.thread-pool-size` | `PPMS_SERVER_THREAD_POOL_SIZE` | `16` | Request worker threads (platform executor) |
+| `server.queue-capacity` | `PPMS_SERVER_QUEUE_CAPACITY` | `100` | Requests queued before back-pressure (platform executor) |
 | `server.backlog` | `PPMS_SERVER_BACKLOG` | `0` | Pending connection queue (0 = OS default) |
 | `server.shutdown-grace-seconds` | `PPMS_SERVER_SHUTDOWN_GRACE_SECONDS` | `5` | Drain time on shutdown |
 
@@ -91,6 +106,7 @@ Secrets are never committed; see `backend/.env.example`.
 - [Database design](docs/DATABASE_DESIGN.md) — ER diagrams, table catalogue, indexing, concurrency strategy
 - [API documentation](docs/API_DOCUMENTATION.md) — conventions, envelopes, error codes, endpoint catalogue
 - [Core Java concepts reference](docs/CORE_JAVA_CONCEPTS.md)
+- [Executor comparison](docs/EXECUTOR_COMPARISON.md) — platform pool vs virtual threads, measured
 
 ## Commit convention
 
