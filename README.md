@@ -159,6 +159,10 @@ Resolution order (later wins): properties file → `PPMS_*` environment variable
 | `security.login.lockout-minutes` | `PPMS_SECURITY_LOGIN_LOCKOUT_MINUTES` | `15` | Lock-out duration |
 | `security.refresh-token-ttl-days` | `PPMS_SECURITY_REFRESH_TOKEN_TTL_DAYS` | `7` | Session lifetime without activity (1–90) |
 | `security.refresh-cookie-secure` | `PPMS_SECURITY_REFRESH_COOKIE_SECURE` | `true` | `Secure` cookie flag; set `false` only for `http://localhost` (refused in prod) |
+| `security.password-reset.token-ttl-minutes` | `PPMS_SECURITY_PASSWORD_RESET_TOKEN_TTL_MINUTES` | `30` | Reset link lifetime (5–120) |
+| `security.password-reset.url` | `PPMS_SECURITY_PASSWORD_RESET_URL` | `http://localhost:4200/reset-password` | Frontend reset page (https in prod) |
+| `security.password-reset.notifier` | `PPMS_SECURITY_PASSWORD_RESET_NOTIFIER` | `disabled` | `disabled` or `log` (dev only: reset links in the log) |
+| `maintenance.token-cleanup-interval-minutes` | `PPMS_MAINTENANCE_TOKEN_CLEANUP_INTERVAL_MINUTES` | `60` | How often expired tokens are deleted |
 | `cors.allowed-origins` | `PPMS_CORS_ALLOWED_ORIGINS` | `http://localhost:4200` | Comma-separated browser origins allowed to call the API |
 | `cors.allow-credentials` | `PPMS_CORS_ALLOW_CREDENTIALS` | `true` | Allow cookies cross-origin (`*` origin then forbidden) |
 | `cors.max-age-seconds` | `PPMS_CORS_MAX_AGE_SECONDS` | `3600` | Preflight cache duration |

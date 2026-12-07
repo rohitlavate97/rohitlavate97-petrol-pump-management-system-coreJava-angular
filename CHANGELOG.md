@@ -5,6 +5,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 
 ## [Unreleased]
 
+### Added — Phase 7F: passwords & cleanup
+- `POST /api/v1/auth/password/change` (authenticated; ends all sessions), `.../forgot` (always 200, enumeration-safe), `.../reset` (one-time 30-minute token; policy checked before the token is consumed; lifts lock-outs; ends all sessions).
+- `PasswordResetTokenRepository`, `PasswordResetConfig` (`security.password-reset.*`), pluggable `PasswordResetNotifier` (`disabled` / `log`, the latter refused in production).
+- `ScheduledTasks` and `TokenCleanupJob` (`maintenance.token-cleanup-interval-minutes`): guarded periodic tasks started with the application.
+- 26 new unit tests (540 total) and 4 more opt-in PostgreSQL tests (30 total).
+
 ### Added — Phase 7E: sessions
 - Refresh tokens: 256-bit opaque values, SHA-256 hashes stored, 7-day lifetime, `HttpOnly; Secure; SameSite=Strict` cookie on `/api/v1/auth`.
 - `POST /api/v1/auth/refresh` (rotation; reuse of a rotated token revokes the whole family) and `POST /api/v1/auth/logout` (idempotent 204, clears the cookie); login now sets the cookie.

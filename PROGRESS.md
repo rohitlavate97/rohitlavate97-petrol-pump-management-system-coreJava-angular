@@ -21,8 +21,9 @@ Legend: ✅ done · 🔄 in progress · ⏳ not started
 | 7C Login | ✅ | 470 unit tests + 24 PostgreSQL integration tests (opt-in) |
 | 7D Authentication | ✅ | 488 unit tests + 24 PostgreSQL integration tests (opt-in) |
 | 7E Sessions | ✅ | 514 unit tests + 26 PostgreSQL integration tests (opt-in) |
-| 7F Passwords & cleanup | ⏳ | Next |
-| 8 – 28 | ⏳ | See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) |
+| 7F Passwords & cleanup | ✅ | 540 unit tests + 30 PostgreSQL integration tests (opt-in) |
+| 8 Role-based authorization | ⏳ | Next (to be split) |
+| 9 – 28 | ⏳ | See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) |
 
 ## Phase 1A — Backend scaffold & configuration ✅
 
@@ -342,3 +343,21 @@ Phase 7E was split before starting: 7E (sessions) and 7F (passwords & cleanup).
 | `docs: update plan, API docs, README, architecture, progress and changelog for Phase 7E` | This file and related docs |
 
 Acceptance criteria: all met.
+
+## Phase 7F — Passwords & cleanup ✅
+
+| Commit | Functionality |
+|--------|---------------|
+| `feat(repository): add bulk revocation and cleanup for refresh tokens` | `revokeAllForUser`, `deleteExpired` + 2 tests |
+| `feat(repository): add password-reset token storage` | `PasswordResetTokenRepository` (JDBC + fake) + 4 tests |
+| `feat(config): add password-reset settings and notifiers` | `PasswordResetConfig`, `PasswordResetNotifier` + 3 tests |
+| `feat(auth): add password change and reset service` | `PasswordService`, DTOs, `InvalidResetTokenException` + 8 tests (mutation-checked) |
+| `feat(auth): add password change, forgot and reset endpoints` | `PasswordController`, validators, wiring |
+| `feat(scheduling): add scheduled token cleanup` | `ScheduledTasks`, `TokenCleanupJob` + 4 tests (mutation-checked) |
+| `feat(core): run the token cleanup in the background` | Context + application lifecycle + 1 test |
+| `test(auth): add password flow end-to-end tests` | 4 HTTP tests |
+| `test(auth): add opt-in PostgreSQL password and cleanup tests` | 4 opt-in tests |
+| `docs(java): add Phase 7F Core Java concepts` | `docs/CORE_JAVA_CONCEPTS.md` |
+| `docs: update API docs, README, architecture, plan, progress and changelog for Phase 7F` | This file and related docs |
+
+Acceptance criteria: all met. **Phase 7 (authentication) is complete.**

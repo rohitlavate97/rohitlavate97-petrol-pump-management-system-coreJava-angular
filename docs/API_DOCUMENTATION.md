@@ -333,9 +333,9 @@ Docker health checks take the instance out of rotation. Any other method → `40
 | POST | `/auth/refresh` ✅ | Rotate refresh cookie, new access token (7E) | Public (cookie) |
 | POST | `/auth/logout` ✅ | End the session, clear the cookie (7E) | Public (cookie) |
 | GET | `/auth/me` ✅ | Current user's profile (7D; permissions added in 8) | Any authenticated |
-| POST | `/auth/password/change` | Change own password | Any authenticated |
-| POST | `/auth/password/forgot` | Start reset; always returns 200 | Public |
-| POST | `/auth/password/reset` | Complete reset with one-time token | Public |
+| POST | `/auth/password/change` ✅ | Change own password; ends all sessions (7F) | Any authenticated |
+| POST | `/auth/password/forgot` ✅ | Start reset; always returns 200 (7F) | Public |
+| POST | `/auth/password/reset` ✅ | Complete reset with one-time token (7F) | Public |
 
 #### `POST /api/v1/auth/register` (Phase 7B)
 
@@ -464,6 +464,23 @@ Client contract:
   whole session for everyone holding it (`REFRESH_TOKEN_REUSE` audit). Serialize refreshes: two
   simultaneous refreshes with the same cookie also end the session.
 - Sessions last 7 days without activity (`security.refresh-token-ttl-days`); each refresh restarts the 7 days.
+
+#### Passwords (Phase 7F)
+
+| Endpoint | Body | Success | Errors |
+|----------|------|---------|--------|
+| `POST /api/v1/auth/password/change` (Bearer) | `{"currentPassword": "...", "newPassword": "..."}` | `204`, refresh cookie cleared | `401` no/invalid token; `422` with `fieldErrors` on `currentPassword` ("is incorrect") or `newPassword` (policy, or "must differ from the current password") |
+| `POST /api/v1/auth/password/forgot` | `{"email": "..."}` | **Always** `200` with "If an account exists for this e-mail address, a reset link has been sent" | `422` only for a malformed e-mail |
+| `POST /api/v1/auth/password/reset` | `{"token": "...", "newPassword": "..."}` | `204`, refresh cookie cleared | `400 INVALID_RESET_TOKEN` (unknown, used, expired); `422` policy violation — the link stays valid |
+
+- A successful change or reset **ends every session of the user on every device**; log in again.
+- Reset links (`security.password-reset.url?token=...`) are valid for 30 minutes and once; a newer
+  request invalidates older links. A reset also lifts a temporary login lock-out.
+- Links are delivered by the configured notifier: `disabled` (default — nothing is sent until an
+  e-mail service exists) or `log` (development only — the link appears in the application log;
+  refused in production).
+- Every step is audited (`PASSWORD_CHANGED`, `PASSWORD_CHANGE_FAILED`, `PASSWORD_RESET_REQUESTED`,
+  `PASSWORD_RESET`); requests for unknown e-mails are not recorded.
 
 ### Users and roles — Phase 8
 

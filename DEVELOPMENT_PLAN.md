@@ -260,11 +260,19 @@ Phase 7E was split before starting: 7E (sessions) and 7F (passwords & cleanup).
 
 ## Phase 7F acceptance criteria (passwords & cleanup)
 
-- [ ] `POST /api/v1/auth/password/change` (authenticated) verifies the current password, applies the policy, rejects reusing the current password, and revokes all of the user's sessions
-- [ ] `POST /api/v1/auth/password/forgot` always answers 200 (no account enumeration, comparable timing); for an active account it stores a hashed one-time token (30 min) and hands it to a pluggable notifier (logs a reset link in dev, refuses to start with the logging notifier in prod)
-- [ ] `POST /api/v1/auth/password/reset` consumes the token exactly once (conditional update), applies the policy, clears any lock-out and revokes all sessions
-- [ ] Expired and used tokens are deleted periodically by a `ScheduledExecutorService` started and stopped with the application
-- [ ] Everything audited without secrets; unit, HTTP and opt-in PostgreSQL tests
+- [x] `POST /api/v1/auth/password/change` (authenticated) verifies the current password, applies the policy, rejects reusing the current password, and revokes all of the user's sessions
+- [x] `POST /api/v1/auth/password/forgot` always answers 200 (no account enumeration, comparable timing); for an active account it stores a hashed one-time token (30 min) and hands it to a pluggable notifier (logs a reset link in dev, refuses to start with the logging notifier in prod)
+- [x] `POST /api/v1/auth/password/reset` consumes the token exactly once (conditional update), applies the policy, clears any lock-out and revokes all sessions
+- [x] Expired and used tokens are deleted periodically by a `ScheduledExecutorService` started and stopped with the application
+- [x] Everything audited without secrets; unit, HTTP and opt-in PostgreSQL tests
+
+## Phase 8 (role-based authorization) — scope to be split before starting
+
+Expected parts: permissions (enum + V4 seed + role mapping kept in sync by a test), per-route
+permission metadata and an authorization middleware (403 `ACCESS_DENIED`), permissions in
+`/auth/me`, bootstrapping the first SUPER_ADMIN safely, and user administration endpoints
+(list/search users, view, change roles, lock/unlock/disable) with audit and self-protection
+rules (no one can demote or disable themselves or the last SUPER_ADMIN).
 
 ## Workflow per task
 
