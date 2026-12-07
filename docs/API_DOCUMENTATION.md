@@ -116,6 +116,7 @@ internal details and stack traces are never returned.
 | `BAD_REQUEST` | 400 | Malformed request |
 | `VALIDATION_FAILED` | 422 | One or more field errors |
 | `UNAUTHENTICATED` | 401 | No or invalid credentials |
+| `INVALID_CREDENTIALS` | 401 | Login failed (same message for every cause) |
 | `TOKEN_EXPIRED` | 401 | Access token expired — client should refresh |
 | `ACCESS_DENIED` | 403 | Missing permission |
 | `RESOURCE_NOT_FOUND` | 404 | Entity does not exist (or is soft-deleted) |
@@ -323,12 +324,12 @@ M = MANAGER, E = EMPLOYEE, C = CUSTOMER.
 Docker health checks take the instance out of rotation. Any other method → `405` with
 `Allow: GET, HEAD`.
 
-### Authentication — Phases 7B–7D
+### Authentication — Phases 7B–7E
 
 | Method | Path | Description | Access |
 |--------|------|-------------|--------|
 | POST | `/auth/register` ✅ | Customer self-registration (7B) | Public |
-| POST | `/auth/login` | Issue access token + refresh cookie | Public |
+| POST | `/auth/login` ✅ | Issue access token (7C); refresh cookie added in 7E | Public |
 | POST | `/auth/refresh` | Rotate refresh token, new access token | Public (cookie) |
 | POST | `/auth/logout` | Revoke refresh token | Any authenticated |
 | GET | `/auth/me` | Current user, roles, permissions | Any authenticated |
@@ -381,8 +382,44 @@ Creates a `CUSTOMER` account. Public. `Content-Type: application/json`.
 Errors: `400` malformed JSON or unknown field, `415` wrong content type, `422 VALIDATION_FAILED`
 with every invalid field (the password's `rejectedValue` is always `null`), `409 DUPLICATE_RESOURCE`
 (`User with username 'asha.k' already exists` / `... email ...`) — also when two registrations race.
-Registration writes a `USER_REGISTERED` audit row with the request id; the account can log in
-from Phase 7C.
+Registration writes a `USER_REGISTERED` audit row with the request id.
+
+#### `POST /api/v1/auth/login` (Phase 7C)
+
+Public. `identifier` is the username or the e-mail address (contains `@`), in any case.
+
+```json
+{ "identifier": "asha.k", "password": "tanker arrives every tuesday" }
+```
+
+`200 OK` (`Cache-Control: no-store`):
+
+```json
+{
+  "success": true,
+  "message": "Login successful",
+  "data": {
+    "accessToken": "eyJhbGciOiJIUzI1NiJ9.eyJqdGkiOi...",
+    "tokenType": "Bearer",
+    "expiresIn": 900,
+    "expiresAt": "2026-11-24T04:45:00Z",
+    "user": { "id": 1, "username": "asha.k", "email": "asha@example.in", "fullName": "Asha Kulkarni",
+              "phone": null, "status": "ACTIVE", "roles": ["CUSTOMER"], "createdAt": "2026-11-23T04:30:00Z" }
+  },
+  "timestamp": "2026-11-24T10:00:00+05:30"
+}
+```
+
+The access token is a JWT (HS256) with `sub` (user id), `username`, `roles`, `iss`, `aud`, `jti`,
+`iat`, `exp`. It is readable by anyone — it contains no secrets. Send it as
+`Authorization: Bearer <accessToken>` (enforced from Phase 7D).
+
+Errors: `422` for a blank identifier or password; **`401 INVALID_CREDENTIALS`
+("Invalid username or password") for every failed login** — unknown user, wrong password,
+temporarily locked or disabled account — so responses don't reveal which accounts exist.
+After 5 wrong passwords (`security.login.max-failed-attempts`) the account is locked for
+15 minutes (`security.login.lockout-minutes`). Every attempt is audited (`LOGIN_SUCCEEDED` /
+`LOGIN_FAILED` with the reason).
 
 ### Users and roles — Phase 8
 

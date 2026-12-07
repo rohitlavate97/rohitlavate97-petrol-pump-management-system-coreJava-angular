@@ -62,7 +62,9 @@ Git Bash / Linux / macOS:
 ```bash
 cd backend
 mvn clean test                                   # unit tests: no database needed
-PPMS_DB_PASSWORD=ppms_dev_password mvn exec:java # http://localhost:8080
+export PPMS_DB_PASSWORD=ppms_dev_password
+export PPMS_JWT_SECRET=$(openssl rand -base64 32)
+mvn exec:java                                    # http://localhost:8080
 ```
 
 Windows PowerShell:
@@ -71,6 +73,7 @@ Windows PowerShell:
 cd backend
 mvn clean test
 $env:PPMS_DB_PASSWORD = "ppms_dev_password"
+$env:PPMS_JWT_SECRET = [Convert]::ToBase64String((1..32 | ForEach-Object { Get-Random -Maximum 256 }))
 mvn exec:java
 ```
 
@@ -139,6 +142,11 @@ Resolution order (later wins): properties file → `PPMS_*` environment variable
 | `db.pool.minimum-idle` | `PPMS_DB_POOL_MINIMUM_IDLE` | `2` | Idle connections kept open |
 | `db.connection-timeout-ms` | `PPMS_DB_CONNECTION_TIMEOUT_MS` | `5000` | Wait for a free connection (250–60000) |
 | `db.migrate-on-startup` | `PPMS_DB_MIGRATE_ON_STARTUP` | `true` | Apply Flyway migrations at startup |
+| `security.jwt-secret` | `PPMS_JWT_SECRET` | *(none — required)* | Base64 of ≥ 32 random bytes (`openssl rand -base64 32`) |
+| `security.bcrypt-cost` | `PPMS_SECURITY_BCRYPT_COST` | `12` | Password hashing work factor (≥ 10 in production) |
+| `security.access-token-ttl-minutes` | `PPMS_SECURITY_ACCESS_TOKEN_TTL_MINUTES` | `15` | Access-token lifetime (1–60) |
+| `security.login.max-failed-attempts` | `PPMS_SECURITY_LOGIN_MAX_FAILED_ATTEMPTS` | `5` | Wrong passwords before a temporary lock-out |
+| `security.login.lockout-minutes` | `PPMS_SECURITY_LOGIN_LOCKOUT_MINUTES` | `15` | Lock-out duration |
 | `cors.allowed-origins` | `PPMS_CORS_ALLOWED_ORIGINS` | `http://localhost:4200` | Comma-separated browser origins allowed to call the API |
 | `cors.allow-credentials` | `PPMS_CORS_ALLOW_CREDENTIALS` | `true` | Allow cookies cross-origin (`*` origin then forbidden) |
 | `cors.max-age-seconds` | `PPMS_CORS_MAX_AGE_SECONDS` | `3600` | Preflight cache duration |

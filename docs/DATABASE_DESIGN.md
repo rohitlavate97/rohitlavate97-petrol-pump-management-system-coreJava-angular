@@ -405,7 +405,7 @@ unless noted as append-only. "Soft delete" means a nullable `deleted_at` column.
 
 | Table | Purpose | Key columns and constraints |
 |-------|---------|----------------------------|
-| `users` ✔ | Login accounts | `username`, `email` stored lower-case (CHECK) with partial unique indexes `users_username_key` / `users_email_key` (`WHERE deleted_at IS NULL`), `password_hash` (bcrypt-sha256, 60 chars), `full_name`, `phone` (CHECK `^[6-9][0-9]{9}$`), `status` ∈ {ACTIVE, LOCKED, DISABLED}, `failed_login_attempts`, `last_login_at`; soft delete |
+| `users` ✔ | Login accounts (V2; `locked_until` V3) | `username`, `email` stored lower-case (CHECK) with partial unique indexes `users_username_key` / `users_email_key` (`WHERE deleted_at IS NULL`), `password_hash` (bcrypt-sha256, 60 chars), `full_name`, `phone` (CHECK `^[6-9][0-9]{9}$`), `status` ∈ {ACTIVE, LOCKED, DISABLED}, `failed_login_attempts`, `last_login_at`; soft delete |
 | `roles` | SUPER_ADMIN, ADMIN, MANAGER, EMPLOYEE, CUSTOMER | `code` UK, `name`, `description` |
 | `permissions` | Fine-grained rights, e.g. `FUEL_CATEGORY_WRITE`, `SALE_CANCEL` | `code` UK, `description` |
 | `user_roles` | Many-to-many users ↔ roles | PK (`user_id`, `role_id`) |
@@ -622,19 +622,25 @@ versioned files; **applied migrations are never edited** — corrections are new
 |-----------|-------|---------|
 | `V1__baseline.sql` ✔ | 6A | `btree_gist` extension (for leave overlap constraints). The originally planned `updated_at` trigger was dropped: timestamps are set in Java from the injected `Clock`, one source of truth |
 | `V2__identity_and_access.sql` ✔ | 7A | users, roles, permissions, junctions, refresh and reset tokens, audit_logs; seeds the five roles (registration needs `CUSTOMER`) |
-| `V3__seed_permissions.sql` | 8 | Permission reference data, role-permission mapping, initial SUPER_ADMIN account |
-| `V4__fuel_categories.sql` | 9 | fuel_categories, fuel_price_history |
-| `V5__fuel_tanks_and_stock.sql` | 10A–10B | fuel_tanks, tank_calibrations, fuel_stock_transactions |
-| `V6__dispensers_and_nozzles.sql` | 11A–11B | shifts, dispensers, fuel_nozzles, meter readings, maintenance logs |
-| `V7__suppliers_and_purchases.sql` | 12A–12B | suppliers, purchase_orders, items, fuel_purchases |
-| `V8__customers_and_sales.sql` | 13A–13C | customers, sales, sale_items, payments |
-| `V9__employees.sql` | 14 | employees |
-| `V10__attendance.sql` | 15A | attendance |
-| `V11__leave_management.sql` | 16A | leave_types, leave_balances, leave_requests |
-| `V12__notifications.sql` | 16B | notifications |
-| `V13__feedback_and_complaints.sql` | 17 | feedback, complaint_categories, complaints |
-| `V14__expenses.sql` | 18 | expense_categories, expenses |
-| `V15__sample_data.sql` | 19 | Realistic demo data for dashboards and reports (dev profile only) |
+| `V3__login_lockout.sql` ✔ | 7C | `users.locked_until` for the temporary login lock-out (added when Phase 7C was designed; later migrations renumbered) |
+| `V4__seed_permissions.sql` | 8 | Permission reference data, role-permission mapping, initial SUPER_ADMIN account |
+| `V5__fuel_categories.sql` | 9 | fuel_categories, fuel_price_history |
+| `V6__fuel_tanks_and_stock.sql` | 10A–10B | fuel_tanks, tank_calibrations, fuel_stock_transactions |
+| `V7__dispensers_and_nozzles.sql` | 11A–11B | shifts, dispensers, fuel_nozzles, meter readings, maintenance logs |
+| `V8__suppliers_and_purchases.sql` | 12A–12B | suppliers, purchase_orders, items, fuel_purchases |
+| `V9__customers_and_sales.sql` | 13A–13C | customers, sales, sale_items, payments |
+| `V10__employees.sql` | 14 | employees |
+| `V11__attendance.sql` | 15A | attendance |
+| `V12__leave_management.sql` | 16A | leave_types, leave_balances, leave_requests |
+| `V13__notifications.sql` | 16B | notifications |
+| `V14__feedback_and_complaints.sql` | 17 | feedback, complaint_categories, complaints |
+| `V15__expenses.sql` | 18 | expense_categories, expenses |
+| `V16__sample_data.sql` | 19 | Realistic demo data for dashboards and reports (dev profile only) |
 
-Ordering notes: `shifts` is created with dispensers (V6) because meter readings reference
-it; `sales.attendant_employee_id` gets its FK in V9 when `employees` exists.
+Ordering notes: `shifts` is created with dispensers (V7) because meter readings reference
+it; `sales.attendant_employee_id` gets its FK in V10 when `employees` exists.
+
+Note on V1 and V2: their comments mention "V11" (leave-overlap constraint) and "V3" (permission
+seed), which are V12 and V4 after the renumbering. The comments are deliberately left as they are:
+an applied migration must never change (Flyway verifies each file's checksum at startup), not even
+in a comment.

@@ -18,8 +18,9 @@ Legend: ✅ done · 🔄 in progress · ⏳ not started
 | 6C Transactions & paged queries | ✅ | 388 unit tests + 14 PostgreSQL integration tests (opt-in) |
 | 7A Identity schema & passwords | ✅ | 422 unit tests + 20 PostgreSQL integration tests (opt-in) |
 | 7B Registration | ✅ | 444 unit tests + 21 PostgreSQL integration tests (opt-in) |
-| 7C Login & JWT | ⏳ | Next |
-| 7D – 28 | ⏳ | See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) |
+| 7C Login | ✅ | 470 unit tests + 24 PostgreSQL integration tests (opt-in) |
+| 7D Authentication | ⏳ | Next |
+| 7E – 28 | ⏳ | See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) |
 
 ## Phase 1A — Backend scaffold & configuration ✅
 
@@ -282,3 +283,25 @@ PostgreSQL tests run with `mvn test` on a machine with the dependencies and `PPM
 
 Acceptance criteria: all met. The full-stack registration test against PostgreSQL runs with
 `PPMS_TEST_DB_URL`.
+
+## Phase 7C — Login ✅
+
+Phase 7 was split again before starting: 7C (login), 7D (authentication), 7E (token lifecycle).
+
+| Commit | Functionality |
+|--------|---------------|
+| `build(backend): add JJWT for signed access tokens` | `pom.xml` |
+| `feat(db): add temporary login lock-out (V3)` | `V3__login_lockout.sql`, entity/repository support + 1 test |
+| `feat(repository): count failed logins atomically` | `UPDATE ... RETURNING` counters + 3 tests |
+| `feat(config): add JWT and login lock-out settings` | `SecurityConfig` + 5 tests |
+| `feat(security): add JWT access tokens` | `JwtService`, `AuthenticatedUser` + 9 tests |
+| `feat(auth): add login service with lock-out and hash upgrades` | `DefaultLoginService`, DTOs, validator + 8 tests |
+| `feat(auth): add POST /api/v1/auth/login endpoint` | Controller route, context wiring |
+| `test(auth): add login end-to-end tests` | 3 HTTP tests |
+| `test(auth): add opt-in PostgreSQL login tests` | 3 opt-in tests (counters, concurrency, register → login) |
+| `docs(java): add Phase 7C Core Java concepts` | `docs/CORE_JAVA_CONCEPTS.md` |
+| `docs: update plan, API docs, database design, README, progress and changelog for Phase 7C` | This file and related docs |
+
+Verification note: JJWT was replaced in the sandbox by a stand-in with real HMAC-SHA256 signing
+and JJWT's exception types, so signature, expiry and claim checks ran for real; `mvn test` with
+the real JJWT and the PostgreSQL tests (`PPMS_TEST_DB_URL`) are the authoritative runs.

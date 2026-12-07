@@ -25,8 +25,9 @@ phase starts; a phase may be split further if it turns out bigger than expected.
 | 6C | Transactions & paged queries | `TransactionManager` (thread-bound connection, nesting, isolation), paged SQL, JDBC executor benchmark | `ThreadLocal`, commit/rollback, isolation levels, virtual-thread pinning |
 | 7A | Identity schema & passwords | V2 identity tables, `User` entity, `UserRepository`, BCrypt hashing, password policy | Salting/work factors, `EnumSet`, locale-safe strings, N+1 avoidance |
 | 7B | Registration | `POST /auth/register`, request validation, friendly conflicts, end-to-end tests | Service orchestration, transactions, error mapping |
-| 7C | Login & JWT | Login, access tokens, `JwtService`, authentication middleware | Instant/Duration, security principal |
-| 7D | Token lifecycle | Refresh tokens, logout/revocation, password change and reset | `ConcurrentHashMap`, scheduled cleanup |
+| 7C | Login | JWT config and `JwtService`, temporary lock-out (V3), `POST /auth/login` with equalized failures and hash upgrades | JWT/HMAC, atomic SQL updates, timing side channels |
+| 7D | Authentication | Bearer-token middleware, public vs protected routes, principal in requests, `GET /auth/me` | Route metadata, request attributes |
+| 7E | Token lifecycle | Refresh tokens, logout/revocation, password change and reset | Token rotation, hashing tokens, scheduled cleanup |
 | 8 | Role-based authorization | Permissions, role-permission mapping, authorization middleware, route-level rules | `EnumSet`, annotations, reflection |
 | 9 | Fuel categories | CRUD, activation, soft delete, price history | `BigDecimal`, `Comparator` |
 | 10A | Fuel tanks | Tank CRUD, capacity, thresholds, calibration info | Validation, `TreeMap` (calibration charts) |
@@ -227,15 +228,24 @@ Phase 7 was re-split before starting: 7A (identity schema & passwords), 7B (regi
 - [x] Registration is audited in `audit_logs` (no password data)
 - [x] Service tests with the in-memory repository, controller tests, and an HTTP end-to-end test
 
-## Phase 7C acceptance criteria (login & JWT)
+Phase 7 was split again before 7C: 7C (login), 7D (authentication), 7E (token lifecycle).
 
-- [ ] `POST /api/v1/auth/login` with username or e-mail + password: 200 with a short-lived access token (JWT, HS256 via JJWT, 15 min) and the profile; generic 401 for unknown user or wrong password (same message, comparable timing via a dummy hash check)
-- [ ] Failed attempts counted; account locked after a configurable number of failures; locked/disabled accounts cannot log in (generic message)
-- [ ] Password hashes upgraded on login when the configured cost increased (`needsRehash`)
-- [ ] `JwtService`: issue and verify (issuer, audience, expiry with small clock skew, required claims); signing key from `PPMS_JWT_SECRET` (≥ 256 bits), never logged; expired → `TOKEN_EXPIRED`
-- [ ] Authentication route middleware: protected routes require `Authorization: Bearer`; the authenticated principal (user id, username, roles) is available to handlers; public routes are explicitly marked
-- [ ] `GET /api/v1/auth/me` returns the current user
-- [ ] Logins audited (success and failure, no secrets); unit, HTTP and opt-in PostgreSQL tests
+## Phase 7C acceptance criteria (login)
+
+- [x] `POST /api/v1/auth/login` with username or e-mail + password: 200 with a short-lived access token (JWT, HS256 via JJWT, 15 min) and the profile; one generic 401 `INVALID_CREDENTIALS` for every failure, with comparable timing via a dummy hash check
+- [x] Failed attempts counted atomically; temporary lock-out after a configurable number of failures (V3 `locked_until`); locked/disabled accounts cannot log in
+- [x] Password hashes upgraded on login when the configured cost increased
+- [x] `JwtService`: issue and verify (issuer, audience, expiry with clock skew, required claims); key from `PPMS_JWT_SECRET` (≥ 256 bits), never logged; expired → `TOKEN_EXPIRED`
+- [x] Logins audited (success and failure reasons, no secrets); unit, HTTP and opt-in PostgreSQL tests
+
+## Phase 7D acceptance criteria (authentication)
+
+- [ ] Routes declare whether they are public; everything else requires `Authorization: Bearer <token>` (secure by default)
+- [ ] Authentication route middleware verifies the token and stores the `AuthenticatedUser` on the request; missing/invalid → 401 `UNAUTHENTICATED`, expired → 401 `TOKEN_EXPIRED`, both with `WWW-Authenticate: Bearer`
+- [ ] Handlers read the principal through one accessor that fails loudly if called on a public route
+- [ ] `GET /api/v1/auth/me` returns the current user's profile (fresh from the database; a deleted or disabled account is rejected)
+- [ ] Health, register and login are public; CORS preflights keep working without a token
+- [ ] Unit tests for the middleware and route metadata; HTTP tests for the protected-route flow; opt-in PostgreSQL test
 
 ## Workflow per task
 

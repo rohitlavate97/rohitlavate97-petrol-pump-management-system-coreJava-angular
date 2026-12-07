@@ -5,6 +5,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 
 ## [Unreleased]
 
+### Added — Phase 7C: login
+- `POST /api/v1/auth/login` (username or e-mail): HS256 access token (15 min) and profile; one `401 INVALID_CREDENTIALS` for every failure with equalized timing.
+- Temporary lock-out (`V3__login_lockout.sql`, `security.login.*`) with atomic `UPDATE ... RETURNING` counters; hash upgrade on login.
+- `JwtService`, `AuthenticatedUser`; JWT settings (`security.jwt-*`, `PPMS_JWT_SECRET`, masked in logs); JJWT 0.12.6.
+- Login auditing (`LOGIN_SUCCEEDED`, `LOGIN_FAILED` with reasons, no secrets).
+- 26 new unit tests (470 total) and 3 more opt-in PostgreSQL tests (24 total).
+
+### Changed
+- Roadmap: Phase 7 now 7A–7E (50 sub-phases); planned migrations after V3 renumbered.
+- `JWT_SECRET` is now required at startup (`PPMS_JWT_SECRET`).
+
 ### Added — Phase 7B: registration
 - `POST /api/v1/auth/register`: CUSTOMER accounts with full validation (password policy included, never echoed), 201 with `Location` and the public profile, 409 for taken username/e-mail including concurrent races.
 - Audit logging (`AuditEvent`, `AuditLogger`, `JdbcAuditLogger`) with a guard against credential-like data; `RequestMetadata` (request id, IP) passed from controllers to services.

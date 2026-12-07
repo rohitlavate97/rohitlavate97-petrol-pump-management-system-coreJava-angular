@@ -409,8 +409,8 @@ petrol-pump-management-system/
 │       │   │   │                 BadRequest, ResourceNotFound, RouteNotFound, MethodNotAllowed,
 │       │   │   │                 DuplicateResource, BusinessRule, Unauthenticated, TokenExpired,
 │       │   │   │                 AccessDenied, Validation, PayloadTooLarge, NotImplemented
-│       │   │   ├── security/     PasswordHasher ✔, PasswordPolicy ✔ (7A); JwtService, AuthService,
-│       │   │   │                 RefreshTokenService, AuthenticatedUser (7C–7D)
+│       │   │   ├── security/     PasswordHasher ✔, PasswordPolicy ✔ (7A); JwtService ✔, AuthenticatedUser ✔ (7C);
+│       │   │   │                 RefreshTokenService (7E)
 │       │   │   ├── util/         EnumParser ✔, JsonCodec ✔ (4A), DateTimeUtils
 │       │   │   ├── enums/        Environment ✔, ExecutorType ✔, RoleCode ✔, UserStatus ✔, Permission, SaleStatus,
 │       │   │   │                 PaymentMethod, LeaveStatus, ...
