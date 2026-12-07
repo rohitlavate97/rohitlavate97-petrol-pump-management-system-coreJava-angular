@@ -11,6 +11,8 @@ import com.petrolpump.database.Database;
 import com.petrolpump.database.DatabaseFactory;
 import com.petrolpump.database.PostgresDatabaseFactory;
 import com.petrolpump.middleware.CorsMiddleware;
+import com.petrolpump.repository.jdbc.DataSourceConnectionProvider;
+import com.petrolpump.repository.jdbc.JdbcTemplate;
 import com.petrolpump.middleware.RequestContextMiddleware;
 import com.petrolpump.middleware.SecurityHeadersMiddleware;
 import com.petrolpump.server.HttpPipeline;
@@ -62,6 +64,7 @@ public final class ApplicationContext implements AutoCloseable {
     private final CorsConfig corsConfig;
     private final DatabaseConfig databaseConfig;
     private final Database database;
+    private final JdbcTemplate jdbcTemplate;
     private final Clock clock;
     private final JsonCodec jsonCodec;
     private final HealthService healthService;
@@ -96,6 +99,8 @@ public final class ApplicationContext implements AutoCloseable {
             this.jsonCodec = JsonCodec.defaultCodec();
             // The pool is the first closeable resource: closed last, after everything using it.
             this.database = manage(databaseFactory.open(databaseConfig));
+            // Shared by all repositories; Phase 6C swaps in the transaction-aware connection provider.
+            this.jdbcTemplate = new JdbcTemplate(new DataSourceConnectionProvider(database.dataSource()));
 
             // 3. Repositories and services (Phase 6B onwards: repositories over database.dataSource()).
             this.healthService = new DefaultHealthService(applicationInfo, clock, healthIndicators(database));
@@ -202,6 +207,10 @@ public final class ApplicationContext implements AutoCloseable {
 
     public Database database() {
         return database;
+    }
+
+    public JdbcTemplate jdbcTemplate() {
+        return jdbcTemplate;
     }
 
     public Clock clock() {

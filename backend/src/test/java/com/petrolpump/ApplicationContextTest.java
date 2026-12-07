@@ -53,6 +53,7 @@ class ApplicationContextTest {
         assertEquals(List.of("database", "diskSpace"),
                 context.healthService().health().components().stream().map(c -> c.name()).toList());
         assertEquals("jdbc:postgresql://localhost:5432/ppms_test", context.databaseConfig().url());
+        assertSame(context.jdbcTemplate(), context.jdbcTemplate());
     }
 
     @Test
