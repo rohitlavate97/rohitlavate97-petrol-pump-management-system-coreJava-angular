@@ -1,5 +1,6 @@
 package com.petrolpump.controller.auth;
 
+import com.petrolpump.config.RefreshTokenConfig;
 import com.petrolpump.dto.auth.RegisterRequest;
 import com.petrolpump.dto.user.UserResponse;
 import com.petrolpump.enums.RoleCode;
@@ -25,6 +26,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
@@ -56,7 +58,8 @@ class AuthControllerTest {
         service = mock(RegistrationService.class);
         profiles = mock(UserProfileService.class);
         controller = new AuthController(service, RegisterRequestValidator.create(new PasswordPolicy()), mock(LoginService.class),
-                profiles);
+                profiles,
+                new RefreshCookies(new RefreshTokenConfig(Duration.ofDays(7), false)));
     }
 
     private static ServerRequest post(String body) {

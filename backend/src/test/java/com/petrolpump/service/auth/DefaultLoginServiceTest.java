@@ -1,5 +1,6 @@
 package com.petrolpump.service.auth;
 
+import com.petrolpump.config.RefreshTokenConfig;
 import com.petrolpump.config.SecurityConfig;
 import com.petrolpump.dto.auth.LoginRequest;
 import com.petrolpump.dto.auth.LoginResponse;
@@ -7,6 +8,7 @@ import com.petrolpump.entity.User;
 import com.petrolpump.enums.RoleCode;
 import com.petrolpump.enums.UserStatus;
 import com.petrolpump.exception.InvalidCredentialsException;
+import com.petrolpump.repository.auth.InMemoryRefreshTokenRepository;
 import com.petrolpump.repository.jdbc.TransactionOperations;
 import com.petrolpump.repository.user.InMemoryUserRepository;
 import com.petrolpump.security.AuthenticatedUser;
@@ -69,11 +71,13 @@ class DefaultLoginServiceTest {
     }
 
     private LoginService service(PasswordHasher serviceHasher) {
-        return new DefaultLoginService(users, serviceHasher, jwt, TransactionOperations.passThrough(), audit, config, clock);
+        SessionService sessions = new SessionService(new RefreshTokenService(new InMemoryRefreshTokenRepository(), users,
+                TransactionOperations.passThrough(), audit, new RefreshTokenConfig(Duration.ofDays(7), true), clock), jwt, config);
+        return new DefaultLoginService(users, serviceHasher, sessions, TransactionOperations.passThrough(), audit, config, clock);
     }
 
     private LoginResponse login(String identifier, String password) {
-        return service(hasher).login(new LoginRequest(identifier, password), METADATA);
+        return service(hasher).login(new LoginRequest(identifier, password), METADATA).body();
     }
 
     private InvalidCredentialsException rejected(String identifier, String password) {
@@ -181,5 +185,14 @@ class DefaultLoginServiceTest {
 
         assertFalse(response.toString().contains(response.accessToken()), "token masked in toString");
         assertEquals(List.of("EMPLOYEE"), response.user().roles());
+    }
+
+    @Test
+    @DisplayName("a successful login also starts a refresh-token session")
+    void startsSession() {
+        AuthSession session = service(hasher).login(new LoginRequest("asha.k", PASSWORD), METADATA);
+
+        assertEquals(43, session.refreshToken().value().length());
+        assertEquals(T0.plus(Duration.ofDays(7)), session.refreshToken().expiresAt());
     }
 }

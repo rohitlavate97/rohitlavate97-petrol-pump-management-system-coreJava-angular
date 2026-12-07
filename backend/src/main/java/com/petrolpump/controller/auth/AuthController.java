@@ -3,12 +3,12 @@ package com.petrolpump.controller.auth;
 import com.petrolpump.constants.AppConstants;
 import com.petrolpump.controller.Controller;
 import com.petrolpump.dto.auth.LoginRequest;
-import com.petrolpump.dto.auth.LoginResponse;
 import com.petrolpump.dto.auth.RegisterRequest;
 import com.petrolpump.dto.user.UserResponse;
 import com.petrolpump.server.Router;
 import com.petrolpump.server.ServerRequest;
 import com.petrolpump.server.ServerResponse;
+import com.petrolpump.service.auth.AuthSession;
 import com.petrolpump.service.auth.LoginService;
 import com.petrolpump.service.auth.RegistrationService;
 import com.petrolpump.service.user.UserProfileService;
@@ -19,7 +19,7 @@ import java.util.Objects;
 
 /**
  * Authentication endpoints: registration (7B) and login (7C) are public; {@code /auth/me} (7D)
- * requires a token. Refresh, logout and password changes follow in 7E.
+ * requires a token. Session refresh and logout: {@link SessionController} (7E).
  */
 public final class AuthController implements Controller {
 
@@ -32,13 +32,15 @@ public final class AuthController implements Controller {
     private final Validator<RegisterRequest> registerValidator;
     private final LoginService loginService;
     private final UserProfileService userProfileService;
+    private final RefreshCookies refreshCookies;
 
     public AuthController(RegistrationService registrationService, Validator<RegisterRequest> registerValidator,
-                          LoginService loginService, UserProfileService userProfileService) {
+                          LoginService loginService, UserProfileService userProfileService, RefreshCookies refreshCookies) {
         this.registrationService = Objects.requireNonNull(registrationService, "registrationService");
         this.registerValidator = Objects.requireNonNull(registerValidator, "registerValidator");
         this.loginService = Objects.requireNonNull(loginService, "loginService");
         this.userProfileService = Objects.requireNonNull(userProfileService, "userProfileService");
+        this.refreshCookies = Objects.requireNonNull(refreshCookies, "refreshCookies");
     }
 
     @Override
@@ -55,14 +57,16 @@ public final class AuthController implements Controller {
     }
 
     /**
-     * {@code POST /api/v1/auth/login}: 200 with the access token and profile; 401
-     * INVALID_CREDENTIALS for every failure; 422 for a malformed body.
+     * {@code POST /api/v1/auth/login}: 200 with the access token and profile, plus the refresh
+     * token as an HttpOnly cookie; 401 INVALID_CREDENTIALS for every failure; 422 for a malformed body.
      */
     ServerResponse login(ServerRequest request) {
         LoginRequest body = request.bodyAs(LoginRequest.class, LoginRequestValidator.VALIDATOR);
-        LoginResponse response = loginService.login(body, Controller.metadataOf(request));
+        AuthSession session = loginService.login(body, Controller.metadataOf(request));
         // Tokens must not be stored by browsers or proxies (SecurityHeadersMiddleware sets no-store too).
-        return ServerResponse.ok("Login successful", response).withHeader("Cache-Control", "no-store");
+        return ServerResponse.ok("Login successful", session.body())
+                .withHeader("Cache-Control", "no-store")
+                .withCookie(refreshCookies.issue(session.refreshToken()));
     }
 
     /**

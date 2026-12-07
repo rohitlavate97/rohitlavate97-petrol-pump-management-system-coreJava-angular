@@ -2,6 +2,7 @@ package com.petrolpump.controller.auth;
 
 import com.petrolpump.config.ApplicationInfo;
 import com.petrolpump.config.CorsConfig;
+import com.petrolpump.config.RefreshTokenConfig;
 import com.petrolpump.config.SecurityConfig;
 import com.petrolpump.config.ServerConfig;
 import com.petrolpump.controller.health.HealthController;
@@ -14,6 +15,7 @@ import com.petrolpump.middleware.AuthenticationMiddleware;
 import com.petrolpump.middleware.CorsMiddleware;
 import com.petrolpump.middleware.RequestContextMiddleware;
 import com.petrolpump.middleware.SecurityHeadersMiddleware;
+import com.petrolpump.repository.auth.InMemoryRefreshTokenRepository;
 import com.petrolpump.repository.jdbc.TransactionOperations;
 import com.petrolpump.repository.user.InMemoryUserRepository;
 import com.petrolpump.security.JwtService;
@@ -25,6 +27,8 @@ import com.petrolpump.server.Router;
 import com.petrolpump.service.audit.RecordingAuditLogger;
 import com.petrolpump.service.auth.DefaultLoginService;
 import com.petrolpump.service.auth.DefaultRegistrationService;
+import com.petrolpump.service.auth.RefreshTokenService;
+import com.petrolpump.service.auth.SessionService;
 import com.petrolpump.service.health.DefaultHealthService;
 import com.petrolpump.service.user.DefaultUserProfileService;
 import com.petrolpump.validation.auth.RegisterRequestValidator;
@@ -50,6 +54,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /** The whole middleware stack over HTTP: public routes, bearer authentication, CORS preflights. */
 class AuthenticationHttpTest {
 
+    private static final RefreshTokenConfig REFRESH = new RefreshTokenConfig(Duration.ofDays(7), false);
     private static final HttpClient CLIENT = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
     private static final String SECRET = "dGVzdC1vbmx5LWp3dC1zZWNyZXQtMzItYnl0ZXMhISE=";
     private static final String PASSWORD = "tanker arrives every tuesday";
@@ -77,8 +82,10 @@ class AuthenticationHttpTest {
         new AuthController(
                 new DefaultRegistrationService(users, hasher, TransactionOperations.passThrough(), audit),
                 RegisterRequestValidator.create(new PasswordPolicy()),
-                new DefaultLoginService(users, hasher, jwt, TransactionOperations.passThrough(), audit, security, clock),
-                new DefaultUserProfileService(users)).registerRoutes(routes);
+                new DefaultLoginService(users, hasher, new SessionService(new RefreshTokenService(
+                        new InMemoryRefreshTokenRepository(), users, TransactionOperations.passThrough(), audit,
+                        REFRESH, clock), jwt, security), TransactionOperations.passThrough(), audit, security, clock),
+                new DefaultUserProfileService(users), new RefreshCookies(REFRESH)).registerRoutes(routes);
         app = new HttpServerApplication(new ServerConfig("127.0.0.1", 0, ExecutorType.PLATFORM, 4, 20, 0, 1),
                 HttpPipeline.builder(routes.build())
                         .globalMiddleware(new RequestContextMiddleware())

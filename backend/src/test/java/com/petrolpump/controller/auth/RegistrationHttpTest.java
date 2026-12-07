@@ -1,5 +1,6 @@
 package com.petrolpump.controller.auth;
 
+import com.petrolpump.config.RefreshTokenConfig;
 import com.petrolpump.config.ServerConfig;
 import com.petrolpump.enums.ExecutorType;
 import com.petrolpump.middleware.RequestContextMiddleware;
@@ -51,7 +52,8 @@ class RegistrationHttpTest {
                 TransactionOperations.passThrough(), audit);
         Router.Builder routes = Router.builder();
         new AuthController(service, RegisterRequestValidator.create(new PasswordPolicy()),
-                mock(LoginService.class), mock(UserProfileService.class)).registerRoutes(routes);
+                mock(LoginService.class), mock(UserProfileService.class),
+                new RefreshCookies(new RefreshTokenConfig(Duration.ofDays(7), false))).registerRoutes(routes);
         app = new HttpServerApplication(new ServerConfig("127.0.0.1", 0, ExecutorType.PLATFORM, 4, 20, 0, 1),
                 HttpPipeline.builder(routes.build())
                         .globalMiddleware(new RequestContextMiddleware())

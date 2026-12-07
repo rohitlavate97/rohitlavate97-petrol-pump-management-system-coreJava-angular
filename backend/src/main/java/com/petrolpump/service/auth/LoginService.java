@@ -1,15 +1,14 @@
 package com.petrolpump.service.auth;
 
 import com.petrolpump.dto.auth.LoginRequest;
-import com.petrolpump.dto.auth.LoginResponse;
 import com.petrolpump.service.RequestMetadata;
 
-/** Password login issuing an access token. */
+/** Password login starting a session (access token + refresh token). */
 public interface LoginService {
 
     /**
      * @throws com.petrolpump.exception.InvalidCredentialsException (401) for any failed login,
      *         with one message whatever the cause
      */
-    LoginResponse login(LoginRequest request, RequestMetadata metadata);
+    AuthSession login(LoginRequest request, RequestMetadata metadata);
 }

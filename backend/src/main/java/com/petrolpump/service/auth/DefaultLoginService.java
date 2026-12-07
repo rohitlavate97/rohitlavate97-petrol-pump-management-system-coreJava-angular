@@ -2,15 +2,11 @@ package com.petrolpump.service.auth;
 
 import com.petrolpump.config.SecurityConfig;
 import com.petrolpump.dto.auth.LoginRequest;
-import com.petrolpump.dto.auth.LoginResponse;
 import com.petrolpump.entity.User;
 import com.petrolpump.enums.UserStatus;
 import com.petrolpump.exception.InvalidCredentialsException;
-import com.petrolpump.mapper.UserMapper;
 import com.petrolpump.repository.jdbc.TransactionOperations;
 import com.petrolpump.repository.user.UserRepository;
-import com.petrolpump.security.AuthenticatedUser;
-import com.petrolpump.security.JwtService;
 import com.petrolpump.security.PasswordHasher;
 import com.petrolpump.service.RequestMetadata;
 import com.petrolpump.service.audit.AuditEvent;
@@ -47,18 +43,18 @@ public final class DefaultLoginService implements LoginService {
 
     private final UserRepository users;
     private final PasswordHasher passwordHasher;
-    private final JwtService jwtService;
+    private final SessionService sessionService;
     private final TransactionOperations transactions;
     private final AuditLogger auditLogger;
     private final SecurityConfig config;
     private final Clock clock;
     private final String dummyHash;
 
-    public DefaultLoginService(UserRepository users, PasswordHasher passwordHasher, JwtService jwtService,
+    public DefaultLoginService(UserRepository users, PasswordHasher passwordHasher, SessionService sessionService,
                                TransactionOperations transactions, AuditLogger auditLogger, SecurityConfig config, Clock clock) {
         this.users = Objects.requireNonNull(users, "users");
         this.passwordHasher = Objects.requireNonNull(passwordHasher, "passwordHasher");
-        this.jwtService = Objects.requireNonNull(jwtService, "jwtService");
+        this.sessionService = Objects.requireNonNull(sessionService, "sessionService");
         this.transactions = Objects.requireNonNull(transactions, "transactions");
         this.auditLogger = Objects.requireNonNull(auditLogger, "auditLogger");
         this.config = Objects.requireNonNull(config, "config");
@@ -68,7 +64,7 @@ public final class DefaultLoginService implements LoginService {
     }
 
     @Override
-    public LoginResponse login(LoginRequest request, RequestMetadata metadata) {
+    public AuthSession login(LoginRequest request, RequestMetadata metadata) {
         String identifier = request.identifier().strip();
         boolean byEmail = identifier.contains("@");
         Optional<User> found = byEmail ? users.findByEmail(identifier) : users.findByUsername(identifier);
@@ -102,7 +98,7 @@ public final class DefaultLoginService implements LoginService {
         return succeed(user, request.password(), now, metadata);
     }
 
-    private LoginResponse succeed(User user, String password, Instant now, RequestMetadata metadata) {
+    private AuthSession succeed(User user, String password, Instant now, RequestMetadata metadata) {
         // Hash outside the transaction (slow); only the writes happen inside.
         String upgradedHash = passwordHasher.needsRehash(user.passwordHash()) ? passwordHasher.hash(password) : null;
         transactions.runInTransaction(() -> {
@@ -115,10 +111,7 @@ public final class DefaultLoginService implements LoginService {
                     upgradedHash == null ? Map.of() : Map.of("bcryptCostUpgraded", true), metadata));
         });
         user.recordSuccessfulLogin(now);
-
-        JwtService.IssuedToken token = jwtService.issue(new AuthenticatedUser(user.id(), user.username(), user.roles()));
-        return new LoginResponse(token.value(), "Bearer", config.accessTokenTtl().toSeconds(), token.expiresAt(),
-                UserMapper.toResponse(user));
+        return sessionService.start(user, metadata);
     }
 
     private void auditFailure(Long userId, String identifier, String reason, Instant lockedUntil, RequestMetadata metadata) {
