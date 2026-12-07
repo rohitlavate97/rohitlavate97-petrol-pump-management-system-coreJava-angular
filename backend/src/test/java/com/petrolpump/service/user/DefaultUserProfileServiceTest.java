@@ -66,7 +66,8 @@ class DefaultUserProfileServiceTest {
         stored.grant(RoleCode.ADMIN);   // promoted after the token was issued
         users.save(stored);
 
-        assertEquals(List.of("USER_READ", "USER_MANAGE", "AUDIT_READ", "FUEL_READ", "FUEL_MANAGE", "FUEL_PRICE_HISTORY_READ"),
+        assertEquals(List.of("USER_READ", "USER_MANAGE", "AUDIT_READ", "FUEL_READ", "FUEL_MANAGE", "FUEL_PRICE_HISTORY_READ",
+                        "TANK_READ", "TANK_MANAGE"),
                 service.currentUser(principal).permissions());
     }
 }

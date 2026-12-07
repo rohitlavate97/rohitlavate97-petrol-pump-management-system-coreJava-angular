@@ -24,5 +24,11 @@ public enum Permission {
     /** Create, edit, activate, re-price and delete fuel categories. */
     FUEL_MANAGE,
     /** View the price history of fuel categories. */
-    FUEL_PRICE_HISTORY_READ
+    FUEL_PRICE_HISTORY_READ,
+
+    // ---- Fuel tanks (Phase 10A, V6)
+    /** View fuel tanks, their stock and stock ledger. */
+    TANK_READ,
+    /** Create, edit, change the status of and delete fuel tanks. */
+    TANK_MANAGE
 }
