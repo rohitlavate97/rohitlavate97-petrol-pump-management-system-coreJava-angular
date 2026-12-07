@@ -1,5 +1,7 @@
 package com.petrolpump.controller;
 
+import com.petrolpump.middleware.AuthenticationMiddleware;
+import com.petrolpump.security.AuthenticatedUser;
 import com.petrolpump.server.ExceptionMapper;
 import com.petrolpump.server.Router;
 import com.petrolpump.server.ServerRequest;
@@ -29,6 +31,17 @@ import java.net.InetSocketAddress;
 public interface Controller {
 
     void registerRoutes(Router.Builder routes);
+
+    /**
+     * The authenticated caller of an authenticated route.
+     *
+     * @throws IllegalStateException if there is none - the route is public or the authentication
+     *         middleware is missing: a programming error (500), never a client error
+     */
+    static AuthenticatedUser principalOf(ServerRequest request) {
+        return request.attribute(AuthenticationMiddleware.PRINCIPAL).orElseThrow(() -> new IllegalStateException(
+                "No authenticated user for " + request + ": public route or authentication middleware not installed"));
+    }
 
     /**
      * Request id and client address for audit records, so services receive them without depending
