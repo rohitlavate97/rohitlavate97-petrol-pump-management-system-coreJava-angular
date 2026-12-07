@@ -113,11 +113,13 @@ class DispenserHttpTest {
     }
 
     @Test
-    @DisplayName("employees and customers have no access to dispensers")
+    @DisplayName("employees (attendants) may look at dispensers but change nothing; customers have no access")
     void others() throws Exception {
-        for (RoleCode role : new RoleCode[] {RoleCode.EMPLOYEE, RoleCode.CUSTOMER}) {
-            assertEquals(403, send("GET", "/api/v1/dispensers", null, role).statusCode(), role.name());
-        }
+        String location = send("POST", "/api/v1/dispensers", D1, RoleCode.ADMIN).headers().firstValue("Location").orElseThrow();
+
+        assertEquals(200, send("GET", "/api/v1/dispensers", null, RoleCode.EMPLOYEE).statusCode());
+        assertEquals(403, send("PATCH", location + "/status", "{\"status\":\"MAINTENANCE\"}", RoleCode.EMPLOYEE).statusCode());
+        assertEquals(403, send("GET", "/api/v1/dispensers", null, RoleCode.CUSTOMER).statusCode());
     }
 
     @Test

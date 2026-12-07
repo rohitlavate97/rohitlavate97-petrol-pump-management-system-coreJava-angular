@@ -136,7 +136,9 @@ class NozzleHttpTest {
         assertEquals(403, send("POST", "/api/v1/dispensers/1/nozzles", "{\"nozzleNumber\":2,\"tankId\":1}", RoleCode.MANAGER).statusCode());
         assertEquals(403, send("PUT", "/api/v1/nozzles/1", "{\"nozzleNumber\":2,\"tankId\":1}", RoleCode.MANAGER).statusCode());
         assertEquals(403, send("DELETE", "/api/v1/nozzles/1", null, RoleCode.MANAGER).statusCode());
-        assertEquals(403, send("GET", "/api/v1/nozzles", null, RoleCode.EMPLOYEE).statusCode());
+        assertEquals(200, send("GET", "/api/v1/nozzles", null, RoleCode.EMPLOYEE).statusCode(), "attendants see the nozzles");
+        assertEquals(403, send("PATCH", "/api/v1/nozzles/1/status", "{\"status\":\"ACTIVE\"}", RoleCode.EMPLOYEE).statusCode());
+        assertEquals(403, send("GET", "/api/v1/nozzles", null, RoleCode.CUSTOMER).statusCode());
     }
 
     @Test

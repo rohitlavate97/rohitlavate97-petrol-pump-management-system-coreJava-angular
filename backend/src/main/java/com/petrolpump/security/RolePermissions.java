@@ -28,14 +28,19 @@ public final class RolePermissions {
         grants.put(RoleCode.ADMIN, EnumSet.of(Permission.USER_READ, Permission.USER_MANAGE, Permission.AUDIT_READ,
                 Permission.FUEL_READ, Permission.FUEL_MANAGE, Permission.FUEL_PRICE_HISTORY_READ,
                 Permission.TANK_READ, Permission.TANK_MANAGE, Permission.TANK_CALIBRATE, Permission.STOCK_ADJUST,
-                Permission.DISPENSER_READ, Permission.DISPENSER_MANAGE, Permission.DISPENSER_STATUS));
+                Permission.DISPENSER_READ, Permission.DISPENSER_MANAGE, Permission.DISPENSER_STATUS,
+                Permission.METER_READING_RECORD, Permission.METER_READING_READ, Permission.METER_READING_REVIEW));
         // Managers dip the tanks daily, maintain the charts and book the differences they find,
         // and take a faulty dispenser out of service - but don't create or delete equipment.
         grants.put(RoleCode.MANAGER, EnumSet.of(Permission.USER_READ,
                 Permission.FUEL_READ, Permission.FUEL_PRICE_HISTORY_READ, Permission.TANK_READ, Permission.TANK_CALIBRATE,
-                Permission.STOCK_ADJUST, Permission.DISPENSER_READ, Permission.DISPENSER_STATUS));
+                Permission.STOCK_ADJUST, Permission.DISPENSER_READ, Permission.DISPENSER_STATUS,
+                Permission.METER_READING_RECORD, Permission.METER_READING_READ, Permission.METER_READING_REVIEW));
         // Employees need current prices at the pump.
-        grants.put(RoleCode.EMPLOYEE, EnumSet.of(Permission.FUEL_READ));
+        // Attendants read the nozzle meters each shift, so they see the nozzles too - but correcting a
+        // reading is a manager's review.
+        grants.put(RoleCode.EMPLOYEE, EnumSet.of(Permission.FUEL_READ, Permission.DISPENSER_READ,
+                Permission.METER_READING_RECORD, Permission.METER_READING_READ));
         grants.put(RoleCode.CUSTOMER, EnumSet.noneOf(Permission.class));
         // Every role must be mapped explicitly - a missing entry would silently grant nothing.
         if (grants.size() != RoleCode.values().length) {

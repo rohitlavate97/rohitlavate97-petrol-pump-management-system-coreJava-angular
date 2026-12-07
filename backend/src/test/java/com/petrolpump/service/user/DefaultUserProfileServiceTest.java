@@ -42,7 +42,8 @@ class DefaultUserProfileServiceTest {
 
         assertEquals("Asha K. Kulkarni", service.currentUser(principal).user().fullName());
         assertEquals(List.of("EMPLOYEE"), service.currentUser(principal).user().roles());
-        assertEquals(List.of("FUEL_READ"), service.currentUser(principal).permissions());
+        assertEquals(List.of("FUEL_READ", "DISPENSER_READ", "METER_READING_RECORD", "METER_READING_READ"),
+                service.currentUser(principal).permissions());
     }
 
     @Test
@@ -68,7 +69,8 @@ class DefaultUserProfileServiceTest {
 
         assertEquals(List.of("USER_READ", "USER_MANAGE", "AUDIT_READ", "FUEL_READ", "FUEL_MANAGE", "FUEL_PRICE_HISTORY_READ",
                         "TANK_READ", "TANK_MANAGE", "TANK_CALIBRATE", "STOCK_ADJUST",
-                        "DISPENSER_READ", "DISPENSER_MANAGE", "DISPENSER_STATUS"),
+                        "DISPENSER_READ", "DISPENSER_MANAGE", "DISPENSER_STATUS",
+                        "METER_READING_RECORD", "METER_READING_READ", "METER_READING_REVIEW"),
                 service.currentUser(principal).permissions());
     }
 }

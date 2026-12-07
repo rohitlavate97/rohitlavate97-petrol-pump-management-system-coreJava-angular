@@ -40,5 +40,11 @@ public enum Permission {
     /** Create, edit and delete dispensers and their nozzles (Phase 11A, V9). */
     DISPENSER_MANAGE,
     /** Put dispensers and nozzles into or out of service (Phase 11A, V9). */
-    DISPENSER_STATUS
+    DISPENSER_STATUS,
+    /** Open and close nozzle meter readings for a shift (Phase 11C, V11). */
+    METER_READING_RECORD,
+    /** View meter readings and shifts (Phase 11C, V11). */
+    METER_READING_READ,
+    /** Correct meter readings and review discrepancies (Phase 11C, V11). */
+    METER_READING_REVIEW
 }

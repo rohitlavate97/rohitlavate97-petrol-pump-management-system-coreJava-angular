@@ -30,14 +30,17 @@ class RolePermissionsTest {
             assertEquals(role == RoleCode.SUPER_ADMIN, RolePermissions.of(role).contains(Permission.PRIVILEGED_ROLE_ASSIGN), role.name());
         }
         assertTrue(RolePermissions.of(RoleCode.CUSTOMER).isEmpty());
-        assertEquals(Set.of(Permission.FUEL_READ), RolePermissions.of(RoleCode.EMPLOYEE));
+        assertEquals(Set.of(Permission.FUEL_READ, Permission.DISPENSER_READ, Permission.METER_READING_RECORD,
+                Permission.METER_READING_READ), RolePermissions.of(RoleCode.EMPLOYEE));
         assertEquals(Set.of(Permission.USER_READ, Permission.FUEL_READ, Permission.FUEL_PRICE_HISTORY_READ, Permission.TANK_READ,
-                Permission.TANK_CALIBRATE, Permission.STOCK_ADJUST, Permission.DISPENSER_READ, Permission.DISPENSER_STATUS),
+                Permission.TANK_CALIBRATE, Permission.STOCK_ADJUST, Permission.DISPENSER_READ, Permission.DISPENSER_STATUS,
+                Permission.METER_READING_RECORD, Permission.METER_READING_READ, Permission.METER_READING_REVIEW),
                 RolePermissions.of(RoleCode.MANAGER));
         assertFalse(RolePermissions.of(RoleCode.MANAGER).contains(Permission.TANK_MANAGE), "managers don't create or delete tanks");
         assertFalse(RolePermissions.of(RoleCode.EMPLOYEE).contains(Permission.TANK_READ), "employees have no tank access");
         assertFalse(RolePermissions.of(RoleCode.EMPLOYEE).contains(Permission.STOCK_ADJUST), "employees can't move stock by hand");
         assertFalse(RolePermissions.of(RoleCode.MANAGER).contains(Permission.DISPENSER_MANAGE), "managers don't create or delete equipment");
+        assertFalse(RolePermissions.of(RoleCode.EMPLOYEE).contains(Permission.METER_READING_REVIEW), "attendants don't correct readings");
         assertFalse(RolePermissions.of(RoleCode.MANAGER).contains(Permission.FUEL_MANAGE), "managers don't re-price");
     }
 
@@ -45,7 +48,8 @@ class RolePermissionsTest {
     @DisplayName("several roles combine as a union")
     void union() {
         assertEquals(EnumSet.of(Permission.USER_READ, Permission.FUEL_READ, Permission.FUEL_PRICE_HISTORY_READ, Permission.TANK_READ,
-                Permission.TANK_CALIBRATE, Permission.STOCK_ADJUST, Permission.DISPENSER_READ, Permission.DISPENSER_STATUS),
+                Permission.TANK_CALIBRATE, Permission.STOCK_ADJUST, Permission.DISPENSER_READ, Permission.DISPENSER_STATUS,
+                Permission.METER_READING_RECORD, Permission.METER_READING_READ, Permission.METER_READING_REVIEW),
                 RolePermissions.of(List.of(RoleCode.MANAGER, RoleCode.EMPLOYEE)));
         assertTrue(RolePermissions.of(List.of()).isEmpty());
     }
