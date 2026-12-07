@@ -40,7 +40,7 @@ import java.util.function.Supplier;
  * <p><b>Thread confinement:</b> work submitted to another thread inside the callback is not part
  * of the transaction - it would use its own connection.
  */
-public final class TransactionManager implements ConnectionProvider {
+public final class TransactionManager implements ConnectionProvider, TransactionOperations {
 
     private static final Logger log = LoggerFactory.getLogger(TransactionManager.class);
 
@@ -81,6 +81,7 @@ public final class TransactionManager implements ConnectionProvider {
     }
 
     /** Runs {@code work} in a READ COMMITTED transaction (PostgreSQL's default) and returns its result. */
+    @Override
     public <T> T inTransaction(Supplier<T> work) {
         return inTransaction(Isolation.READ_COMMITTED, work);
     }
@@ -91,6 +92,7 @@ public final class TransactionManager implements ConnectionProvider {
      * @throws IllegalStateException if a nested call asks for stricter isolation than the active
      *         transaction has (isolation can't change once a transaction has started)
      */
+    @Override
     public <T> T inTransaction(Isolation isolation, Supplier<T> work) {
         Objects.requireNonNull(isolation, "isolation");
         Objects.requireNonNull(work, "work");
@@ -103,6 +105,7 @@ public final class TransactionManager implements ConnectionProvider {
      * {@code inTransaction(Supplier)}, a lambda such as {@code () -> repository.save(x)} fits both
      * and the call would not compile (ambiguous method reference).
      */
+    @Override
     public void runInTransaction(Runnable work) {
         Objects.requireNonNull(work, "work");
         inTransaction(() -> {
