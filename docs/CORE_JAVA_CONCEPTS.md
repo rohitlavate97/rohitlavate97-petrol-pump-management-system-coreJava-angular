@@ -163,7 +163,7 @@ keys only.
 | Exceptions, try-with-resources, I/O, NIO | 1A, 2, 3B, 20B |
 | Reflection and annotations | 8 |
 | Records, enums, immutability | 1A, 4A, 10C, 11A, 17 |
-| Multithreading, executors, `CompletableFuture`, locks, atomics | 1A, 2, 10C, 13C, 16B, 19 |
+| Multithreading, executors, `CompletableFuture`, locks, atomics | 1A, 2, 10C, 11B, 13C, 16B, 19 |
 | Date and Time API | 10C, 11A, 11C, 15A, 15B, 16A |
 | JDBC, transactions, isolation, batching, pooling | 6A, 6B, 10C, 12B, 13A |
 
@@ -1707,3 +1707,49 @@ The in-memory repository enforces the two "indexes" with private checks, so a te
 the public `existsByCode` to simulate the race and still hit the index — a fake whose guard can be
 switched off by the code under test would prove nothing. It also orders `NULL` dates like
 PostgreSQL (last ascending, first descending) with `Comparator.nullsLast`, reversed for DESC.
+
+## Phase 11B — Nozzles
+
+### Associations without an ORM
+A nozzle belongs to a dispenser and draws from a tank. In the database those are foreign keys
+(`dispenser_id`, `tank_id`); in Java the entity holds the *ids*, not object references — no lazy
+loading, no hidden queries, and an entity is never half-loaded. The service resolves the related
+rows it needs explicitly. For a page of nozzles it builds a small per-request cache
+(`Map.computeIfAbsent`) so each dispenser and tank is read once, avoiding the classic N+1 query
+problem an ORM's lazy associations can cause. The nozzle's fuel isn't stored at all: it is the
+tank's fuel, so it can never disagree with it.
+
+### Lock ordering prevents deadlocks
+A deadlock needs a cycle: transaction A holds X and waits for Y while B holds Y and waits for X.
+If every transaction takes its locks in one global order — here dispenser, then tank, then nozzle
+— a cycle can't form, because nobody ever waits for a lock "earlier" than one they hold. The
+update path needs the nozzle's dispenser id *before* locking, so it reads the nozzle unlocked
+first (the dispenser id never changes) and locks the nozzle last. PostgreSQL would detect a
+deadlock and abort one transaction (SQLState `40P01`), but that is an error to the user; the order
+avoids it. The PostgreSQL test runs 8 threads re-plumbing nozzles across two tanks and dispensers.
+
+**Interview questions**
+1. Name the four Coffman conditions for deadlock. *(Mutual exclusion, hold and wait, no
+   preemption, circular wait — lock ordering removes circular wait.)*
+2. `synchronized` on two objects in different orders in two threads — what happens? *(The same
+   deadlock, in the JVM; `jstack` shows it. Order the locks, or use `tryLock` with a timeout.)*
+3. Why lock the tank when fitting a nozzle? *(Check-then-act: "the tank is live, fit the nozzle"
+   must not interleave with "the tank feeds no nozzle, delete it". Both lock the tank row, so one
+   waits and then re-checks the committed state.)*
+
+### `FOR UPDATE` under READ COMMITTED re-checks the row
+When the fit waits on the tank lock and the delete commits first, PostgreSQL re-evaluates the
+waiting `SELECT ... WHERE deleted_at IS NULL FOR UPDATE` against the new row version: it now
+returns nothing, and the fit fails with "tank does not exist" instead of fitting a nozzle to a
+deleted tank. The test races the two 20 times and requires exactly one winner each time.
+
+### Behaviour on the enum, again
+`NozzleStatus.allowsTankChange()` and `TankStatus.canFeedNewNozzles()` keep the rules next to the
+states; `canDispense` for a nozzle is the conjunction of three enums' answers (nozzle, dispenser,
+tank), computed in one place (`NozzleMapper.canDispense`).
+
+### A latent bug the tenth migration exposed
+The migration test sorted file names as strings, and `"V10__"` sorts before `"V1__"` because `'0'`
+(0x30) comes before `'_'` (0x5F). Flyway orders by *version number*; so must anything that reads
+migrations in order. `Comparator.comparingInt(version)` fixes it — the general lesson: never sort
+numbers as text.
