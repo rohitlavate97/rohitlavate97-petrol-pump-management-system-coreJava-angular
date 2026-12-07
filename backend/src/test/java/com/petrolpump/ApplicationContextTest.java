@@ -84,6 +84,8 @@ class ApplicationContextTest {
         assertEquals(Permission.STOCK_ADJUST, routeOf(context, HttpMethod.POST, "/api/v1/fuel-tanks/1/stock-adjustments").permission());
         assertEquals(Permission.DISPENSER_READ, routeOf(context, HttpMethod.GET, "/api/v1/dispensers").permission());
         assertEquals(Permission.DISPENSER_STATUS, routeOf(context, HttpMethod.PATCH, "/api/v1/dispensers/1/status").permission());
+        assertEquals(Permission.DISPENSER_MANAGE, routeOf(context, HttpMethod.POST, "/api/v1/dispensers/1/nozzles").permission());
+        assertEquals(Permission.DISPENSER_STATUS, routeOf(context, HttpMethod.PATCH, "/api/v1/nozzles/1/status").permission());
         assertEquals("/api/v1/fuel-tanks/low-stock", routeOf(context, HttpMethod.GET, "/api/v1/fuel-tanks/low-stock").template().toString());
     }
 
