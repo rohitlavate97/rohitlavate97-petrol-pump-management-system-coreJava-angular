@@ -472,3 +472,87 @@ unless noted as append-only. "Soft delete" means a nullable `deleted_at` column.
 | `complaints` | Complaint tracking | `complaint_number` UK, `category_id`, `customer_id` nullable, `subject`, `description`, `priority` ∈ {LOW, MEDIUM, HIGH}, `status` ∈ {OPEN, ASSIGNED, IN_PROGRESS, RESOLVED, CLOSED, REJECTED}, `assigned_to`, `admin_response`, `resolved_at` |
 | `expense_categories` | SALARY, ELECTRICITY, MAINTENANCE, OPERATIONAL, ... | `code` UK, `name`, `active`; soft delete |
 | `expenses` | Expense records with approval | `category_id`, `expense_date`, `amount` > 0, `description`, `vendor`, `payment_method`, `employee_id` nullable (salary payouts), `status` ∈ {PENDING, APPROVED, REJECTED}, `submitted_by`, `approved_by`, `approved_at` |
+
+## 3. Conventions and data types
+
+| Concern | Convention |
+|---------|------------|
+| Naming | `snake_case`, plural table names, FK columns named `<entity>_id` |
+| Primary keys | `BIGINT GENERATED ALWAYS AS IDENTITY` (SQL-standard identity, not `SERIAL`) |
+| Money | `NUMERIC(14,2)` for amounts, `NUMERIC(10,2)` for price per litre |
+| Fuel quantity | `NUMERIC(12,3)` litres (millilitre precision) |
+| Meter readings | `NUMERIC(14,3)` (cumulative totalizers grow large) |
+| Tax rate | `NUMERIC(5,2)` percent |
+| Instants | `TIMESTAMPTZ`, stored in UTC |
+| Business dates | `DATE`, interpreted in the station's time zone (configurable, default `Asia/Kolkata`) |
+| Status values | `VARCHAR(30)` + `CHECK (status IN (...))`, mirrored by a Java enum. Chosen over PostgreSQL `ENUM` types because adding a value is a simple migration |
+| Audit columns | `created_at`, `updated_at`; `created_by` where the actor matters |
+| Soft delete | `deleted_at TIMESTAMPTZ NULL` on master data only (categories, tanks, suppliers, employees, users). Transactions are never deleted — they are cancelled or reversed |
+
+### Java ↔ PostgreSQL type mapping (JDBC)
+
+| PostgreSQL | Java | JDBC accessor |
+|------------|------|---------------|
+| `BIGINT` | `long` / `Long` (nullable FK) | `getLong` + `wasNull()` |
+| `NUMERIC(p,s)` | `BigDecimal` | `getBigDecimal` |
+| `VARCHAR`, `TEXT` | `String` | `getString` |
+| `BOOLEAN` | `boolean` | `getBoolean` |
+| `DATE` | `LocalDate` | `getObject(col, LocalDate.class)` |
+| `TIME` | `LocalTime` | `getObject(col, LocalTime.class)` |
+| `TIMESTAMPTZ` | `OffsetDateTime` / `Instant` | `getObject(col, OffsetDateTime.class)` |
+| `JSONB` | `String` → Jackson | `getString`, insert with `?::jsonb` |
+
+**Never** `double`/`float` for money or litres: `0.1 + 0.2 != 0.3` in binary floating point.
+`BigDecimal` values are created from strings or `BigDecimal.valueOf`, never
+`new BigDecimal(0.1)`, and every division specifies a scale and `RoundingMode.HALF_UP`.
+
+## 4. Normalization decisions
+
+The schema is in **third normal form**: every non-key column depends on the key, the
+whole key, and nothing but the key. Many-to-many relationships use junction tables
+(`user_roles`, `role_permissions`), and lookup data that users can change
+(fuel categories, leave types, complaint and expense categories) lives in tables, not
+hard-coded enums.
+
+Deliberate, documented exceptions — each one stores a *fact as of a moment* or a
+*verified cache*:
+
+| Column | Why it is stored | How it stays correct |
+|--------|------------------|----------------------|
+| `sale_items.unit_price` | Price at transaction time; `fuel_categories.price_per_litre` changes later | Historical snapshot by design, never recalculated |
+| `sales.total_amount` | Avoids summing items for every list/report query | Computed in the service inside the same transaction; checked equal to Σ payments |
+| `fuel_tanks.current_stock_litres` | Stock checks must be fast and lockable | Updated in the same transaction as each ledger row; `fuel_stock_transactions` is the source of truth; inventory report reconciles both |
+| `fuel_nozzles.current_meter_reading` | Next reading's opening value | Updated with each closing reading in one transaction |
+| `employees.monthly_salary` | Current salary for payroll expenses | Salary changes are recorded in `audit_logs` (employee history) |
+
+## 5. Indexing strategy
+
+PostgreSQL automatically indexes primary keys and unique constraints, but **not foreign
+keys**. Rules:
+
+1. Every FK column used in joins or `ON DELETE` checks gets an index.
+2. Columns used in date-range reports get B-tree indexes, composite with the most
+   selective equality column first.
+3. Partial indexes for small "work queue" subsets.
+4. Uniqueness on soft-deleted tables is enforced only for live rows.
+
+| Index | Serves |
+|-------|--------|
+| `sales (sale_time)` | Daily/monthly reports, recent transactions |
+| `sales (status, sale_time)` | Completed-sales reports excluding cancellations |
+| `sale_items (sale_id)`, `payments (sale_id)` | Loading a sale with its children |
+| `sale_items (fuel_category_id)` | Fuel-wise sales reports |
+| `fuel_stock_transactions (tank_id, created_at)` | Stock movement history per tank |
+| `fuel_price_history (fuel_category_id, effective_from DESC)` | Latest price changes |
+| `attendance (attendance_date)` | Daily attendance board (per-employee lookups use the unique key) |
+| `leave_requests (employee_id, start_date)` | Employee leave history and overlap checks |
+| `leave_requests (status) WHERE status = 'PENDING'` | Pending approvals queue (partial) |
+| `complaints (status) WHERE status IN ('OPEN','ASSIGNED','IN_PROGRESS')` | Open complaints (partial) |
+| `expenses (expense_date)`, `expenses (category_id)` | Monthly expense reports |
+| `fuel_purchases (invoice_date)` | Purchase reports |
+| `audit_logs (entity_type, entity_id)`, `audit_logs (created_at)` | Entity history, audit search |
+| `refresh_tokens (user_id)` | Revoking all sessions of a user |
+| `UNIQUE (code) WHERE deleted_at IS NULL` on soft-deleted master tables | A deleted category's code can be reused |
+
+Indexes are verified with `EXPLAIN ANALYZE` against seeded data in Phase 26; unused
+indexes are removed because every index slows down writes.
