@@ -1489,3 +1489,39 @@ isn't an `EnumSet` (it can't infer the enum type). Use `EnumSet.noneOf(Type.clas
   application lifecycle tests run the bootstrap check without a database. A proxy must return the
   exact boxed type: `Integer 0` for a `short` method throws `ClassCastException`.
 - In-memory fakes for repositories, with the same uniqueness and counting rules as the database.
+
+---
+
+## Phase 9 — Fuel categories (first business module)
+
+### `BigDecimal` for money, properly
+- **Never `double`:** `0.1 + 0.2 != 0.3` in binary floating point; money needs exact decimals
+  (`BigDecimal` in Java, `NUMERIC(10,2)` in PostgreSQL — never `REAL`/`DOUBLE PRECISION`).
+- **`equals` vs `compareTo`:** `new BigDecimal("105.5").equals(new BigDecimal("105.50"))` is
+  `false` (scale differs); `compareTo` returns 0. Prices are normalized to scale 2 on the way in,
+  and "unchanged?" uses `compareTo` — a test re-prices `106.2` as `106.200` and expects a 422.
+- **Never round silently:** `setScale(2, RoundingMode.UNNECESSARY)` throws for `105.555` instead
+  of quietly charging a different price.
+- **JSON:** prices serialize as plain decimals with their scale (`106.20`), not `1.062E2`.
+
+### Append-only history and the lost "old value"
+The history row stores old → new. If two price changes run concurrently without a lock, both read
+the same current price and both record it as their "old" value — the chain breaks. The service
+reads the category with `SELECT ... FOR UPDATE` first; the PostgreSQL test runs eight concurrent
+changes and checks every entry's old price equals its predecessor's new price.
+
+### Expression and partial unique indexes
+`CREATE UNIQUE INDEX ... ON fuel_categories (lower(name)) WHERE deleted_at IS NULL` makes names
+unique ignoring case, among live rows only. The service's pre-checks give friendly 409s; the
+index is the arbiter under races — both map to the same response.
+
+### A module's anatomy (the template for the next 30 phases)
+Migration (tables + permissions + role mapping, sync-tested) → entity (invariants, normalization)
+→ repository interface + JDBC + in-memory fake (same constraints) → service interface + default
+implementation (transactions, audit, races) → DTOs, mapper, validators → controller (per-route
+permissions) → wiring → unit, HTTP and opt-in PostgreSQL tests → docs.
+
+### Strict inputs
+Codes must already be upper case (`PETROL`): identifiers are compared exactly, and silently
+rewriting input hides client bugs. `?active=` accepts only `true`/`false` — `?active=yes` is a
+400, not "no filter".
