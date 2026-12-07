@@ -166,3 +166,132 @@ keys only.
 | Multithreading, executors, `CompletableFuture`, locks, atomics | 1A, 2, 13C, 16B, 19 |
 | Date and Time API | 11B, 15A, 15B, 16A |
 | JDBC, transactions, isolation, batching, pooling | 6A, 6B, 12B, 13A |
+
+---
+
+## Phase 2 — Core Java HTTP server
+
+### `com.sun.net.httpserver`: HttpServer, HttpHandler, HttpExchange
+**What:** `HttpServer.create(address, backlog)` binds a socket; `createContext("/", handler)`
+registers a handler for a path prefix; `setExecutor(executor)` decides which threads run
+handlers; `start()` launches the internal dispatcher thread. Each request arrives as an
+`HttpExchange`: read method, URI, headers and body; set response headers; call
+`sendResponseHeaders(status, length)`; write the body; close.
+
+**Where:** `HttpServerApplication`, `RootHandler`, `HttpResponses`, `HealthHandler`.
+
+**Rules that bite:**
+- `sendResponseHeaders` must be called exactly once, *before* writing the body.
+  Length `> 0` = fixed length, `0` = chunked, `-1` = no body (HEAD, 204).
+- The status code cannot change after headers are sent — `RootHandler` checks
+  `getResponseCode() != -1` before trying to send a 500.
+- Always close the exchange; otherwise the connection is never released.
+- Content-Length is in **bytes**: compute it from `json.getBytes(UTF_8).length`, not
+  `json.length()` (characters) — `₹` is 1 char but 3 bytes.
+
+**Interview questions**
+1. What happens if you don't set an executor on `HttpServer`? *(Handlers run on the single dispatcher thread — one request at a time.)*
+2. Why one root context instead of one context per endpoint? *(Prefix matching only, no path parameters, no central error handling.)*
+3. What does `server.stop(5)` do? *(Closes the listener immediately, waits up to 5 s for active exchanges, then closes all connections.)*
+
+### ThreadPoolExecutor in depth
+**What:** `new ThreadPoolExecutor(core, max, keepAlive, unit, queue, threadFactory, rejectionHandler)`.
+Task submission order: (1) fewer than `core` threads → start a thread; (2) otherwise queue
+the task; (3) queue full and fewer than `max` threads → start a thread; (4) otherwise
+reject. With `core = max`, the pool is fixed and the queue absorbs bursts.
+
+**Rejection policies:** `AbortPolicy` (default, throws `RejectedExecutionException`),
+`CallerRunsPolicy` (submitter runs the task — back-pressure), `DiscardPolicy`,
+`DiscardOldestPolicy`. We use `CallerRunsPolicy`: the HttpServer dispatcher then runs one
+request itself and stops accepting connections meanwhile, so the OS backlog absorbs the
+burst instead of memory.
+
+**Why not `Executors.newFixedThreadPool(n)`?** It uses an *unbounded*
+`LinkedBlockingQueue` — under sustained overload the queue grows until `OutOfMemoryError`.
+`Executors.newCachedThreadPool()` has the opposite problem: unbounded *threads*.
+
+**Interview questions**
+1. With core=5, max=10 and an unbounded queue, how many threads will ever exist? *(5 — the queue never fills, so step 3 is never reached.)*
+2. `ArrayBlockingQueue` vs `LinkedBlockingQueue` vs `SynchronousQueue`?
+3. `execute` vs `submit` — what happens to an exception in each? *(`execute`: reaches the thread's uncaught exception handler; `submit`: captured in the `Future`, silently lost unless `get()` is called.)*
+
+### ThreadFactory and uncaught exception handlers
+`NamedThreadFactory` gives workers readable names (`ppms-http-3`) for logs and thread dumps,
+and installs an `UncaughtExceptionHandler` so a crashing task is logged instead of printed
+to stderr. `AtomicInteger.getAndIncrement()` keeps names unique when threads are created
+concurrently.
+
+### Virtual threads (Java 21)
+**What:** lightweight threads scheduled by the JVM onto a small pool of *carrier* platform
+threads. When a virtual thread blocks on I/O, it unmounts and its carrier runs another one.
+Create with `Thread.ofVirtual().name("ppms-vt-", 1).factory()` and
+`Executors.newThreadPerTaskExecutor(factory)` — never pool virtual threads.
+
+**Measured here:** 500 requests × 100 ms blocking: platform pool ≈ 3.1 s, virtual ≈ 0.4 s.
+See [EXECUTOR_COMPARISON.md](EXECUTOR_COMPARISON.md) for why the default is still the pool.
+
+**Common mistakes:** pooling virtual threads; using them for CPU-bound work (no gain);
+blocking inside `synchronized` in Java 21 (pins the carrier; prefer `ReentrantLock`);
+heavy `ThreadLocal` use (millions of threads × copies).
+
+**Interview questions**
+1. Do virtual threads make code run faster? *(No — they increase concurrency for blocking workloads; CPU-bound code is unchanged.)*
+2. What is pinning and when does it occur?
+3. Why is pooling virtual threads an anti-pattern?
+
+### Graceful shutdown and interruption
+`ServerExecutors.shutdownGracefully`: `shutdown()` (no new tasks) → `awaitTermination(timeout)`
+→ `shutdownNow()` (interrupts running tasks). Catching `InterruptedException` and then
+calling `Thread.currentThread().interrupt()` **restores the interrupt flag**, so code further
+up the stack still knows the thread was asked to stop. Swallowing the exception silently is
+a classic bug.
+
+**Interview questions**
+1. `shutdown()` vs `shutdownNow()`?
+2. Why restore the interrupt status after catching `InterruptedException`?
+3. Can `shutdownNow()` stop a thread stuck in a loop that never checks interruption? *(No — interruption is cooperative.)*
+
+### try-with-resources: resources close *before* `catch` runs
+Found while writing `RootHandler`: in
+
+```java
+try (exchange) { handler.handle(exchange); }
+catch (Exception e) { sendError(exchange, 500, ...); }   // exchange is ALREADY closed here
+```
+
+the resource is closed when the `try` block exits, *before* the `catch` block executes.
+So the 500 could never be sent. The fix is an explicit `try / catch / finally` with
+`exchange.close()` in `finally`. `RootHandlerTest.handlerFailure` guards against regressions
+(the fake exchange rejects writes after `close()`).
+
+### `synchronized` methods for lifecycle state
+`HttpServerApplication.start/stop/port` are `synchronized` on the instance: start and stop
+may be called from the main thread and the shutdown-hook thread, and the check-then-act on
+the `server` field must be atomic. The lock is uncontended in normal operation, so the
+cost is negligible. (`PetrolPumpApplication` uses `AtomicBoolean` because it only guards a
+flag; `HttpServerApplication` guards several fields together, which needs a lock.)
+
+### Test concurrency tools
+- `CountDownLatch`: the graceful-shutdown test waits until the request has entered the
+  handler before calling `stop()`, removing timing guesswork.
+- `CompletableFuture.allOf(...)`: waits for 40 async HTTP calls.
+- `ConcurrentHashMap.newKeySet()`: thread-safe set of worker names.
+- `AtomicInteger.accumulateAndGet(x, Math::max)`: lock-free running maximum.
+
+### `java.net.http.HttpClient`
+The JDK HTTP client (Java 11+) used by integration tests: `send` (blocking) and `sendAsync`
+(returns `CompletableFuture`). Since Java 21 it is `AutoCloseable`.
+
+### Injecting `Clock`
+`HealthHandler` takes a `Clock` instead of calling `Instant.now()`. Production passes
+`Clock.systemUTC()`; the test passes a clock it can move forward, so `uptimeSeconds` can be
+asserted exactly. The same technique will drive attendance (late check-in) tests.
+
+### Bounded generics: `<E extends Enum<E>>`
+`EnumParser.parse(Class<E> type, String value)` works for every enum. The bound guarantees
+`type.getEnumConstants()` returns constants and `constant.name()` exists.
+
+### Escaping output (injection safety)
+`JsonWriter.quote` escapes `"`, `\` and control characters. Concatenating raw input into
+JSON (or SQL, or HTML) lets the input change the document's structure — the same class of
+bug as SQL injection. Jackson replaces this helper in Phase 4A.
