@@ -306,4 +306,22 @@ class DefaultNozzleServiceTest {
         nozzles.openReadingWhen(nozzleId -> false);
         service.delete(ADMIN, id, METADATA);
     }
+
+    @Test
+    @DisplayName("a nozzle with open maintenance can't change status or be removed (MAINTENANCE_OPEN)")
+    void openMaintenanceGuardsNozzle() {
+        long id = fit(d1, 1, petrolTank).id();
+        service.changeStatus(ADMIN, id, NozzleStatus.MAINTENANCE, METADATA);
+        nozzles.openMaintenanceWhen(nozzleId -> nozzleId == id);
+
+        assertEquals("MAINTENANCE_OPEN", assertThrows(BusinessRuleException.class,
+                () -> service.changeStatus(ADMIN, id, NozzleStatus.ACTIVE, METADATA)).errorCode());
+        assertEquals("MAINTENANCE_OPEN", assertThrows(BusinessRuleException.class,
+                () -> service.delete(ADMIN, id, METADATA)).errorCode());
+        assertEquals("T2", service.update(ADMIN, id, new NozzleRequests.Update(1, dieselTank), METADATA).tankNumber(),
+                "re-plumbing a nozzle while under maintenance stays allowed");
+
+        nozzles.openMaintenanceWhen(nozzleId -> false);
+        assertEquals("ACTIVE", service.changeStatus(ADMIN, id, NozzleStatus.ACTIVE, METADATA).status());
+    }
 }

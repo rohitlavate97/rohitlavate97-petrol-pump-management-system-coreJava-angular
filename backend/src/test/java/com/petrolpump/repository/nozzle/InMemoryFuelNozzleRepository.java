@@ -21,6 +21,7 @@ import java.util.function.LongPredicate;
 public class InMemoryFuelNozzleRepository extends InMemoryRepository<FuelNozzle> implements FuelNozzleRepository {
 
     private LongPredicate openReading = id -> false;
+    private LongPredicate openMaintenance = id -> false;
 
     public InMemoryFuelNozzleRepository(Clock clock) {
         super("FuelNozzle", FuelNozzle::new, Map.of(
@@ -77,6 +78,17 @@ public class InMemoryFuelNozzleRepository extends InMemoryRepository<FuelNozzle>
     /** Stands in for the reading query, e.g. {@code id -> readings.findOpenByNozzle(id).isPresent()}. */
     public InMemoryFuelNozzleRepository openReadingWhen(LongPredicate check) {
         this.openReading = Objects.requireNonNull(check, "check");
+        return this;
+    }
+
+    @Override
+    public boolean hasOpenMaintenance(long id) {
+        return openMaintenance.test(id);
+    }
+
+    /** Stands in for the maintenance query, e.g. {@code id -> maintenanceLogs.findOpenByNozzle(id).isPresent()}. */
+    public InMemoryFuelNozzleRepository openMaintenanceWhen(LongPredicate check) {
+        this.openMaintenance = Objects.requireNonNull(check, "check");
         return this;
     }
 

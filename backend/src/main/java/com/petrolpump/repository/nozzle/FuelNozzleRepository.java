@@ -42,4 +42,7 @@ public interface FuelNozzleRepository extends CrudRepository<FuelNozzle, Long> {
 
     /** Whether a shift's meter reading is open on the nozzle (Phase 11C); it then stays where it is. */
     boolean hasOpenReading(long id);
+
+    /** Whether an {@code IN_PROGRESS} maintenance log holds the nozzle out of service (Phase 11D). */
+    boolean hasOpenMaintenance(long id);
 }

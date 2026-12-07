@@ -144,6 +144,10 @@ public final class DefaultNozzleService implements NozzleService {
             if (nozzle.status() == status) {
                 return nozzle;
             }
+            if (nozzles.hasOpenMaintenance(id)) {
+                Dispenser dispenser = dispensers.findById(nozzle.dispenserId()).orElseThrow();
+                throw maintenanceOpen(dispenser, nozzle, "changing its status");
+            }
             NozzleStatus before = nozzle.status();
             nozzle.changeStatus(status);
             FuelNozzle saved = nozzles.save(nozzle);
@@ -161,6 +165,10 @@ public final class DefaultNozzleService implements NozzleService {
             if (nozzles.hasOpenReading(id)) {
                 Dispenser dispenser = dispensers.findById(nozzle.dispenserId()).orElseThrow();
                 throw readingOpen(dispenser, nozzle, "removing it");
+            }
+            if (nozzles.hasOpenMaintenance(id)) {
+                Dispenser dispenser = dispensers.findById(nozzle.dispenserId()).orElseThrow();
+                throw maintenanceOpen(dispenser, nozzle, "removing it");
             }
             nozzles.deleteById(id);
             auditLogger.record(new AuditEvent("NOZZLE_DELETED", "FuelNozzle", id, actor.userId(), Map.of(
@@ -183,6 +191,12 @@ public final class DefaultNozzleService implements NozzleService {
     private static BusinessRuleException readingOpen(Dispenser dispenser, FuelNozzle nozzle, String action) {
         return new BusinessRuleException("READING_OPEN", "Nozzle " + NozzleMapper.label(dispenser.code(), nozzle.nozzleNumber())
                 + " has an open meter reading; close it before " + action);
+    }
+
+    /** An open maintenance log controls the nozzle's status until it is completed or cancelled. */
+    private static BusinessRuleException maintenanceOpen(Dispenser dispenser, FuelNozzle nozzle, String action) {
+        return new BusinessRuleException("MAINTENANCE_OPEN", "Nozzle " + NozzleMapper.label(dispenser.code(), nozzle.nozzleNumber())
+                + " has an open maintenance log; complete or cancel it before " + action);
     }
 
     private void requireFreeNumber(Dispenser dispenser, int number, Long excludingId) {

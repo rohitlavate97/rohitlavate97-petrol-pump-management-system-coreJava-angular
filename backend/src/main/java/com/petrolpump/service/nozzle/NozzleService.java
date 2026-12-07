@@ -40,9 +40,17 @@ public interface NozzleService {
      */
     NozzleResponse update(AuthenticatedUser actor, long id, NozzleRequests.Update request, RequestMetadata metadata);
 
-    /** Idempotent: setting the current status changes and audits nothing. */
+    /**
+     * Idempotent: setting the current status changes and audits nothing.
+     *
+     * @throws com.petrolpump.exception.BusinessRuleException (409) MAINTENANCE_OPEN
+     */
     NozzleResponse changeStatus(AuthenticatedUser actor, long id, NozzleStatus status, RequestMetadata metadata);
 
-    /** Soft delete; frees the number on the dispenser. @throws com.petrolpump.exception.BusinessRuleException (409) READING_OPEN */
+    /**
+     * Soft delete; frees the number on the dispenser.
+     *
+     * @throws com.petrolpump.exception.BusinessRuleException (409) READING_OPEN, MAINTENANCE_OPEN
+     */
     void delete(AuthenticatedUser actor, long id, RequestMetadata metadata);
 }
