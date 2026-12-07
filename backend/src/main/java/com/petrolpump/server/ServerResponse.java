@@ -27,8 +27,8 @@ public record ServerResponse(int status, Map<String, String> headers, ResponseBo
     public sealed interface ResponseBody permits SuccessBody, ErrorBody, EmptyBody {
     }
 
-    /** @param dataJson already-serialized JSON value, or {@code null} for JSON null */
-    public record SuccessBody(String message, String dataJson) implements ResponseBody {
+    /** @param data payload serialized as JSON {@code data}: a DTO, list, page, or {@code null} */
+    public record SuccessBody(String message, Object data) implements ResponseBody {
     }
 
     /**
@@ -63,12 +63,12 @@ public record ServerResponse(int status, Map<String, String> headers, ResponseBo
         }
     }
 
-    public static ServerResponse ok(String message, String dataJson) {
-        return new ServerResponse(200, Map.of(), new SuccessBody(message, dataJson));
+    public static ServerResponse ok(String message, Object data) {
+        return new ServerResponse(200, Map.of(), new SuccessBody(message, data));
     }
 
-    public static ServerResponse created(String message, String dataJson, String location) {
-        return new ServerResponse(201, Map.of("Location", location), new SuccessBody(message, dataJson));
+    public static ServerResponse created(String message, Object data, String location) {
+        return new ServerResponse(201, Map.of("Location", location), new SuccessBody(message, data));
     }
 
     public static ServerResponse noContent() {

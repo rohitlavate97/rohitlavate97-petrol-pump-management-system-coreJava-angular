@@ -8,11 +8,13 @@ import com.petrolpump.exception.ResourceNotFoundException;
 import com.petrolpump.exception.TokenExpiredException;
 import com.petrolpump.exception.UnauthenticatedException;
 import com.petrolpump.exception.ValidationException;
+import com.petrolpump.util.JsonCodec;
 import com.petrolpump.validation.FieldError;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
+import java.time.Clock;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -107,7 +109,7 @@ class ExceptionMapperTest {
                 new FieldError("code", "must match ^[A-Z0-9_]{2,20}$", "pe trol"))), request);
         FakeHttpExchange exchange = new FakeHttpExchange("POST", "/api/v1/fuel-categories");
 
-        HttpResponses.send(exchange, response);
+        new ResponseWriter(JsonCodec.defaultCodec(), Clock.systemUTC()).write(exchange, response);
 
         String json = exchange.responseBodyAsString();
         assertEquals(422, exchange.getResponseCode());

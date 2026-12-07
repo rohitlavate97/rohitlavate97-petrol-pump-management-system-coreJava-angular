@@ -4,6 +4,8 @@ import com.petrolpump.exception.BadRequestException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -12,13 +14,18 @@ class RootHandlerTest {
 
     private static final int MAX_BODY = 64;
 
+    record Item(long id, String q) {
+    }
+
+    record Created(int length) {
+    }
+
     private final RootHandler handler = new RootHandler(HttpPipeline.builder(Router.builder()
-            .get("/api/v1/items", request -> ServerResponse.ok("list", "[]"))
+            .get("/api/v1/items", request -> ServerResponse.ok("list", List.of()))
             .get("/api/v1/items/{id}", request -> ServerResponse.ok("one",
-                    "{\"id\":" + request.pathParamAsId("id") + ",\"q\":\""
-                            + request.queryParams().first("q").orElse("") + "\"}"))
+                    new Item(request.pathParamAsId("id"), request.queryParams().first("q").orElse(""))))
             .post("/api/v1/items", request -> ServerResponse.created("created",
-                    "{\"length\":" + request.bodyBytes().length + "}", "/api/v1/items/1"))
+                    new Created(request.bodyBytes().length), "/api/v1/items/1"))
             .delete("/api/v1/items/{id}", request -> ServerResponse.noContent())
             .get("/api/v1/boom", request -> {
                 throw new IllegalStateException("database password is hunter2");

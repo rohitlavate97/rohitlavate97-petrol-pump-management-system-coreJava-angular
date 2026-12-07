@@ -14,6 +14,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpRequest.BodyPublishers;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -27,19 +28,28 @@ class RoutingIntegrationTest {
 
     private HttpServerApplication app;
 
+    record Listing(int page, int sorts) {
+    }
+
+    record Tank(long id) {
+    }
+
+    record Supplier(String code) {
+    }
+
+    record Echo(int bytes) {
+    }
+
     @BeforeEach
     void setUp() {
         Router router = Router.builder()
                 .get("/api/v1/fuel-tanks", request -> ServerResponse.ok("tanks",
-                        "{\"page\":" + request.queryParams().intValue("page", 0)
-                                + ",\"sorts\":" + request.queryParams().all("sort").size() + "}"))
-                .get("/api/v1/fuel-tanks/low-stock", request -> ServerResponse.ok("low stock", "[]"))
-                .get("/api/v1/fuel-tanks/{id}", request -> ServerResponse.ok("tank",
-                        "{\"id\":" + request.pathParamAsId("id") + "}"))
-                .get("/api/v1/suppliers/{code}", request -> ServerResponse.ok("supplier",
-                        "{\"code\":\"" + request.pathParam("code") + "\"}"))
+                        new Listing(request.queryParams().intValue("page", 0), request.queryParams().all("sort").size())))
+                .get("/api/v1/fuel-tanks/low-stock", request -> ServerResponse.ok("low stock", List.of()))
+                .get("/api/v1/fuel-tanks/{id}", request -> ServerResponse.ok("tank", new Tank(request.pathParamAsId("id"))))
+                .get("/api/v1/suppliers/{code}", request -> ServerResponse.ok("supplier", new Supplier(request.pathParam("code"))))
                 .post("/api/v1/echo", request -> ServerResponse.created("echoed",
-                        "{\"bytes\":" + request.bodyBytes().length + "}", "/api/v1/echo/1"))
+                        new Echo(request.bodyBytes().length), "/api/v1/echo/1"))
                 .build();
         app = new HttpServerApplication(new ServerConfig("127.0.0.1", 0, ExecutorType.PLATFORM, 4, 50, 0, 1), HttpPipeline.builder(router).build());
         app.start();

@@ -2,10 +2,10 @@ package com.petrolpump.controller.health;
 
 import com.petrolpump.config.ApplicationInfo;
 import com.petrolpump.constants.AppConstants;
+import com.petrolpump.dto.health.HealthResponse;
 import com.petrolpump.server.ServerRequest;
 import com.petrolpump.server.ServerResponse;
 import com.petrolpump.server.RequestHandler;
-import com.petrolpump.util.JsonWriter;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -38,13 +38,11 @@ public final class HealthHandler implements RequestHandler {
 
     @Override
     public ServerResponse handle(ServerRequest request) {
-        String data = JsonWriter.object()
-                .string("status", "UP")
-                .string("application", applicationInfo.name())
-                .string("version", applicationInfo.version())
-                .string("environment", applicationInfo.environment().name())
-                .number("uptimeSeconds", Duration.between(startedAt, clock.instant()).toSeconds())
-                .build();
-        return ServerResponse.ok("Service is healthy", data);
+        return ServerResponse.ok("Service is healthy", new HealthResponse(
+                "UP",
+                applicationInfo.name(),
+                applicationInfo.version(),
+                applicationInfo.environment().name(),
+                Duration.between(startedAt, clock.instant()).toSeconds()));
     }
 }

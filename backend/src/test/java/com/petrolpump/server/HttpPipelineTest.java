@@ -14,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class HttpPipelineTest {
 
     private final Router router = Router.builder()
-            .get("/api/v1/items/{id}", request -> ServerResponse.ok("item", "{\"id\":" + request.pathParamAsId("id") + "}"))
+            .get("/api/v1/items/{id}", request -> ServerResponse.ok("item", request.pathParamAsId("id")))
             .get("/api/v1/secret", request -> {
                 throw new AccessDeniedException("no");
             })

@@ -1,6 +1,7 @@
 package com.petrolpump.controller.health;
 
 import com.petrolpump.config.ApplicationInfo;
+import com.petrolpump.dto.health.HealthResponse;
 import com.petrolpump.enums.Environment;
 import com.petrolpump.server.FakeHttpExchange;
 import com.petrolpump.server.ServerRequest;
@@ -16,7 +17,6 @@ import java.time.ZoneOffset;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class HealthHandlerTest {
 
@@ -46,10 +46,7 @@ class HealthHandlerTest {
         assertEquals(200, response.status());
         ServerResponse.SuccessBody body = assertInstanceOf(ServerResponse.SuccessBody.class, response.body());
         assertEquals("Service is healthy", body.message());
-        assertTrue(body.dataJson().contains("\"status\":\"UP\""));
-        assertTrue(body.dataJson().contains("\"version\":\"0.1.0\""));
-        assertTrue(body.dataJson().contains("\"environment\":\"TEST\""));
-        assertTrue(body.dataJson().contains("\"uptimeSeconds\":90"));
+        assertEquals(new HealthResponse("UP", "PPMS", "0.1.0", "TEST", 90), body.data());
     }
 
     @Test

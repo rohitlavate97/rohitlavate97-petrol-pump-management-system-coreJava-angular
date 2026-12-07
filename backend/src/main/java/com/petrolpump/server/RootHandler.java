@@ -22,18 +22,20 @@ public final class RootHandler implements HttpHandler {
 
     private final HttpPipeline pipeline;
     private final int maxBodyBytes;
+    private final ResponseWriter writer;
 
     public RootHandler(HttpPipeline pipeline, int maxBodyBytes) {
         this.pipeline = Objects.requireNonNull(pipeline, "pipeline");
         this.maxBodyBytes = maxBodyBytes;
+        this.writer = new ResponseWriter(pipeline.jsonCodec(), pipeline.clock());
     }
 
     @Override
     public void handle(HttpExchange exchange) {
         long startNanos = System.nanoTime();
-        ServerRequest request = new ServerRequest(exchange, maxBodyBytes);
+        ServerRequest request = new ServerRequest(exchange, maxBodyBytes, pipeline.jsonCodec());
         try {
-            HttpResponses.send(exchange, pipeline.handle(request));
+            writer.write(exchange, pipeline.handle(request));
         } catch (IOException e) {
             // Typically the client disconnected while we were writing; nothing left to send.
             log.debug("I/O error writing response for {}: {}", request, e.getMessage());

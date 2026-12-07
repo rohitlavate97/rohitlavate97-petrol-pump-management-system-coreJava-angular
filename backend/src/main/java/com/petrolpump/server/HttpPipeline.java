@@ -2,6 +2,9 @@ package com.petrolpump.server;
 
 import com.petrolpump.exception.MethodNotAllowedException;
 import com.petrolpump.exception.RouteNotFoundException;
+import com.petrolpump.util.JsonCodec;
+
+import java.time.Clock;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -28,12 +31,16 @@ public final class HttpPipeline {
     private final Router router;
     private final MiddlewareChain routeChain;
     private final ExceptionMapper exceptionMapper;
+    private final JsonCodec jsonCodec;
+    private final Clock clock;
 
     private HttpPipeline(Builder builder) {
         this.globalChain = MiddlewareChain.of(builder.globalMiddleware);
         this.router = builder.router;
         this.routeChain = MiddlewareChain.of(builder.routeMiddleware);
         this.exceptionMapper = builder.exceptionMapper;
+        this.jsonCodec = builder.jsonCodec;
+        this.clock = builder.clock;
     }
 
     public static Builder builder(Router router) {
@@ -52,6 +59,16 @@ public final class HttpPipeline {
 
     public Router router() {
         return router;
+    }
+
+    /** Codec used to read request bodies and write responses. */
+    public JsonCodec jsonCodec() {
+        return jsonCodec;
+    }
+
+    /** Clock for response timestamps. */
+    public Clock clock() {
+        return clock;
     }
 
     private ServerResponse dispatchOrMapFailure(ServerRequest request) {
@@ -91,6 +108,8 @@ public final class HttpPipeline {
         private final List<Middleware> globalMiddleware = new ArrayList<>();
         private final List<Middleware> routeMiddleware = new ArrayList<>();
         private ExceptionMapper exceptionMapper = new ExceptionMapper();
+        private JsonCodec jsonCodec = JsonCodec.defaultCodec();
+        private Clock clock = Clock.systemDefaultZone();
 
         private Builder(Router router) {
             this.router = Objects.requireNonNull(router, "router");
@@ -110,6 +129,16 @@ public final class HttpPipeline {
 
         public Builder exceptionMapper(ExceptionMapper mapper) {
             this.exceptionMapper = Objects.requireNonNull(mapper, "mapper");
+            return this;
+        }
+
+        public Builder jsonCodec(JsonCodec codec) {
+            this.jsonCodec = Objects.requireNonNull(codec, "codec");
+            return this;
+        }
+
+        public Builder clock(Clock pipelineClock) {
+            this.clock = Objects.requireNonNull(pipelineClock, "pipelineClock");
             return this;
         }
 
