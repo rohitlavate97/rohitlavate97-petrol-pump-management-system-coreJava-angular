@@ -1,0 +1,88 @@
+package com.petrolpump.controller.auth;
+
+import com.petrolpump.ApplicationContext;
+import com.petrolpump.PetrolPumpApplication;
+import com.petrolpump.config.ApplicationProperties;
+import com.petrolpump.config.DatabaseConfig;
+import com.petrolpump.database.PostgresDatabaseFactory;
+import com.petrolpump.database.TestDatabases;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Clock;
+import java.time.Duration;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** The whole application (real context, PostgreSQL, Flyway, HTTP) registering a user. Opt-in. */
+@EnabledIfEnvironmentVariable(named = "PPMS_TEST_DB_URL", matches = "jdbc:postgresql://.+")
+class RegistrationPostgresTest {
+
+    private static final String PASSWORD = "tanker arrives every tuesday";
+
+    private PetrolPumpApplication application;
+
+    @BeforeEach
+    void setUp() {
+        DatabaseConfig db = TestDatabases.postgresFromEnvironment();
+        ApplicationContext context = new ApplicationContext(ApplicationProperties.of(Map.ofEntries(
+                Map.entry("app.name", "PPMS"), Map.entry("app.version", "test"), Map.entry("app.environment", "test"),
+                Map.entry("server.host", "127.0.0.1"), Map.entry("server.port", "0"),
+                Map.entry("server.thread-pool-size", "4"), Map.entry("server.queue-capacity", "20"),
+                Map.entry("server.shutdown-grace-seconds", "0"), Map.entry("cors.allowed-origins", "http://localhost:4200"),
+                Map.entry("db.url", db.url()), Map.entry("db.username", db.username()), Map.entry("db.password", db.password()),
+                Map.entry("security.bcrypt-cost", "4"))), Clock.systemUTC(), new PostgresDatabaseFactory());
+        context.jdbcTemplate().update("TRUNCATE users RESTART IDENTITY CASCADE");
+        application = new PetrolPumpApplication(context);
+        application.start();
+    }
+
+    @AfterEach
+    void tearDown() {
+        if (application != null) {
+            application.context().jdbcTemplate().update("TRUNCATE users RESTART IDENTITY CASCADE");
+            application.stop();
+        }
+    }
+
+    private HttpResponse<String> register(String username, String email) throws Exception {
+        String json = "{\"username\":\"" + username + "\",\"email\":\"" + email + "\",\"password\":\"" + PASSWORD
+                + "\",\"fullName\":\"Asha Kulkarni\"}";
+        return HttpClient.newHttpClient().send(HttpRequest.newBuilder(
+                        URI.create("http://127.0.0.1:" + application.port() + "/api/v1/auth/register"))
+                .timeout(Duration.ofSeconds(10))
+                .header("Content-Type", "application/json")
+                .header("X-Request-Id", "pg-reg-1")
+                .POST(HttpRequest.BodyPublishers.ofString(json))
+                .build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    @Test
+    @DisplayName("registration writes the user, its CUSTOMER role and an audit row; duplicates are 409")
+    void registersAgainstPostgres() throws Exception {
+        HttpResponse<String> created = register("Asha.K", "asha@example.in");
+        HttpResponse<String> duplicate = register("asha.k", "other@example.in");
+
+        assertEquals(201, created.statusCode(), created.body());
+        assertEquals(409, duplicate.statusCode(), duplicate.body());
+        var jdbc = application.context().jdbcTemplate();
+        assertEquals(1L, jdbc.queryForLong("SELECT count(*) FROM users"));
+        assertEquals(1L, jdbc.queryForLong("""
+                SELECT count(*) FROM user_roles ur JOIN roles r ON r.id = ur.role_id
+                 JOIN users u ON u.id = ur.user_id WHERE u.username = ? AND r.code = 'CUSTOMER'""", "asha.k"));
+        assertEquals(1L, jdbc.queryForLong(
+                "SELECT count(*) FROM audit_logs WHERE action = 'USER_REGISTERED' AND request_id = ? AND changes ->> 'username' = ?",
+                "pg-reg-1", "asha.k"));
+        String hash = jdbc.queryForObject("SELECT password_hash FROM users WHERE username = ?", (rs, row) -> rs.getString(1), "asha.k");
+        assertTrue(hash.startsWith("$2a$04$"));
+    }
+}
