@@ -6,6 +6,7 @@ import com.petrolpump.exception.PayloadTooLargeException;
 import com.petrolpump.exception.UnsupportedMediaTypeException;
 import com.petrolpump.util.JsonCodec;
 import com.petrolpump.util.JsonCodecException;
+import com.petrolpump.validation.Validator;
 import com.sun.net.httpserver.HttpExchange;
 
 import java.io.IOException;
@@ -233,6 +234,19 @@ public final class ServerRequest {
         if (value == null) {
             throw new BadRequestException("Request body must be a JSON object, not null");
         }
+        return value;
+    }
+
+    /**
+     * Reads the JSON body and validates it in one step: malformed input is a {@code 400},
+     * well-formed but invalid input a {@code 422} listing every field error.
+     *
+     * <p>{@code Validator<? super T>} lets a validator written for a supertype (or an
+     * interface the DTO implements) be reused.
+     */
+    public <T> T bodyAs(Class<T> type, Validator<? super T> validator) {
+        T value = bodyAs(type);
+        validator.validate(value).throwIfInvalid();
         return value;
     }
 

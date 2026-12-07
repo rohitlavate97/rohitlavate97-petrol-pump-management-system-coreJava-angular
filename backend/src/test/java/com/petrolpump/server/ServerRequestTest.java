@@ -4,11 +4,14 @@ import com.petrolpump.exception.BadRequestException;
 import com.petrolpump.exception.NotImplementedException;
 import com.petrolpump.exception.PayloadTooLargeException;
 import com.petrolpump.exception.UnsupportedMediaTypeException;
-
-import java.math.BigDecimal;
+import com.petrolpump.exception.ValidationException;
+import com.petrolpump.validation.DomainRules;
+import com.petrolpump.validation.Rules;
+import com.petrolpump.validation.Validator;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.math.BigDecimal;
 import java.util.Map;
 import java.util.Optional;
 
@@ -186,5 +189,24 @@ class ServerRequestTest {
                 () -> jsonPost("application/json", "{\"colour\":\"red\"}").bodyAs(CreateFuelCategory.class)).getMessage());
         assertEquals("Invalid value for field 'pricePerLitre'", assertThrows(BadRequestException.class,
                 () -> jsonPost("application/json", "{\"pricePerLitre\":\"cheap\"}").bodyAs(CreateFuelCategory.class)).getMessage());
+    }
+
+    @Test
+    @DisplayName("bodyAs with a validator returns valid bodies and throws 422 with all field errors otherwise")
+    void bodyAsWithValidator() {
+        Validator<CreateFuelCategory> validator =
+                Validator.forType(CreateFuelCategory.class)
+                        .field("name", CreateFuelCategory::name, Rules.notBlank())
+                        .field("pricePerLitre", CreateFuelCategory::pricePerLitre,
+                                Rules.notNull(), DomainRules.pricePerLitre())
+                        .build();
+
+        CreateFuelCategory valid = jsonPost("application/json",
+                "{\"name\":\"Diesel\",\"code\":\"DIESEL\",\"pricePerLitre\":92.35}").bodyAs(CreateFuelCategory.class, validator);
+        ValidationException invalid = assertThrows(ValidationException.class,
+                () -> jsonPost("application/json", "{\"name\":\"\",\"pricePerLitre\":0}").bodyAs(CreateFuelCategory.class, validator));
+
+        assertEquals("Diesel", valid.name());
+        assertEquals(2, invalid.fieldErrors().size());
     }
 }
