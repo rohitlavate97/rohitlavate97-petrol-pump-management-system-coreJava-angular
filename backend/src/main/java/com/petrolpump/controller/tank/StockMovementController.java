@@ -22,6 +22,10 @@ public final class StockMovementController implements Controller {
     public static final String MOVEMENTS = FuelTankController.TANK + "/stock-movements";
     public static final String MOVEMENT = MOVEMENTS + "/{movementId}";
     public static final String ADJUSTMENTS = FuelTankController.TANK + "/stock-adjustments";
+    /** A literal segment: the router prefers it over {@code /fuel-tanks/{id}}. */
+    public static final String LOW_STOCK = FuelTankController.TANKS + "/low-stock";
+    public static final int DEFAULT_LOW_STOCK_LIMIT = 20;
+    public static final int MAX_LOW_STOCK_LIMIT = 100;
 
     private final StockMovementService service;
 
@@ -34,6 +38,13 @@ public final class StockMovementController implements Controller {
         routes.get(MOVEMENTS, Permission.TANK_READ, this::movements);
         routes.get(MOVEMENT, Permission.TANK_READ, this::movement);
         routes.post(ADJUSTMENTS, Permission.STOCK_ADJUST, this::adjust);
+        routes.get(LOW_STOCK, Permission.TANK_READ, this::lowStock);
+    }
+
+    /** {@code GET /fuel-tanks/low-stock?limit=5}: the most urgent active tanks below their threshold. */
+    ServerResponse lowStock(ServerRequest request) {
+        return ServerResponse.ok("Low-stock tanks", service.lowStock(
+                QueryParams.intParam(request, "limit", DEFAULT_LOW_STOCK_LIMIT, 1, MAX_LOW_STOCK_LIMIT)));
     }
 
     /**

@@ -1,6 +1,7 @@
 package com.petrolpump.service.tank;
 
 import com.petrolpump.dto.tank.FuelTankRequests;
+import com.petrolpump.dto.tank.LowStockTankResponse;
 import com.petrolpump.dto.tank.StockAdjustmentResponse;
 import com.petrolpump.dto.tank.StockMovementRequests;
 import com.petrolpump.entity.FuelCategory;
@@ -291,5 +292,43 @@ class DefaultStockMovementServiceTest {
         assertThrows(ResourceNotFoundException.class, () -> service.movement(t2, movementId), "not T2's movement");
         assertThrows(ResourceNotFoundException.class, () -> service.movement(t1, 999));
         assertThrows(ResourceNotFoundException.class, () -> service.movement(999, movementId));
+    }
+
+    // ------------------------------------------------------------------ low stock
+
+    private long tank(String number, String capacity, String threshold, String opening) {
+        return tankService.create(ADMIN, new FuelTankRequests.Create(number, tanks.findById(t1).orElseThrow().fuelCategoryId(),
+                l(capacity), l(threshold), l(opening)), METADATA).id();
+    }
+
+    @Test
+    @DisplayName("low stock: active tanks below their threshold, most urgent first, with the numbers to order fuel")
+    void lowStock() {
+        tank("T2", "10000", "2000", "1000");        // 50 % of threshold
+        tank("T3", "20000", "5000", "250");         // 5 %
+        tank("T4", "10000", "2000", "2000");        // exactly at the threshold: not low
+        long maintenance = tank("T5", "10000", "2000", "0");
+        tankService.changeStatus(ADMIN, maintenance, TankStatus.MAINTENANCE, METADATA);   // not dispensing: no alert
+        long retired = tank("T6", "10000", "2000", "0");
+        tankService.delete(ADMIN, retired, METADATA);
+        service.adjust(MANAGER, t1, loss("4100"), METADATA);   // T1: 900 of 1000 L threshold = 90 %
+
+        List<LowStockTankResponse> low = service.lowStock(20);
+
+        assertEquals(List.of("T3", "T2", "T1"), low.stream().map(LowStockTankResponse::tankNumber).toList());
+        LowStockTankResponse t3 = low.get(0);
+        assertEquals(l("250.000"), t3.currentStockLitres());
+        assertEquals(l("4750.000"), t3.shortfallLitres());
+        assertEquals(l("19750.000"), t3.refillableLitres());
+        assertEquals(new BigDecimal("5.0"), t3.percentOfThreshold());
+        assertEquals(new BigDecimal("1.3"), t3.fillPercent());
+        assertEquals("PETROL", t3.fuelCategoryCode());
+        assertEquals(List.of("T3"), service.lowStock(1).stream().map(LowStockTankResponse::tankNumber).toList());
+    }
+
+    @Test
+    @DisplayName("no low tanks, an empty list")
+    void noLowStock() {
+        assertTrue(service.lowStock(5).isEmpty());
     }
 }

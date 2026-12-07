@@ -1,6 +1,7 @@
 package com.petrolpump.controller.tank;
 
 import com.petrolpump.dto.tank.FuelTankResponse;
+import com.petrolpump.dto.tank.LowStockTankResponse;
 import com.petrolpump.dto.tank.StockAdjustmentResponse;
 import com.petrolpump.dto.tank.StockMovementRequests;
 import com.petrolpump.dto.tank.StockMovementResponse;
@@ -160,5 +161,30 @@ class StockMovementControllerTest {
 
         assertEquals(200, response.status());
         assertSame(LOSS, ((ServerResponse.SuccessBody) response.body()).data());
+    }
+
+    @Test
+    @DisplayName("/fuel-tanks/low-stock is its own route (TANK_READ), not a tank called 'low-stock'; limit defaults to 20")
+    void lowStock() {
+        LowStockTankResponse low = new LowStockTankResponse(4, "T1", 3, "PETROL", "Petrol", new BigDecimal("250.000"),
+                new BigDecimal("5000.000"), new BigDecimal("20000.000"), new BigDecimal("4750.000"), new BigDecimal("19750.000"),
+                new BigDecimal("5.0"), new BigDecimal("1.3"));
+        when(service.lowStock(20)).thenReturn(List.of(low));
+        when(service.lowStock(3)).thenReturn(List.of());
+
+        assertEquals(Permission.TANK_READ, permission(HttpMethod.GET, "/api/v1/fuel-tanks/low-stock"));
+        ServerResponse response = call("GET", "/api/v1/fuel-tanks/low-stock", null);
+        assertEquals(200, response.status());
+        assertEquals(List.of(low), ((ServerResponse.SuccessBody) response.body()).data());
+        assertEquals(List.of(), ((ServerResponse.SuccessBody) call("GET", "/api/v1/fuel-tanks/low-stock?limit=3", null).body()).data());
+    }
+
+    @Test
+    @DisplayName("a limit outside 1-100 or not a number is a 400")
+    void lowStockLimit() {
+        for (String limit : new String[] {"0", "101", "-1", "ten", "2.5"}) {
+            assertEquals(400, call("GET", "/api/v1/fuel-tanks/low-stock?limit=" + limit, null).status(), limit);
+        }
+        verifyNoInteractions(service);
     }
 }

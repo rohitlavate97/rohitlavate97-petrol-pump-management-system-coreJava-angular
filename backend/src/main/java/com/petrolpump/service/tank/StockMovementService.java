@@ -1,5 +1,6 @@
 package com.petrolpump.service.tank;
 
+import com.petrolpump.dto.tank.LowStockTankResponse;
 import com.petrolpump.dto.tank.StockAdjustmentResponse;
 import com.petrolpump.dto.tank.StockMovementRequests;
 import com.petrolpump.dto.tank.StockMovementResponse;
@@ -10,6 +11,7 @@ import com.petrolpump.security.AuthenticatedUser;
 import com.petrolpump.service.RequestMetadata;
 
 import java.time.LocalDate;
+import java.util.List;
 
 /** Stock movements of fuel tanks: manual adjustments, the ledger, low-stock alerts. */
 public interface StockMovementService {
@@ -36,4 +38,7 @@ public interface StockMovementService {
 
     /** @throws com.petrolpump.exception.ResourceNotFoundException (404) unknown tank, or a movement of another tank */
     StockMovementResponse movement(long tankId, long movementId);
+
+    /** Active tanks below their threshold, most urgent first ({@link LowStockRanking}), at most {@code limit}. */
+    List<LowStockTankResponse> lowStock(int limit);
 }

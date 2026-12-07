@@ -1,8 +1,10 @@
 package com.petrolpump.service.tank;
 
+import com.petrolpump.dto.tank.LowStockTankResponse;
 import com.petrolpump.dto.tank.StockAdjustmentResponse;
 import com.petrolpump.dto.tank.StockMovementRequests;
 import com.petrolpump.dto.tank.StockMovementResponse;
+import com.petrolpump.entity.FuelCategory;
 import com.petrolpump.entity.FuelTank;
 import com.petrolpump.entity.StockMovement;
 import com.petrolpump.enums.StockAdjustmentDirection;
@@ -29,8 +31,11 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * Default {@link StockMovementService}.
@@ -120,6 +125,16 @@ public final class DefaultStockMovementService implements StockMovementService {
         requireTank(tankId);
         return ledger.findById(tankId, movementId).map(StockMovementMapper::toResponse)
                 .orElseThrow(() -> new ResourceNotFoundException("StockMovement", movementId));
+    }
+
+    @Override
+    public List<LowStockTankResponse> lowStock(int limit) {
+        List<FuelTank> urgent = LowStockRanking.mostUrgent(tanks.findActiveBelowThreshold(), limit);
+        if (urgent.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, FuelCategory> byId = categories.findAll().stream().collect(Collectors.toMap(FuelCategory::id, Function.identity()));
+        return urgent.stream().map(tank -> FuelTankMapper.toLowStockResponse(tank, byId.get(tank.fuelCategoryId()))).toList();
     }
 
     /** The ledger of a deleted tank stays in the database for reports but is no longer served here. */

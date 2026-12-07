@@ -70,6 +70,21 @@ public final class QueryParams {
         }
     }
 
+    /** A bounded count such as {@code limit}; {@code defaultValue} when absent. */
+    public static int intParam(ServerRequest request, String name, int defaultValue, int min, int max) {
+        return request.queryParams().first(name).map(value -> {
+            try {
+                int parsed = Integer.parseInt(value.strip());
+                if (parsed >= min && parsed <= max) {
+                    return parsed;
+                }
+            } catch (NumberFormatException e) {
+                // fall through to the 400 below
+            }
+            throw new BadRequestException("Query parameter '" + name + "' must be a whole number from " + min + " to " + max);
+        }).orElse(defaultValue);
+    }
+
     /** An ISO calendar date such as {@code 2026-11-30}. */
     public static LocalDate dateParam(ServerRequest request, String name) {
         return request.queryParams().first(name).map(value -> {

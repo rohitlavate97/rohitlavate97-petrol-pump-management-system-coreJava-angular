@@ -8,6 +8,7 @@ import com.petrolpump.paging.PageRequest;
 import com.petrolpump.repository.InMemoryRepository;
 
 import java.time.Clock;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -49,6 +50,11 @@ public class InMemoryFuelTankRepository extends InMemoryRepository<FuelTank> imp
     public boolean existsByNumber(String tankNumber, Long excludingId) {
         String normalized = FuelTank.normalizeNumber(tankNumber);
         return findAll().stream().anyMatch(t -> t.tankNumber().equals(normalized) && !t.id().equals(excludingId));
+    }
+
+    @Override
+    public List<FuelTank> findActiveBelowThreshold() {
+        return findAll().stream().filter(tank -> tank.status() == TankStatus.ACTIVE && tank.isLowStock()).toList();
     }
 
     @Override

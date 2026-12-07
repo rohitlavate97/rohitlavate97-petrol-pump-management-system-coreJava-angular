@@ -116,6 +116,13 @@ public final class JdbcFuelTankRepository implements FuelTankRepository {
                 FuelTank.normalizeNumber(tankNumber), excludingId == null ? -1L : excludingId) > 0;
     }
 
+    /** The ranking needs every candidate, so no paging here; a station has a handful of tanks. */
+    @Override
+    public List<FuelTank> findActiveBelowThreshold() {
+        return jdbc.query("SELECT " + COLUMNS + " FROM fuel_tanks" + LIVE
+                + " AND status = ? AND current_stock_litres < min_threshold_litres", ROW, TankStatus.ACTIVE);
+    }
+
     @Override
     public boolean isInUse(long id) {
         // Phase 11A: nozzles drawing from the tank.

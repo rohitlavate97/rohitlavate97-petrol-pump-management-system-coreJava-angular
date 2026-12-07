@@ -167,4 +167,19 @@ class StockMovementHttpTest {
                 RoleCode.MANAGER).statusCode());
         assertEquals(404, send("GET", "/api/v1/fuel-tanks/99/stock-movements", null, RoleCode.MANAGER).statusCode());
     }
+
+    @Test
+    @DisplayName("after a big loss the tank shows up in the low-stock list for managers")
+    void lowStock() throws Exception {
+        HttpResponse<String> before = send("GET", "/api/v1/fuel-tanks/low-stock", null, RoleCode.MANAGER);
+        send("POST", ADJUST, adjustment("LOSS", "4000", "Leak found at the fill pipe"), RoleCode.MANAGER);
+        HttpResponse<String> after = send("GET", "/api/v1/fuel-tanks/low-stock?limit=5", null, RoleCode.MANAGER);
+
+        assertEquals(200, before.statusCode(), before.body());
+        assertTrue(before.body().contains("\"data\":[]"), before.body());
+        assertTrue(after.body().contains("\"tankNumber\":\"T1\""), after.body());
+        assertTrue(after.body().contains("\"shortfallLitres\":1000.000"), after.body());
+        assertTrue(after.body().contains("\"percentOfThreshold\":50.0"), after.body());
+        assertEquals(403, send("GET", "/api/v1/fuel-tanks/low-stock", null, RoleCode.EMPLOYEE).statusCode());
+    }
 }

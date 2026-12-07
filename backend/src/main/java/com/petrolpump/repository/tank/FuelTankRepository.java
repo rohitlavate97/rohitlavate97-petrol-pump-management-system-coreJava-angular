@@ -6,6 +6,7 @@ import com.petrolpump.paging.Page;
 import com.petrolpump.paging.PageRequest;
 import com.petrolpump.repository.CrudRepository;
 
+import java.util.List;
 import java.util.Optional;
 
 /** Fuel tanks; soft-deleted rows are invisible to every method. */
@@ -18,6 +19,9 @@ public interface FuelTankRepository extends CrudRepository<FuelTank, Long> {
     Page<FuelTank> search(TankStatus status, Long fuelCategoryId, String term, PageRequest request);
 
     boolean existsByNumber(String tankNumber, Long excludingId);
+
+    /** Active tanks whose stock is below their minimum threshold, in no particular order. */
+    List<FuelTank> findActiveBelowThreshold();
 
     /** Whether nozzles still draw from the tank (Phase 11A adds the check); blocks deletion. */
     boolean isInUse(long id);
