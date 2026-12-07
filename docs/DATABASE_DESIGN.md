@@ -556,3 +556,83 @@ keys**. Rules:
 
 Indexes are verified with `EXPLAIN ANALYZE` against seeded data in Phase 26; unused
 indexes are removed because every index slows down writes.
+
+## 6. Transaction-safe inventory updates
+
+Requirement: sales reduce stock, stock never goes negative, and concurrent sales must
+not corrupt inventory. Strategy: **pessimistic row locking inside one transaction**,
+with database constraints as the last line of defense.
+
+```sql
+BEGIN;  -- READ COMMITTED (PostgreSQL default)
+
+-- 1. Lock the tank row. A second sale on the same tank waits here until we commit.
+SELECT current_stock_litres
+  FROM fuel_tanks
+ WHERE id = ? AND deleted_at IS NULL
+   FOR UPDATE;
+
+-- 2. In Java: if current_stock < requested quantity -> throw InsufficientStockException
+--    (the transaction manager rolls back and releases the lock).
+
+-- 3. Write the sale, items and payments.
+INSERT INTO sales (...) VALUES (...);
+INSERT INTO sale_items (...) VALUES (...);
+INSERT INTO payments (...) VALUES (...);
+
+-- 4. Reduce stock and append to the ledger.
+UPDATE fuel_tanks SET current_stock_litres = current_stock_litres - ?, updated_at = now()
+ WHERE id = ?;
+INSERT INTO fuel_stock_transactions (tank_id, txn_type, quantity_change, balance_after, ...)
+VALUES (?, 'SALE', -?, ?, ...);
+
+COMMIT;
+```
+
+Why this design:
+
+- **`FOR UPDATE` serializes writers per tank only.** Sales on different tanks proceed in
+  parallel; two sales on the same tank cannot both read the old stock (no lost update).
+- **`READ COMMITTED` is enough** because the locked row is re-read after the lock is
+  granted. `SERIALIZABLE` would also work but adds retry handling for serialization
+  failures with no benefit here.
+- **Deadlock avoidance:** a sale touching several tanks locks them in ascending `id`
+  order, so two transactions can never wait on each other in a cycle.
+- **`CHECK (current_stock_litres >= 0)`** guarantees correctness even if application code
+  has a bug.
+- **Idempotency:** `sales.idempotency_key` is UNIQUE. A client retry with the same
+  `Idempotency-Key` header hits the constraint and the API returns the original sale
+  instead of dispensing twice.
+- **Alternative considered — optimistic locking** (`version` column, `UPDATE ... WHERE
+  version = ?`, retry on 0 rows): good for low contention; rejected for tanks because a
+  busy pump hits the same tank constantly and retries would be frequent.
+
+Phase 13C proves this with a concurrency test: N threads sell from one tank
+simultaneously via `CountDownLatch`; the final stock must equal opening stock minus the
+sum of successful sales, and never be negative.
+
+## 7. Migration plan
+
+Flyway migrations live in `backend/src/main/resources/db/migration`. Each phase adds new
+versioned files; **applied migrations are never edited** — corrections are new versions.
+
+| Migration | Phase | Content |
+|-----------|-------|---------|
+| `V1__baseline.sql` | 6A | Extensions (`btree_gist` for leave overlap constraints), `updated_at` trigger function |
+| `V2__identity_and_access.sql` | 7A | users, roles, permissions, junctions, refresh and reset tokens, audit_logs; seeds the five roles (registration needs `CUSTOMER`) |
+| `V3__seed_permissions.sql` | 8 | Permission reference data, role-permission mapping, initial SUPER_ADMIN account |
+| `V4__fuel_categories.sql` | 9 | fuel_categories, fuel_price_history |
+| `V5__fuel_tanks_and_stock.sql` | 10A–10B | fuel_tanks, tank_calibrations, fuel_stock_transactions |
+| `V6__dispensers_and_nozzles.sql` | 11A–11B | shifts, dispensers, fuel_nozzles, meter readings, maintenance logs |
+| `V7__suppliers_and_purchases.sql` | 12A–12B | suppliers, purchase_orders, items, fuel_purchases |
+| `V8__customers_and_sales.sql` | 13A–13C | customers, sales, sale_items, payments |
+| `V9__employees.sql` | 14 | employees |
+| `V10__attendance.sql` | 15A | attendance |
+| `V11__leave_management.sql` | 16A | leave_types, leave_balances, leave_requests |
+| `V12__notifications.sql` | 16B | notifications |
+| `V13__feedback_and_complaints.sql` | 17 | feedback, complaint_categories, complaints |
+| `V14__expenses.sql` | 18 | expense_categories, expenses |
+| `V15__sample_data.sql` | 19 | Realistic demo data for dashboards and reports (dev profile only) |
+
+Ordering notes: `shifts` is created with dispensers (V6) because meter readings reference
+it; `sales.attendant_employee_id` gets its FK in V9 when `employees` exists.
