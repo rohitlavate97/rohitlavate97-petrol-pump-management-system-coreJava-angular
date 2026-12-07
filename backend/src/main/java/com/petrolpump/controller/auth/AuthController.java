@@ -11,36 +11,47 @@ import com.petrolpump.server.ServerRequest;
 import com.petrolpump.server.ServerResponse;
 import com.petrolpump.service.auth.LoginService;
 import com.petrolpump.service.auth.RegistrationService;
+import com.petrolpump.service.user.UserProfileService;
 import com.petrolpump.validation.Validator;
 import com.petrolpump.validation.auth.LoginRequestValidator;
 
 import java.util.Objects;
 
 /**
- * Public authentication endpoints: registration (7B) and login (7C). Refresh, logout and
- * password changes follow in 7E.
+ * Authentication endpoints: registration (7B) and login (7C) are public; {@code /auth/me} (7D)
+ * requires a token. Refresh, logout and password changes follow in 7E.
  */
 public final class AuthController implements Controller {
 
     public static final String REGISTER = AppConstants.API_BASE_PATH + "/auth/register";
     public static final String LOGIN = AppConstants.API_BASE_PATH + "/auth/login";
+    public static final String ME = AppConstants.API_BASE_PATH + "/auth/me";
     static final String USERS = AppConstants.API_BASE_PATH + "/users/";
 
     private final RegistrationService registrationService;
     private final Validator<RegisterRequest> registerValidator;
     private final LoginService loginService;
+    private final UserProfileService userProfileService;
 
     public AuthController(RegistrationService registrationService, Validator<RegisterRequest> registerValidator,
-                          LoginService loginService) {
+                          LoginService loginService, UserProfileService userProfileService) {
         this.registrationService = Objects.requireNonNull(registrationService, "registrationService");
         this.registerValidator = Objects.requireNonNull(registerValidator, "registerValidator");
         this.loginService = Objects.requireNonNull(loginService, "loginService");
+        this.userProfileService = Objects.requireNonNull(userProfileService, "userProfileService");
     }
 
     @Override
     public void registerRoutes(Router.Builder routes) {
-        routes.post(REGISTER, this::register);
-        routes.post(LOGIN, this::login);
+        routes.publicPost(REGISTER, this::register);
+        routes.publicPost(LOGIN, this::login);
+        routes.get(ME, this::me);
+    }
+
+    /** {@code GET /api/v1/auth/me}: the caller's current profile (authenticated). */
+    ServerResponse me(ServerRequest request) {
+        UserResponse user = userProfileService.currentUser(Controller.principalOf(request));
+        return ServerResponse.ok("Current user", user).withHeader("Cache-Control", "no-store");
     }
 
     /**

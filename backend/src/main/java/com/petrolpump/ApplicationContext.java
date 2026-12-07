@@ -12,6 +12,7 @@ import com.petrolpump.controller.health.HealthController;
 import com.petrolpump.database.Database;
 import com.petrolpump.database.DatabaseFactory;
 import com.petrolpump.database.PostgresDatabaseFactory;
+import com.petrolpump.middleware.AuthenticationMiddleware;
 import com.petrolpump.middleware.CorsMiddleware;
 import com.petrolpump.repository.audit.JdbcAuditLogger;
 import com.petrolpump.repository.jdbc.JdbcTemplate;
@@ -32,6 +33,8 @@ import com.petrolpump.server.HttpPipeline;
 import com.petrolpump.server.HttpServerApplication;
 import com.petrolpump.server.Router;
 import com.petrolpump.service.health.DatabaseHealthIndicator;
+import com.petrolpump.service.user.DefaultUserProfileService;
+import com.petrolpump.service.user.UserProfileService;
 import com.petrolpump.service.health.DefaultHealthService;
 import com.petrolpump.service.health.DiskSpaceHealthIndicator;
 import com.petrolpump.service.health.HealthIndicator;
@@ -88,6 +91,7 @@ public final class ApplicationContext implements AutoCloseable {
     private final RegistrationService registrationService;
     private final JwtService jwtService;
     private final LoginService loginService;
+    private final UserProfileService userProfileService;
     private final Clock clock;
     private final JsonCodec jsonCodec;
     private final HealthService healthService;
@@ -137,14 +141,16 @@ public final class ApplicationContext implements AutoCloseable {
             this.jwtService = new JwtService(securityConfig, clock);
             this.loginService = new DefaultLoginService(userRepository, passwordHasher, jwtService, transactionManager,
                     auditLogger, securityConfig, clock);
+            this.userProfileService = new DefaultUserProfileService(userRepository);
             this.healthService = new DefaultHealthService(applicationInfo, clock, healthIndicators(database));
 
             // 4. Web layer.
             this.controllers = List.of(
                     new HealthController(healthService),
-                    new AuthController(registrationService, RegisterRequestValidator.create(passwordPolicy), loginService));
+                    new AuthController(registrationService, RegisterRequestValidator.create(passwordPolicy), loginService,
+                            userProfileService));
             this.router = buildRouter(controllers);
-            this.pipeline = buildPipeline(router, corsConfig, jsonCodec, clock);
+            this.pipeline = buildPipeline(router, corsConfig, jwtService, jsonCodec, clock);
             this.httpServer = new HttpServerApplication(serverConfig, pipeline);
         } catch (RuntimeException e) {
             // A half-built context must not leak what it already opened.
@@ -171,11 +177,14 @@ public final class ApplicationContext implements AutoCloseable {
      * access log) sees the final status of everything below it; security headers cover every
      * response including CORS preflights and errors; CORS answers preflights before routing.
      */
-    private static HttpPipeline buildPipeline(Router router, CorsConfig corsConfig, JsonCodec jsonCodec, Clock clock) {
+    private static HttpPipeline buildPipeline(Router router, CorsConfig corsConfig, JwtService jwtService,
+                                              JsonCodec jsonCodec, Clock clock) {
         return HttpPipeline.builder(router)
                 .globalMiddleware(new RequestContextMiddleware())
                 .globalMiddleware(new SecurityHeadersMiddleware())
                 .globalMiddleware(new CorsMiddleware(corsConfig))
+                // After routing: every route not registered as public requires a valid access token.
+                .routeMiddleware(new AuthenticationMiddleware(jwtService))
                 .jsonCodec(jsonCodec)
                 .clock(clock)
                 .build();
@@ -275,6 +284,10 @@ public final class ApplicationContext implements AutoCloseable {
 
     public LoginService loginService() {
         return loginService;
+    }
+
+    public UserProfileService userProfileService() {
+        return userProfileService;
     }
 
     public TransactionManager transactionManager() {

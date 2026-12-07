@@ -36,7 +36,8 @@ public final class HealthController implements Controller {
 
     @Override
     public void registerRoutes(Router.Builder routes) {
-        routes.get(PATH, this::health);
+        // Public: load balancers and Docker probe it without credentials.
+        routes.publicGet(PATH, this::health);
     }
 
     ServerResponse health(ServerRequest request) {

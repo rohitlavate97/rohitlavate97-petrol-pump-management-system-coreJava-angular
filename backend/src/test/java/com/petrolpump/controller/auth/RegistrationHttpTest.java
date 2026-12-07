@@ -14,6 +14,7 @@ import com.petrolpump.server.Router;
 import com.petrolpump.service.audit.RecordingAuditLogger;
 import com.petrolpump.service.auth.DefaultRegistrationService;
 import com.petrolpump.service.auth.LoginService;
+import com.petrolpump.service.user.UserProfileService;
 import com.petrolpump.validation.auth.RegisterRequestValidator;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -50,7 +51,7 @@ class RegistrationHttpTest {
                 TransactionOperations.passThrough(), audit);
         Router.Builder routes = Router.builder();
         new AuthController(service, RegisterRequestValidator.create(new PasswordPolicy()),
-                mock(LoginService.class)).registerRoutes(routes);
+                mock(LoginService.class), mock(UserProfileService.class)).registerRoutes(routes);
         app = new HttpServerApplication(new ServerConfig("127.0.0.1", 0, ExecutorType.PLATFORM, 4, 20, 0, 1),
                 HttpPipeline.builder(routes.build())
                         .globalMiddleware(new RequestContextMiddleware())

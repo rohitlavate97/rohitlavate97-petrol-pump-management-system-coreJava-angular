@@ -9,6 +9,7 @@ import com.petrolpump.exception.ConfigurationException;
 import com.petrolpump.exception.DatabaseStartupException;
 import com.petrolpump.server.HttpMethod;
 import com.petrolpump.server.RequestPath;
+import com.petrolpump.server.Route;
 import com.petrolpump.server.RouteMatch;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -65,6 +66,13 @@ class ApplicationContextTest {
                 context.router().resolve(HttpMethod.POST, RequestPath.segments("/api/v1/auth/register")));
         assertInstanceOf(RouteMatch.Found.class,
                 context.router().resolve(HttpMethod.POST, RequestPath.segments("/api/v1/auth/login")));
+        assertTrue(routeOf(context, HttpMethod.GET, "/api/v1/health").isPublic());
+        assertTrue(routeOf(context, HttpMethod.POST, "/api/v1/auth/login").isPublic());
+        assertFalse(routeOf(context, HttpMethod.GET, "/api/v1/auth/me").isPublic(), "authenticated by default");
+    }
+
+    private static Route routeOf(ApplicationContext context, HttpMethod method, String path) {
+        return ((RouteMatch.Found) context.router().resolve(method, RequestPath.segments(path))).route();
     }
 
     @Test

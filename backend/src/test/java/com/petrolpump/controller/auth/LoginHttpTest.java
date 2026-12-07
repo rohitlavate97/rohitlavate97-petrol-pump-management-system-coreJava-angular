@@ -18,6 +18,7 @@ import com.petrolpump.server.Router;
 import com.petrolpump.service.audit.RecordingAuditLogger;
 import com.petrolpump.service.auth.DefaultLoginService;
 import com.petrolpump.service.auth.DefaultRegistrationService;
+import com.petrolpump.service.user.DefaultUserProfileService;
 import com.petrolpump.validation.auth.RegisterRequestValidator;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -64,7 +65,8 @@ class LoginHttpTest {
         new AuthController(
                 new DefaultRegistrationService(users, hasher, TransactionOperations.passThrough(), audit),
                 RegisterRequestValidator.create(new PasswordPolicy()),
-                new DefaultLoginService(users, hasher, jwt, TransactionOperations.passThrough(), audit, config, clock))
+                new DefaultLoginService(users, hasher, jwt, TransactionOperations.passThrough(), audit, config, clock),
+                new DefaultUserProfileService(users))
                 .registerRoutes(routes);
         app = new HttpServerApplication(new ServerConfig("127.0.0.1", 0, ExecutorType.PLATFORM, 4, 20, 0, 1),
                 HttpPipeline.builder(routes.build())
