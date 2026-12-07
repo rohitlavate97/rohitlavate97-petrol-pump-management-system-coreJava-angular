@@ -1,0 +1,60 @@
+package com.petrolpump.repository.user;
+
+import com.petrolpump.entity.User;
+import com.petrolpump.exception.DataIntegrityViolationException;
+import com.petrolpump.repository.InMemoryRepository;
+
+import java.time.Clock;
+import java.util.Map;
+import java.util.Optional;
+
+/**
+ * Test fake for {@link UserRepository}: same case-insensitive lookups and the same uniqueness
+ * failures as the database's {@code users_username_key} / {@code users_email_key} indexes, so a
+ * service test can't pass with duplicates the real schema would reject. (Check-then-act, so not
+ * race-proof like the real index - fine for single-threaded service tests.)
+ */
+public final class InMemoryUserRepository extends InMemoryRepository<User> implements UserRepository {
+
+    public InMemoryUserRepository(Clock clock) {
+        super("User", User::new, Map.of(
+                "username", InMemoryRepository.by(User::username),
+                "email", InMemoryRepository.by(User::email),
+                "fullName", InMemoryRepository.by(User::fullName),
+                "createdAt", InMemoryRepository.by(User::createdAt)), clock);
+    }
+
+    @Override
+    public User save(User user) {
+        boolean usernameTaken = findByUsername(user.username()).filter(other -> !other.equals(user)).isPresent();
+        boolean emailTaken = findByEmail(user.email()).filter(other -> !other.equals(user)).isPresent();
+        if (usernameTaken || emailTaken) {
+            String constraint = usernameTaken ? "users_username_key" : "users_email_key";
+            throw new DataIntegrityViolationException(DataIntegrityViolationException.Kind.UNIQUE, constraint,
+                    "duplicate key value violates unique constraint \"" + constraint + "\"", null);
+        }
+        return super.save(user);
+    }
+
+    @Override
+    public Optional<User> findByUsername(String username) {
+        String normalized = User.normalizeUsername(username);
+        return findAll().stream().filter(user -> user.username().equals(normalized)).findFirst();
+    }
+
+    @Override
+    public Optional<User> findByEmail(String email) {
+        String normalized = User.normalizeEmail(email);
+        return findAll().stream().filter(user -> user.email().equals(normalized)).findFirst();
+    }
+
+    @Override
+    public boolean existsByUsername(String username) {
+        return findByUsername(username).isPresent();
+    }
+
+    @Override
+    public boolean existsByEmail(String email) {
+        return findByEmail(email).isPresent();
+    }
+}
