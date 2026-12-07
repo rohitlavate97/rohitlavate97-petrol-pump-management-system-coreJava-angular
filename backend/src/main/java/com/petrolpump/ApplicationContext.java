@@ -14,6 +14,7 @@ import com.petrolpump.controller.auth.AuthController;
 import com.petrolpump.controller.auth.PasswordController;
 import com.petrolpump.controller.auth.RefreshCookies;
 import com.petrolpump.controller.auth.SessionController;
+import com.petrolpump.controller.fuel.FuelCategoryController;
 import com.petrolpump.controller.health.HealthController;
 import com.petrolpump.controller.user.UserAdminController;
 import com.petrolpump.database.Database;
@@ -28,6 +29,8 @@ import com.petrolpump.middleware.SecurityHeadersMiddleware;
 import com.petrolpump.repository.audit.JdbcAuditLogger;
 import com.petrolpump.repository.auth.JdbcPasswordResetTokenRepository;
 import com.petrolpump.repository.auth.JdbcRefreshTokenRepository;
+import com.petrolpump.repository.fuel.JdbcFuelCategoryRepository;
+import com.petrolpump.repository.fuel.JdbcFuelPriceHistoryRepository;
 import com.petrolpump.repository.jdbc.JdbcTemplate;
 import com.petrolpump.repository.jdbc.TransactionManager;
 import com.petrolpump.repository.user.JdbcUserRepository;
@@ -50,6 +53,8 @@ import com.petrolpump.service.auth.PasswordService;
 import com.petrolpump.service.auth.RefreshTokenService;
 import com.petrolpump.service.auth.RegistrationService;
 import com.petrolpump.service.auth.SessionService;
+import com.petrolpump.service.fuel.DefaultFuelCategoryService;
+import com.petrolpump.service.fuel.FuelCategoryService;
 import com.petrolpump.service.health.DatabaseHealthIndicator;
 import com.petrolpump.service.health.DefaultHealthService;
 import com.petrolpump.service.health.DiskSpaceHealthIndicator;
@@ -117,6 +122,7 @@ public final class ApplicationContext implements AutoCloseable {
     private final PasswordService passwordService;
     private final UserAdminService userAdminService;
     private final AdminBootstrap adminBootstrap;
+    private final FuelCategoryService fuelCategoryService;
     private final ScheduledTasks scheduledTasks;
     private final LoginService loginService;
     private final UserProfileService userProfileService;
@@ -182,6 +188,8 @@ public final class ApplicationContext implements AutoCloseable {
                     transactionManager, auditLogger, clock);
 
             this.userAdminService = new DefaultUserAdminService(userRepository, refreshTokens, transactionManager, auditLogger, clock);
+            this.fuelCategoryService = new DefaultFuelCategoryService(new JdbcFuelCategoryRepository(jdbcTemplate, clock),
+                    new JdbcFuelPriceHistoryRepository(jdbcTemplate), transactionManager, auditLogger, clock);
             this.adminBootstrap = new AdminBootstrap(BootstrapAdminConfig.from(properties), userRepository, passwordHasher,
                     passwordPolicy, transactionManager, auditLogger);
 
@@ -197,7 +205,8 @@ public final class ApplicationContext implements AutoCloseable {
                             userProfileService, new RefreshCookies(refreshTokenConfig)),
                     new SessionController(sessionService, new RefreshCookies(refreshTokenConfig)),
                     new PasswordController(passwordService, new RefreshCookies(refreshTokenConfig)),
-                    new UserAdminController(userAdminService));
+                    new UserAdminController(userAdminService),
+                    new FuelCategoryController(fuelCategoryService));
             this.router = buildRouter(controllers);
             this.pipeline = buildPipeline(router, corsConfig, jwtService, jsonCodec, clock);
             this.httpServer = new HttpServerApplication(serverConfig, pipeline);
@@ -339,6 +348,10 @@ public final class ApplicationContext implements AutoCloseable {
 
     public JwtService jwtService() {
         return jwtService;
+    }
+
+    public FuelCategoryService fuelCategoryService() {
+        return fuelCategoryService;
     }
 
     public AdminBootstrap adminBootstrap() {

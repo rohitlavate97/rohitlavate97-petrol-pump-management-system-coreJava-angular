@@ -77,6 +77,7 @@ class ApplicationContextTest {
         assertInstanceOf(ScheduledTasks.class, context.scheduledTasks());
         assertEquals(Permission.USER_READ, routeOf(context, HttpMethod.GET, "/api/v1/users").permission());
         assertEquals(Permission.USER_MANAGE, routeOf(context, HttpMethod.PUT, "/api/v1/users/1/roles").permission());
+        assertEquals(Permission.FUEL_MANAGE, routeOf(context, HttpMethod.PATCH, "/api/v1/fuel-categories/1/price").permission());
     }
 
     private static Route routeOf(ApplicationContext context, HttpMethod method, String path) {
