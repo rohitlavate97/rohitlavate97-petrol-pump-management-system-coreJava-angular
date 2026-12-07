@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -114,5 +115,22 @@ class ValidatorTest {
         assertSame(ValidationResult.valid(), CATEGORY.validate(new CreateFuelCategory("Diesel", "DIESEL", BigDecimal.TEN)));
         assertThrows(UnsupportedOperationException.class,
                 () -> CATEGORY.validate(new CreateFuelCategory(null, "X1", null)).errors().clear());
+    }
+
+    @Test
+    @DisplayName("object rules see the whole object, report under a field and never echo values")
+    void objectRule() {
+        Validator<ChangePassword> validator = Validator.forType(ChangePassword.class)
+                .sensitiveField("newPassword", ChangePassword::newPassword, Rules.notBlank())
+                .objectRule("newPassword", request -> request.newPassword() != null
+                        && request.newPassword().equals(request.currentPassword())
+                        ? Optional.of("must differ from the current password")
+                        : Optional.empty())
+                .build();
+
+        List<FieldError> errors = validator.validate(new ChangePassword("same-secret", "same-secret")).errors();
+
+        assertEquals(List.of(new FieldError("newPassword", "must differ from the current password", null)), errors);
+        assertTrue(validator.validate(new ChangePassword("old-secret", "new-secret")).isValid());
     }
 }

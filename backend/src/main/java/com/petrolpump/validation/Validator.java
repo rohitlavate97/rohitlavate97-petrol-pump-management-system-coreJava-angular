@@ -138,6 +138,19 @@ public final class Validator<T> {
         }
 
         /**
+         * A rule over the whole object, reported under {@code field} - for checks needing several
+         * fields (e.g. "password must not contain the username"). The rejected value is never
+         * echoed: such rules usually involve secrets. A rule returning a message is a violation.
+         */
+        public Builder<T> objectRule(String field, Rule<? super T> rule) {
+            Objects.requireNonNull(field, "field");
+            Objects.requireNonNull(rule, "rule");
+            checks.add((target, prefix, errors) -> rule.check(target)
+                    .ifPresent(message -> errors.add(new FieldError(path(prefix, field), message, null))));
+            return this;
+        }
+
+        /**
          * Validates a nested object with its own validator; error paths become
          * {@code customer.phone}. A {@code null} nested object is skipped (add a
          * {@code field(name, getter, Rules.notNull())} if it is required).
