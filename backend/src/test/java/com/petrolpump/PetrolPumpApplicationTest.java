@@ -6,10 +6,16 @@ import com.petrolpump.config.ServerConfig;
 import com.petrolpump.enums.Environment;
 import com.petrolpump.enums.ExecutorType;
 import com.petrolpump.exception.ConfigurationException;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.io.UncheckedIOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
@@ -22,19 +28,34 @@ class PetrolPumpApplicationTest {
 
     private PetrolPumpApplication application;
 
+    private static PetrolPumpApplication newApplication(int port) {
+        return new PetrolPumpApplication(
+                new ApplicationInfo("PPMS", "test", Environment.TEST),
+                new ServerConfig("127.0.0.1", port, ExecutorType.PLATFORM, 2, 10, 0, 0));
+    }
+
     @BeforeEach
     void setUp() {
-        application = new PetrolPumpApplication(
-                new ApplicationInfo("PPMS", "test", Environment.TEST),
-                new ServerConfig("127.0.0.1", 0, ExecutorType.PLATFORM, 2, 10, 0, 0));
+        application = newApplication(0);
+    }
+
+    @AfterEach
+    void tearDown() {
+        application.stop();
     }
 
     @Test
-    @DisplayName("start marks the application as running")
-    void startRuns() {
+    @DisplayName("start runs the HTTP server and serves the health endpoint")
+    void startServesHealth() throws Exception {
         application.start();
 
+        HttpResponse<String> response = HttpClient.newHttpClient().send(
+                HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + application.port() + "/api/v1/health")).build(),
+                HttpResponse.BodyHandlers.ofString());
+
         assertTrue(application.isRunning());
+        assertEquals(200, response.statusCode());
+        assertTrue(response.body().contains("\"application\":\"PPMS\""));
     }
 
     @Test
@@ -55,6 +76,16 @@ class PetrolPumpApplicationTest {
         application.stop();
 
         assertFalse(application.isRunning());
+    }
+
+    @Test
+    @DisplayName("failed start (port in use) leaves the application not running")
+    void failedStartResetsState() {
+        application.start();
+        PetrolPumpApplication second = newApplication(application.port());
+
+        assertThrows(UncheckedIOException.class, second::start);
+        assertFalse(second.isRunning());
     }
 
     @Test

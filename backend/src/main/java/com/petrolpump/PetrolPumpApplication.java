@@ -3,12 +3,18 @@ package com.petrolpump;
 import com.petrolpump.config.ApplicationInfo;
 import com.petrolpump.config.ApplicationProperties;
 import com.petrolpump.config.ServerConfig;
+import com.petrolpump.controller.health.HealthHandler;
 import com.petrolpump.exception.ConfigurationException;
+import com.petrolpump.server.HttpServerApplication;
+import com.sun.net.httpserver.HttpHandler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.UncheckedIOException;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -17,7 +23,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *
  * <p>Dependencies are passed in through the constructor (manual dependency injection),
  * so the class can be created in tests without touching files or the environment.
- * The HTTP server is attached to {@link #start()} in Phase 2.
+ * The route table moves into a dedicated composition root in Phase 5.
  */
 public final class PetrolPumpApplication {
 
@@ -25,6 +31,7 @@ public final class PetrolPumpApplication {
 
     private final ApplicationInfo applicationInfo;
     private final ServerConfig serverConfig;
+    private final HttpServerApplication httpServer;
 
     // compareAndSet makes start/stop safe if called from several threads
     // (e.g. main thread and the JVM shutdown-hook thread at the same time).
@@ -34,6 +41,7 @@ public final class PetrolPumpApplication {
     public PetrolPumpApplication(ApplicationInfo applicationInfo, ServerConfig serverConfig) {
         this.applicationInfo = Objects.requireNonNull(applicationInfo, "applicationInfo");
         this.serverConfig = Objects.requireNonNull(serverConfig, "serverConfig");
+        this.httpServer = new HttpServerApplication(serverConfig, routes(applicationInfo));
     }
 
     /** Static factory: builds the application from resolved configuration. */
@@ -41,6 +49,14 @@ public final class PetrolPumpApplication {
         return new PetrolPumpApplication(ApplicationInfo.from(properties), ServerConfig.from(properties));
     }
 
+    private static Map<String, HttpHandler> routes(ApplicationInfo applicationInfo) {
+        return Map.of(HealthHandler.PATH, new HealthHandler(applicationInfo, Clock.systemUTC()));
+    }
+
+    /**
+     * Starts the HTTP server. The server's non-daemon dispatcher thread keeps the JVM
+     * alive after {@code main} returns.
+     */
     public void start() {
         if (!running.compareAndSet(false, true)) {
             throw new IllegalStateException("Application is already running");
@@ -50,7 +66,14 @@ public final class PetrolPumpApplication {
                 applicationInfo.name(), applicationInfo.version(),
                 applicationInfo.environment(), Runtime.version());
         log.info("Server configuration: {}", serverConfig);
-        log.info("Bootstrap complete (HTTP server is attached in Phase 2)");
+        try {
+            httpServer.start();
+        } catch (RuntimeException e) {
+            running.set(false);
+            throw e;
+        }
+        log.info("{} started in {} ms", applicationInfo.name(),
+                Duration.between(startedAt, Instant.now()).toMillis());
     }
 
     /** Idempotent: safe to call more than once and from the shutdown hook. */
@@ -58,12 +81,18 @@ public final class PetrolPumpApplication {
         if (!running.compareAndSet(true, false)) {
             return;
         }
+        httpServer.stop();
         long uptimeMillis = Duration.between(startedAt, Instant.now()).toMillis();
         log.info("Stopped {} after {} ms", applicationInfo.name(), uptimeMillis);
     }
 
     public boolean isRunning() {
         return running.get();
+    }
+
+    /** Actual HTTP port (useful when configured with port 0). */
+    public int port() {
+        return httpServer.port();
     }
 
     public ApplicationInfo applicationInfo() {
@@ -82,6 +111,9 @@ public final class PetrolPumpApplication {
             application.start();
         } catch (ConfigurationException e) {
             log.error("Startup aborted, invalid configuration: {}", e.getMessage());
+            System.exit(1);
+        } catch (UncheckedIOException e) {
+            log.error("Startup aborted, {}: {}", e.getMessage(), e.getCause().getMessage());
             System.exit(1);
         }
     }
