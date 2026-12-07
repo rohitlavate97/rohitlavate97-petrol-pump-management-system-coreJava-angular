@@ -59,3 +59,43 @@ mvn test-compile exec:java -Dexec.classpathScope=test \
 
 The comparison is repeated in Phase 6B with real JDBC calls and in Phase 26 with
 realistic load, and the default is revisited then.
+
+## Phase 6C: the comparison with real JDBC
+
+`backend/src/test/java/com/petrolpump/benchmark/JdbcExecutorBenchmark.java` repeats the
+experiment with every request running a 50 ms PostgreSQL query (`SELECT 1 FROM pg_sleep(0.05)`)
+through HikariCP, in three configurations:
+
+| Configuration | Prediction (theory, not a measurement) | Bottleneck |
+|---------------|-----------------------------------------|------------|
+| Platform pool, 16 threads, DB pool 10 | ≈ 500 ÷ 10 × 50 ms ≈ **2.5 s**, max 10 in DB | DB pool |
+| Virtual threads, DB pool 10 | ≈ **2.5 s**, max 10 in DB — no gain | DB pool |
+| Virtual threads, DB pool 50 | ≈ 500 ÷ 50 × 50 ms ≈ **0.5 s**, max 50 in DB | DB pool / PostgreSQL |
+
+The point of the experiment: once every request needs a database connection, throughput is
+`pool size ÷ query time` **whatever the thread model**. Virtual threads only help after the
+connection pool (and PostgreSQL's capacity to run queries in parallel) is enlarged — and a bigger
+pool is a database-sizing decision, not a free win.
+
+Run it on a machine with Docker (the development sandbox has no PostgreSQL):
+
+```bash
+docker compose up -d
+cd backend
+PPMS_TEST_DB_URL=jdbc:postgresql://localhost:5432/ppms_test \
+  mvn test-compile exec:java -Dexec.classpathScope=test \
+  -Dexec.mainClass=com.petrolpump.benchmark.JdbcExecutorBenchmark \
+  -Dexec.args="500 50" -Dexec.jvmArgs="-Djdk.tracePinnedThreads=full"
+```
+
+`-Djdk.tracePinnedThreads=full` prints a stack trace whenever a virtual thread blocks while pinned
+to its carrier thread (Java 21: inside `synchronized`). The PostgreSQL driver (42.6+) and
+HikariCP 6 use `ReentrantLock` on their hot paths, so no traces are expected; any that appear
+identify the code to fix before enabling virtual threads.
+
+| Measured on | Platform / pool 10 | Virtual / pool 10 | Virtual / pool 50 | Pinning traces |
+|-------------|-------------------:|------------------:|------------------:|----------------|
+| *(fill in after running)* | | | | |
+
+**Decision (unchanged):** the default stays `platform`. Phase 26 revisits it with realistic load
+and the measured numbers above.
