@@ -744,3 +744,81 @@ loading unless `-XX:+EnableDynamicAgentLoading` is set (done in surefire's `argL
 A `boolean isUp()` helper on the `HealthResponse` record would have been treated by Jackson as a
 bean getter and serialized as an extra `"up"` field, silently changing the API. DTOs carry data
 only; logic belongs in the service or controller.
+
+---
+
+## Phase 5B — Domain and persistence abstractions
+
+### The `equals`/`hashCode` contract for entities
+The contract: equal objects must have equal hash codes, and both must stay stable while the
+object sits in a hash-based collection. Entities make this hard because their id is `null`
+until saved and then gets a value.
+
+| Strategy | Problem |
+|----------|---------|
+| Default (`Object` identity) | Two loads of the same row are "different" |
+| All fields | Changing a field breaks set membership; two rows with equal data become "equal" |
+| Id only, hash from id | Hash changes when the id is assigned → entity lost inside a `HashSet` |
+| **Id equality, constant hash per class** (chosen) | Correct and stable; cost: same-class entities share a bucket — fine for small collections |
+
+`BaseEntity` also makes both methods `final` (subclasses can't break the contract) and uses
+`getClass() != other.getClass()` rather than `instanceof`, so `a.equals(b)` and
+`b.equals(a)` always agree (symmetry), even across a class hierarchy.
+
+**Interview questions**
+1. What breaks if you override `equals` but not `hashCode`?
+2. Why is a mutable field in `hashCode` dangerous for objects stored in a `HashSet`?
+3. `getClass()` vs `instanceof` in `equals`? *(`instanceof` allows subclass equality but risks asymmetry; `getClass()` is strict. Proxy-based ORMs push the other way; we have no proxies.)*
+
+### Abstract class vs interface
+- `BaseEntity` is an **abstract class**: it holds state (id, timestamps) and enforces invariants
+  (id assigned once, update not before create).
+- `CrudRepository` is an **interface**: pure contract, several implementations (JDBC, in-memory),
+  and a class can implement many interfaces.
+- Since Java 8, interfaces can have `default` methods — but still no instance fields, which
+  is why state-carrying bases stay abstract classes.
+
+### Generic interfaces with two type parameters
+`CrudRepository<T, ID>` is parameterized by entity and key type; `InMemoryRepository<T extends
+BaseEntity> implements CrudRepository<T, Long>` fixes `ID` and **bounds** `T` so it may call
+`assignId`, `isNew`, `id()`. Bounded type parameters give generic code access to the bound's methods.
+
+### Comparators: composition, reversal, nulls, stability
+- `Comparator.comparing(getter, Comparator.nullsLast(Comparator.naturalOrder()))` — null-safe.
+- `reversed()` for DESC; `thenComparing(...)` for secondary orders.
+- An explicit **tie-break on id**: without it, rows with equal sort keys may come back in any
+  order, so an item could appear on two pages or on none.
+- `Stream.sorted` is stable, `List.sort` too (TimSort) — but stability only preserves *input*
+  order, which for a `ConcurrentHashMap` is arbitrary. Hence the explicit id tie-break.
+
+### Concurrency building blocks in the in-memory repository
+- `AtomicLong.incrementAndGet()`: lock-free unique ids (the test proves 2000 concurrent
+  inserts yield exactly ids 1..2000).
+- `ConcurrentHashMap.computeIfPresent`: "exists? then replace" as **one atomic step** per key —
+  no window for a concurrent delete between the check and the write.
+- Snapshot (`List.copyOf(store.values())`) before paging: the page and its total are computed
+  from one consistent view, even while other threads write.
+- `CountDownLatch` as a **start gate** in the test: all threads begin together, maximising
+  contention instead of running one after another.
+
+### Defensive copies of mutable objects
+The repository stores and returns **copies** (via the entity's copy constructor). Without them,
+a caller mutating an entity would change "the database" without calling `save` — the opposite of
+how JDBC behaves, which would make tests pass that later fail in production.
+
+### Integer overflow in paging
+`page * size` in `int` overflows silently: `Integer.MAX_VALUE * 100` is negative.
+`PageRequest.offset()` computes `(long) page * size` — the cast must happen **before** the
+multiplication.
+
+### SQL identifiers can't be bind parameters
+`PreparedStatement` parameters (`?`) protect *values*. Table and column names in `ORDER BY` are
+part of the SQL text, so user input must never reach them. `SortFields` maps whitelisted API
+names to column names that were validated as plain identifiers at startup; nothing from the
+request is ever concatenated into SQL.
+
+### Mapper convention
+One `XxxMapper` per feature: a final class with static, pure methods (`toEntity`,
+`applyUpdate`, `toResponse`). No I/O, no validation, no lookups — those belong to validators
+and services. Mapping is explicit code rather than reflection (no MapStruct/ModelMapper):
+greppable, debuggable and refactor-safe.
