@@ -16,5 +16,13 @@ public enum Permission {
     /** Grant or revoke the ADMIN and SUPER_ADMIN roles. */
     PRIVILEGED_ROLE_ASSIGN,
     /** Read the audit log. */
-    AUDIT_READ
+    AUDIT_READ,
+
+    // ---- Fuel categories (Phase 9, V5)
+    /** View fuel categories and current prices. */
+    FUEL_READ,
+    /** Create, edit, activate, re-price and delete fuel categories. */
+    FUEL_MANAGE,
+    /** View the price history of fuel categories. */
+    FUEL_PRICE_HISTORY_READ
 }

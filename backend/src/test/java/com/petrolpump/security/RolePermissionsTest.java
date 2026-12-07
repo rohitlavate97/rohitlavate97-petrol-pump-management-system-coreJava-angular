@@ -30,14 +30,17 @@ class RolePermissionsTest {
             assertEquals(role == RoleCode.SUPER_ADMIN, RolePermissions.of(role).contains(Permission.PRIVILEGED_ROLE_ASSIGN), role.name());
         }
         assertTrue(RolePermissions.of(RoleCode.CUSTOMER).isEmpty());
-        assertTrue(RolePermissions.of(RoleCode.EMPLOYEE).isEmpty());
-        assertEquals(Set.of(Permission.USER_READ), RolePermissions.of(RoleCode.MANAGER));
+        assertEquals(Set.of(Permission.FUEL_READ), RolePermissions.of(RoleCode.EMPLOYEE));
+        assertEquals(Set.of(Permission.USER_READ, Permission.FUEL_READ, Permission.FUEL_PRICE_HISTORY_READ),
+                RolePermissions.of(RoleCode.MANAGER));
+        assertFalse(RolePermissions.of(RoleCode.MANAGER).contains(Permission.FUEL_MANAGE), "managers don't re-price");
     }
 
     @Test
     @DisplayName("several roles combine as a union")
     void union() {
-        assertEquals(EnumSet.of(Permission.USER_READ), RolePermissions.of(List.of(RoleCode.MANAGER, RoleCode.EMPLOYEE)));
+        assertEquals(EnumSet.of(Permission.USER_READ, Permission.FUEL_READ, Permission.FUEL_PRICE_HISTORY_READ),
+                RolePermissions.of(List.of(RoleCode.MANAGER, RoleCode.EMPLOYEE)));
         assertTrue(RolePermissions.of(List.of()).isEmpty());
     }
 

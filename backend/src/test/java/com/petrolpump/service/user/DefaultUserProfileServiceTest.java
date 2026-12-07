@@ -42,7 +42,7 @@ class DefaultUserProfileServiceTest {
 
         assertEquals("Asha K. Kulkarni", service.currentUser(principal).user().fullName());
         assertEquals(List.of("EMPLOYEE"), service.currentUser(principal).user().roles());
-        assertEquals(List.of(), service.currentUser(principal).permissions());
+        assertEquals(List.of("FUEL_READ"), service.currentUser(principal).permissions());
     }
 
     @Test
@@ -66,6 +66,7 @@ class DefaultUserProfileServiceTest {
         stored.grant(RoleCode.ADMIN);   // promoted after the token was issued
         users.save(stored);
 
-        assertEquals(List.of("USER_READ", "USER_MANAGE", "AUDIT_READ"), service.currentUser(principal).permissions());
+        assertEquals(List.of("USER_READ", "USER_MANAGE", "AUDIT_READ", "FUEL_READ", "FUEL_MANAGE", "FUEL_PRICE_HISTORY_READ"),
+                service.currentUser(principal).permissions());
     }
 }

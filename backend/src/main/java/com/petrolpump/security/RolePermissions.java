@@ -25,9 +25,12 @@ public final class RolePermissions {
     static {
         EnumMap<RoleCode, Set<Permission>> grants = new EnumMap<>(RoleCode.class);
         grants.put(RoleCode.SUPER_ADMIN, EnumSet.allOf(Permission.class));
-        grants.put(RoleCode.ADMIN, EnumSet.of(Permission.USER_READ, Permission.USER_MANAGE, Permission.AUDIT_READ));
-        grants.put(RoleCode.MANAGER, EnumSet.of(Permission.USER_READ));
-        grants.put(RoleCode.EMPLOYEE, EnumSet.noneOf(Permission.class));
+        grants.put(RoleCode.ADMIN, EnumSet.of(Permission.USER_READ, Permission.USER_MANAGE, Permission.AUDIT_READ,
+                Permission.FUEL_READ, Permission.FUEL_MANAGE, Permission.FUEL_PRICE_HISTORY_READ));
+        grants.put(RoleCode.MANAGER, EnumSet.of(Permission.USER_READ,
+                Permission.FUEL_READ, Permission.FUEL_PRICE_HISTORY_READ));
+        // Employees need current prices at the pump.
+        grants.put(RoleCode.EMPLOYEE, EnumSet.of(Permission.FUEL_READ));
         grants.put(RoleCode.CUSTOMER, EnumSet.noneOf(Permission.class));
         // Every role must be mapped explicitly - a missing entry would silently grant nothing.
         if (grants.size() != RoleCode.values().length) {
