@@ -40,9 +40,11 @@ Client (Angular)
    │  HTTP / JSON
 Java HttpServer  ── accepts connections, hands exchanges to a worker thread pool
    │
+Global filters   ── request id/logging → CORS → rate limit (run for every request)
+   │
 Router           ── matches METHOD + path template, extracts path parameters
    │
-Middleware chain ── request id/logging → CORS → rate limit → authentication → authorization
+Route middleware ── authentication → authorization (uses the matched route's rules)
    │
 Controller       ── parse + validate DTO, call service, wrap result in ApiResponse
    │
@@ -140,3 +142,113 @@ not an internal class: it ships with every JDK since Java 6 and is stable.
 Java 21 **virtual threads** fit this model well: blocking JDBC calls become cheap if the
 server's executor is `Executors.newVirtualThreadPerTaskExecutor()`. Phase 2 starts with a
 bounded platform-thread pool (to learn `ThreadPoolExecutor`) and compares both.
+
+## 3. Backend request lifecycle
+
+Example: `POST /api/v1/sales` (record a fuel sale).
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Client
+    participant S as HttpServer
+    participant W as Worker thread
+    participant F as Global filters
+    participant R as Router
+    participant MW as Route middleware
+    participant H as SaleController
+    participant SV as SaleService
+    participant TX as TransactionManager
+    participant RP as Repositories
+    participant DB as PostgreSQL
+
+    C->>S: HTTP request
+    S->>W: dispatch HttpExchange to executor
+    W->>F: request id, logging, CORS, rate limit
+    F->>R: resolve METHOD + path
+    R->>MW: matched route + path params
+    MW->>H: authenticated, authorized request
+    H->>H: parse JSON into DTO, validate
+    H->>SV: recordSale(command, principal)
+    SV->>TX: inTransaction(...)
+    TX->>DB: BEGIN (connection from HikariCP)
+    SV->>RP: lock tank row, insert sale, items, payments, ledger
+    RP->>DB: SELECT ... FOR UPDATE / INSERT / UPDATE
+    TX->>DB: COMMIT (or ROLLBACK on exception)
+    SV-->>H: SaleResponse
+    H-->>W: ApiResponse 201
+    W-->>C: JSON response, exchange closed
+```
+
+Step by step:
+
+1. **Accept.** The `HttpServer` dispatcher thread accepts the TCP connection and parses
+   the request line and headers into an `HttpExchange`.
+2. **Dispatch.** The exchange is handed to the configured `Executor`; from here on one
+   worker thread owns the request. The dispatcher is never blocked by business work.
+3. **Single entry handler.** One root `HttpHandler` bound to `/` receives every request.
+   (Registering one `HttpContext` per endpoint would scatter routing logic and cannot
+   express path parameters.)
+4. **Global filters** run for every request, before routing:
+   1. *Request context* — assign or propagate `X-Request-Id`, put it in the logging MDC,
+      start a timer.
+   2. *CORS* — answer `OPTIONS` preflight requests immediately; add CORS headers.
+   3. *Rate limiting* (Phase 26) — reject floods with `429`.
+5. **Routing.** The router matches HTTP method and path template
+   (`/api/v1/sales/{id}`) and extracts path parameters. Unknown path → `404`; known path
+   with the wrong method → `405` with an `Allow` header. Each route carries metadata:
+   public or protected, and the permission it requires.
+6. **Route middleware** uses that metadata:
+   1. *Authentication* — on protected routes, verify `Authorization: Bearer <JWT>` and
+      attach the authenticated principal; otherwise `401`.
+   2. *Authorization* — check the route's required permission against the principal's
+      roles; otherwise `403`.
+
+   Routing runs before authentication on purpose: authorization needs to know *which*
+   route was hit. A side effect is that an unauthenticated call to a non-existent URL
+   gets `404` rather than `401`, which is acceptable here.
+7. **Controller.** Reads the body (size-limited), deserializes JSON into an immutable
+   request DTO, validates it (`400`/`422` with field errors), and calls the service.
+8. **Service.** Applies business rules and opens a transaction through the
+   `TransactionManager`, which binds one pooled connection to the current thread.
+9. **Repositories.** Execute parameterized SQL on that connection. For sales, the tank
+   row is locked with `SELECT ... FOR UPDATE` before stock is checked and reduced.
+10. **Commit / rollback.** Success commits; any exception rolls back, so a sale is never
+   saved without its stock deduction (or vice versa). The connection returns to the pool.
+11. **Response.** The service result is mapped to a response DTO, wrapped in the
+     `ApiResponse` envelope, serialized to JSON and written with the right status and
+    `Content-Type`. The exchange is always closed in a `finally`/try-with-resources.
+12. **Errors.** Any exception escaping the controller is caught by the central exception
+    handler, mapped to a status code and an `ErrorResponse`, and logged. Stack traces are
+    logged server-side only, never sent to the client.
+13. **Completion log.** Method, path, status and duration are logged with the request id.
+
+### Exception to status mapping
+
+| Exception (Phases 3B–8) | Status | Error code |
+|-------------------------|--------|------------|
+| `MalformedRequestException` (bad JSON, bad parameter type) | 400 | `BAD_REQUEST` |
+| `ValidationException` | 422 | `VALIDATION_FAILED` |
+| `AuthenticationException` / expired token | 401 | `UNAUTHENTICATED` / `TOKEN_EXPIRED` |
+| `AccessDeniedException` | 403 | `ACCESS_DENIED` |
+| `ResourceNotFoundException` / no route | 404 | `RESOURCE_NOT_FOUND` / `ROUTE_NOT_FOUND` |
+| Route exists, method not allowed | 405 | `METHOD_NOT_ALLOWED` |
+| `DuplicateResourceException` (unique violation) | 409 | `DUPLICATE_RESOURCE` |
+| `BusinessRuleException` (e.g. insufficient stock) | 409 | rule-specific, e.g. `INSUFFICIENT_STOCK` |
+| `RateLimitExceededException` | 429 | `RATE_LIMITED` |
+| Anything else | 500 | `INTERNAL_ERROR` (generic message only) |
+
+### Threading model
+
+- **Dispatcher thread** (owned by `HttpServer`): accepts and parses only.
+- **Worker pool** (`server.thread-pool-size`): one thread per in-flight request.
+  Requests share no mutable state; per-request data lives in local variables and
+  the request context object.
+- **Shared singletons** (controllers, services, repositories, `ObjectMapper`) are
+  stateless or immutable and therefore thread-safe without locks.
+- **Database pool** (HikariCP): sized at or below the worker pool, since each worker
+  holds at most one connection at a time. Keeping the pool smaller than the worker
+  count makes excess requests wait for a connection instead of overloading PostgreSQL.
+- **Shutdown:** the JVM shutdown hook stops accepting connections, gives in-flight
+  requests `server.shutdown-grace-seconds` to finish, shuts down the executor, then
+  closes the connection pool.
