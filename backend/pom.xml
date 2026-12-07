@@ -30,7 +30,7 @@
         <hikaricp.version>6.2.1</hikaricp.version>       <!-- Phase 6: connection pool -->
         <flyway.version>10.21.0</flyway.version>         <!-- Phase 6: migrations -->
         <jjwt.version>0.12.6</jjwt.version>              <!-- Phase 7: JWT -->
-        <jbcrypt.version>0.4</jbcrypt.version>           <!-- Phase 7: password hashing -->
+        <jbcrypt.version>0.4</jbcrypt.version>           <!-- Password hashing (Phase 7A) -->
         <mockito.version>5.14.2</mockito.version>        <!-- Mocking in unit tests (Phase 5A) -->
 
         <!-- Plugins -->
@@ -107,6 +107,13 @@
             <artifactId>flyway-database-postgresql</artifactId>
             <version>${flyway.version}</version>
             <scope>runtime</scope>
+        </dependency>
+
+        <!-- Password hashing (BCrypt) -->
+        <dependency>
+            <groupId>org.mindrot</groupId>
+            <artifactId>jbcrypt</artifactId>
+            <version>${jbcrypt.version}</version>
         </dependency>
 
         <!-- Testing -->
