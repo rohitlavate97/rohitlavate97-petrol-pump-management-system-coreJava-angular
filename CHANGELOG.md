@@ -5,6 +5,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 
 ## [Unreleased]
 
+### Added — Phase 5B: domain & persistence abstractions
+- `BaseEntity`: id assigned once, audit timestamps, final id-based `equals` with a class-constant `hashCode`.
+- `paging` package: `Sort`, `PageRequest` (overflow-safe offset), `Page`, `SortFields` (whitelisted API fields → validated SQL columns).
+- `ServerRequest.pageRequest(sortFields)`: `page`/`size`/`sort` parsing with 400 on invalid values; `PageResponse.from(Page)`.
+- `CrudRepository<T, ID>` contract; thread-safe `InMemoryRepository` test fixture.
+- Mapper convention and module anatomy, demonstrated by a test-only miniature module.
+- 40 new tests (313 total).
+
 ### Added — Phase 5A: application wiring
 - `ApplicationContext` composition root (constructor injection, dependency order, LIFO resource closing with aggregated failures).
 - `Controller` abstraction: modules register their own routes.

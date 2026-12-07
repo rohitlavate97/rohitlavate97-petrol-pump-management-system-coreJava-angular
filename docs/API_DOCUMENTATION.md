@@ -172,10 +172,16 @@ GET /api/v1/sales?page=0&size=20&sort=saleTime,desc&from=2026-11-01&to=2026-11-1
 |-----------|---------|-------|
 | `page` | `0` | Zero-based (matches Angular Material's `pageIndex`) |
 | `size` | `20` | 1–100 |
-| `sort` | resource-specific | `field,asc|desc`; repeatable; fields are whitelisted per resource and mapped to columns, never concatenated into SQL |
+| `sort` | resource-specific | `field` or `field,asc|desc` (direction case-insensitive, default `asc`); repeatable, up to 3, no duplicates; fields are whitelisted per resource and mapped to columns, never concatenated into SQL |
 | `q` | — | Free-text search where supported (name, code, phone) |
 | `from`, `to` | — | Inclusive ISO dates for date-based resources |
 | other filters | — | Resource-specific, e.g. `status`, `fuelCategoryId`, `employeeId` |
+
+Every invalid paging value is a `400 BAD_REQUEST` naming the parameter, e.g.
+`Query parameter 'size' must be between 1 and 100` or
+`Cannot sort by 'customer_phone'; sortable fields: [id, saleTime, totalAmount]`.
+Results always include a final tie-break on `id`, so pages never overlap or skip items when
+sort values are equal.
 
 Paged `data`:
 

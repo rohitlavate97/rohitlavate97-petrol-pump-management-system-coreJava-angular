@@ -12,8 +12,9 @@ Legend: ✅ done · 🔄 in progress · ⏳ not started
 | 4A JSON & DTOs | ✅ | 218 tests in sandbox; Jackson behaviour to be confirmed by `mvn test` |
 | 4B Validation | ✅ | 259 tests passing |
 | 5A Application wiring | ✅ | 273 tests in sandbox; Mockito-based tests to be confirmed by `mvn test` |
-| 5B Domain & persistence abstractions | ⏳ | Next |
-| 6A – 28 | ⏳ | See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) |
+| 5B Domain & persistence abstractions | ✅ | 313 tests passing |
+| 6A PostgreSQL setup | ⏳ | Next |
+| 6B – 28 | ⏳ | See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) |
 
 ## Phase 1A — Backend scaffold & configuration ✅
 
@@ -158,3 +159,21 @@ Phase 5 was split into 5A (wiring) and 5B (domain and persistence abstractions).
 
 Verification note: Mockito is not reachable from the development sandbox; tests using it ran
 against an API-compatible stand-in there. `mvn clean test` is the authoritative run.
+
+## Phase 5B — Domain & persistence abstractions ✅
+
+| Commit | Functionality |
+|--------|---------------|
+| `feat(entity): add BaseEntity with id-based equality and audit timestamps` | `BaseEntity` + 7 tests |
+| `feat(paging): add Sort, PageRequest and Page value types` | Paging records + 8 tests |
+| `feat(paging): add SortFields whitelist mapping API properties to columns` | `SortFields` + 7 tests |
+| `feat(dto): convert repository pages to PageResponse` | `PageResponse.from(Page)` + 1 test |
+| `feat(server): parse page, size and sort query parameters` | `ServerRequest.pageRequest(sortFields)` + 6 tests |
+| `feat(repository): add generic CrudRepository contract` | `CrudRepository<T, ID>` |
+| `test(repository): add thread-safe in-memory repository fixture` | `InMemoryRepository` + 8 tests incl. concurrency |
+| `test(mapper): demonstrate the entity-to-DTO mapping convention end to end` | Miniature module + 3 tests |
+| `docs(java): add Phase 5B Core Java concepts` | `docs/CORE_JAVA_CONCEPTS.md` |
+| `docs: update architecture, API docs, plan, progress and changelog for Phase 5B` | This file and related docs |
+
+Acceptance criteria: all met (see DEVELOPMENT_PLAN.md). Phase 5B is plain Java; every test ran
+for real in the development sandbox.

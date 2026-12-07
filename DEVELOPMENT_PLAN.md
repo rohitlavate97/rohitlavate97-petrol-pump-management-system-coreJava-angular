@@ -168,11 +168,21 @@ Phase 5 was split into 5A and 5B before starting, to keep each delivery reviewab
 
 ## Phase 5B acceptance criteria (domain & persistence abstractions)
 
-- [ ] `BaseEntity` (id, audit timestamps) with a documented `equals`/`hashCode` strategy for entities
-- [ ] Generic `CrudRepository<T, ID>` interface and a thread-safe in-memory implementation for tests
-- [ ] `PageRequest` / `Sort` parsed from `page`, `size`, `sort` query parameters with a per-resource sort-field whitelist (400 on unknown fields)
-- [ ] Entity ↔ DTO mapper convention with an example and tests
-- [ ] Unit tests including concurrent access to the in-memory repository
+- [x] `BaseEntity` (id, audit timestamps) with a documented `equals`/`hashCode` strategy for entities
+- [x] Generic `CrudRepository<T, ID>` interface and a thread-safe in-memory implementation for tests
+- [x] `PageRequest` / `Sort` parsed from `page`, `size`, `sort` query parameters with a per-resource sort-field whitelist (400 on unknown fields)
+- [x] Entity ↔ DTO mapper convention with an example and tests
+- [x] Unit tests including concurrent access to the in-memory repository
+
+## Phase 6A acceptance criteria (PostgreSQL setup)
+
+- [ ] `docker-compose.yml` runs PostgreSQL 16 for development with a named volume and a health check
+- [ ] `DatabaseConfig` (URL, username, password, pool sizes, timeouts) from `db.*` properties / `PPMS_DB_*` env; password never logged
+- [ ] HikariCP `DataSource` created by the `ApplicationContext`, registered with `manage(...)` and closed on shutdown
+- [ ] Flyway migrates on startup; `V1__baseline.sql` creates required extensions and the `updated_at` trigger function
+- [ ] `DatabaseHealthIndicator` (validation query with timeout) added to `/api/v1/health`; DOWN → 503
+- [ ] Startup fails fast with a clear message when the database is unreachable or migrations fail
+- [ ] Integration tests against a real PostgreSQL, opt-in via `PPMS_TEST_DB_URL` and skipped otherwise; unit tests need no database
 
 ## Workflow per task
 

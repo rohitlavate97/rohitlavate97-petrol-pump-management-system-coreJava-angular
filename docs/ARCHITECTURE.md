@@ -94,13 +94,29 @@ every object once at startup, in dependency order, passing collaborators through
 constructors:
 
 ```java
-DataSource dataSource = DataSourceFactory.create(databaseConfig);
+DataSource dataSource = manage(DataSourceFactory.create(databaseConfig));   // closed on shutdown
 FuelCategoryRepository repository = new JdbcFuelCategoryRepository(dataSource);
-FuelCategoryService service = new FuelCategoryServiceImpl(repository, transactionManager);
-router.register(new FuelCategoryController(service, jsonMapper));
+FuelCategoryService service = new DefaultFuelCategoryService(repository, transactionManager, clock);
+controllers = List.of(new HealthController(healthService), new FuelCategoryController(service));
 ```
 
 All of these objects are effectively immutable singletons shared by request threads.
+
+### Module anatomy (from Phase 9)
+
+Every feature module follows the same shape, demonstrated end to end in
+`MapperConventionTest` (Phase 5B):
+
+| Piece | Type | Responsibility |
+|-------|------|----------------|
+| `XxxController implements Controller` | class | Registers routes; parses (`bodyAs`, `pageRequest`), validates, calls the service, wraps results |
+| `XxxService` / `DefaultXxxService` | interface + class | Business rules and transactions; no HTTP types; injected `Clock` |
+| `XxxRepository extends CrudRepository<Xxx, Long>` | interface | Persistence contract plus feature queries; JDBC implementation |
+| `Xxx extends BaseEntity` | class | Mutable domain object with identity; copy constructor |
+| `CreateXxxRequest`, `UpdateXxxRequest`, `XxxResponse` | records | Immutable API payloads |
+| `XxxMapper` | final class, static pure methods | `toEntity`, `applyUpdate`, `toResponse` — no I/O, no validation |
+| `XxxValidators` | constants | One `Validator<T>` per request type |
+| `SortFields` constant | value | Sortable API fields → columns, default order |
 
 ## 2. Why Java HttpServer instead of Spring Boot
 
@@ -375,9 +391,10 @@ petrol-pump-management-system/
 │       │   │   │                 employee/, attendance/, leave/, feedback/, expense/,
 │       │   │   │                 dashboard/, report/
 │       │   │   ├── service/      health/ ✔ (5A); same feature sub-packages (interfaces + implementations)
-│       │   │   ├── repository/   same feature sub-packages + jdbc/ (JdbcTemplate, RowMapper,
+│       │   │   ├── repository/   CrudRepository ✔ (5B); feature sub-packages + jdbc/ (JdbcTemplate, RowMapper,
 │       │   │   │                 TransactionManager, Page, Sort) (6B)
-│       │   │   ├── entity/       FuelCategory, FuelTank, Sale, Employee, ...
+│       │   │   ├── entity/       BaseEntity ✔ (5B); FuelCategory, FuelTank, Sale, Employee, ...
+│       │   │   ├── paging/       Sort ✔, PageRequest ✔, Page ✔, SortFields ✔ (5B)
 │       │   │   ├── dto/          ApiResponse ✔, ErrorResponse ✔, PageResponse ✔, health/ ✔ (4A) + per feature
 │       │   │   ├── mapper/       per-feature entity <-> DTO mappers
 │       │   │   ├── validation/   FieldError ✔ (3B); Rule ✔, Rules ✔, DomainRules ✔, Validator ✔,
