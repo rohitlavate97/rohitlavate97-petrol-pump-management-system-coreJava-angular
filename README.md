@@ -87,8 +87,10 @@ Secrets are never committed; see `backend/.env.example`.
 ## Documentation
 
 - [Development plan](DEVELOPMENT_PLAN.md) and [progress](PROGRESS.md)
+- [Architecture](docs/ARCHITECTURE.md) — system design, request lifecycle, auth flow, directory structure
+- [Database design](docs/DATABASE_DESIGN.md) — ER diagrams, table catalogue, indexing, concurrency strategy
+- [API documentation](docs/API_DOCUMENTATION.md) — conventions, envelopes, error codes, endpoint catalogue
 - [Core Java concepts reference](docs/CORE_JAVA_CONCEPTS.md)
-- Architecture, database design, and API conventions — added in Phase 1B under `docs/`
 
 ## Commit convention
 

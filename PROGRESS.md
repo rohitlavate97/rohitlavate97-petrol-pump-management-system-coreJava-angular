@@ -5,8 +5,9 @@ Legend: ✅ done · 🔄 in progress · ⏳ not started
 | Phase | Status | Notes |
 |-------|--------|-------|
 | 1A Backend scaffold & configuration | ✅ | 31 unit tests passing |
-| 1B Architecture & design docs | ⏳ | Next |
-| 2 – 28 | ⏳ | See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) |
+| 1B Architecture & design docs | ✅ | Architecture, database, API docs |
+| 2 Core Java HTTP server | ⏳ | Next |
+| 3A – 28 | ⏳ | See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) |
 
 ## Phase 1A — Backend scaffold & configuration ✅
 
@@ -23,5 +24,23 @@ Legend: ✅ done · 🔄 in progress · ⏳ not started
 | `docs(plan): add development roadmap with sub-phase split` | `DEVELOPMENT_PLAN.md` |
 | `docs(java): add Core Java concepts reference for Phase 1A` | `docs/CORE_JAVA_CONCEPTS.md` |
 | `docs: update progress and changelog for Phase 1A` | this file, `CHANGELOG.md` |
+
+Acceptance criteria: all met (see DEVELOPMENT_PLAN.md).
+
+## Phase 1B — Architecture & design docs ✅
+
+| Commit | Functionality |
+|--------|---------------|
+| `docs(architecture): describe system architecture and layering` | Deployment views, layer stack and rules, package organization, wiring |
+| `docs(architecture): explain HttpServer choice versus Spring Boot` | Rationale, Spring-to-Core-Java mapping, trade-offs |
+| `docs(architecture): document request lifecycle and threading model` | 13-step lifecycle, sequence diagram, exception mapping, threading |
+| `docs(architecture): document frontend-backend communication and auth flow` | JSON contract, interceptors, token flow, CORS |
+| `docs(architecture): add target project directory structure` | Full monorepo tree |
+| `docs(database): add ER diagrams and table catalogue` | 5 ER diagrams, 37 tables |
+| `docs(database): add data type conventions, normalization and indexing strategy` | Types, JDBC mapping, 3NF, indexes |
+| `docs(database): document inventory concurrency strategy and migration plan` | `SELECT FOR UPDATE` sale flow, Flyway plan |
+| `docs(api): define REST API conventions and response envelope` | Envelopes, status and error codes, pagination |
+| `docs(api): add endpoint catalogue and role access matrix` | All planned endpoints with access |
+| `docs: update README, plan, progress and changelog for Phase 1B` | This file and related docs |
 
 Acceptance criteria: all met (see DEVELOPMENT_PLAN.md).

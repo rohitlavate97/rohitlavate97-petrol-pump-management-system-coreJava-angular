@@ -89,6 +89,29 @@ Explicitly excluded: Spring (any module), Hibernate/JPA, Lombok.
 - [x] Package layout matches the architecture, each package documented
 - [x] Every commit is a single functionality authored by the placeholder identity
 
+## Phase 1B acceptance criteria
+
+- [x] System architecture documented with deployment views and layer rules
+- [x] Rationale for `jdk.httpserver` over Spring Boot, mapped to the phases that rebuild each feature
+- [x] Backend request lifecycle, exception-to-status mapping and threading model documented
+- [x] Frontend–backend contract and authentication/token flow documented
+- [x] Complete target directory structure
+- [x] ER diagrams for every domain and a catalogue of all tables with constraints
+- [x] Data type conventions, normalization decisions and indexing strategy
+- [x] Concurrency strategy for inventory and the Flyway migration plan
+- [x] API conventions (envelopes, status/error codes, pagination) and endpoint catalogue
+- [x] Phase 2 acceptance criteria defined (below)
+
+## Phase 2 acceptance criteria (Core Java HTTP server)
+
+- [ ] `mvn exec:java` starts an HTTP server on `server.host:server.port` using `ServerConfig`
+- [ ] Requests run on a bounded `ThreadPoolExecutor` sized by `server.thread-pool-size`, with named threads
+- [ ] `GET /api/v1/health` returns `200` with status, application name, version and uptime as JSON
+- [ ] Unknown paths return `404` with a JSON body
+- [ ] Ctrl+C / SIGTERM stops accepting connections, waits up to `server.shutdown-grace-seconds`, then exits
+- [ ] Integration tests start the server on port `0`, call it with `java.net.http.HttpClient`, and stop it
+- [ ] Virtual-thread executor compared with the platform pool and documented
+
 ## Workflow per task
 
 1. Implement one functionality with its tests.
