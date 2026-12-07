@@ -104,6 +104,15 @@ public final class Router {
         private Builder() {
         }
 
+        /** A route anyone may call without a token. Every other method registers an authenticated route. */
+        public Builder publicGet(String template, RequestHandler handler) {
+            return route(HttpMethod.GET, template, handler, RouteAccess.PUBLIC);
+        }
+
+        public Builder publicPost(String template, RequestHandler handler) {
+            return route(HttpMethod.POST, template, handler, RouteAccess.PUBLIC);
+        }
+
         public Builder get(String template, RequestHandler handler) {
             return route(HttpMethod.GET, template, handler);
         }
@@ -125,14 +134,24 @@ public final class Router {
         }
 
         /**
-         * Registers a route.
+         * Registers an <em>authenticated</em> route (the secure default).
          *
          * @throws IllegalArgumentException if the template is malformed
          * @throws IllegalStateException    if a route with the same method and shape exists
          *                                  ({@code /a/{id}} and {@code /a/{name}} conflict)
          */
         public Builder route(HttpMethod method, String template, RequestHandler handler) {
-            Route route = new Route(method, PathTemplate.of(template), handler);
+            return route(method, template, handler, RouteAccess.AUTHENTICATED);
+        }
+
+        /**
+         * Registers a route with explicit access.
+         *
+         * @throws IllegalArgumentException if the template is malformed
+         * @throws IllegalStateException    if a route with the same method and shape exists
+         */
+        public Builder route(HttpMethod method, String template, RequestHandler handler, RouteAccess access) {
+            Route route = new Route(method, PathTemplate.of(template), handler, access);
             String key = method + " " + route.template().shape();
             Route existing = byMethodAndShape.putIfAbsent(key, route);
             if (existing != null) {
