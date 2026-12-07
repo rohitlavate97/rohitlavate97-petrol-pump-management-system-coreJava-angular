@@ -25,7 +25,7 @@
         <junit.version>5.11.3</junit.version>
 
         <!-- Libraries introduced in later phases (declared here so versions live in one place) -->
-        <jackson.version>2.18.2</jackson.version>        <!-- Phase 4: JSON -->
+        <jackson.version>2.18.2</jackson.version>        <!-- Phase 4A: JSON -->
         <postgresql.version>42.7.4</postgresql.version>  <!-- Phase 6: JDBC driver -->
         <hikaricp.version>6.2.1</hikaricp.version>       <!-- Phase 6: connection pool -->
         <flyway.version>10.21.0</flyway.version>         <!-- Phase 6: migrations -->
@@ -41,6 +41,14 @@
 
     <dependencyManagement>
         <dependencies>
+            <!-- Aligns all Jackson modules on one version (core, databind, annotations, jsr310) -->
+            <dependency>
+                <groupId>com.fasterxml.jackson</groupId>
+                <artifactId>jackson-bom</artifactId>
+                <version>${jackson.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
             <dependency>
                 <groupId>org.junit</groupId>
                 <artifactId>junit-bom</artifactId>
@@ -63,6 +71,17 @@
             <groupId>ch.qos.logback</groupId>
             <artifactId>logback-classic</artifactId>
             <version>${logback.version}</version>
+        </dependency>
+
+        <!-- JSON: databind brings jackson-core and jackson-annotations transitively -->
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+        </dependency>
+        <!-- java.time support (LocalDate, OffsetDateTime, ...) as ISO-8601 strings -->
+        <dependency>
+            <groupId>com.fasterxml.jackson.datatype</groupId>
+            <artifactId>jackson-datatype-jsr310</artifactId>
         </dependency>
 
         <!-- Testing -->
