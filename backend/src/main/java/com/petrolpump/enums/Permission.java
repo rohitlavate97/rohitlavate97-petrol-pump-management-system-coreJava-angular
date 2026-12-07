@@ -30,5 +30,7 @@ public enum Permission {
     /** View fuel tanks, their stock and stock ledger. */
     TANK_READ,
     /** Create, edit, change the status of and delete fuel tanks. */
-    TANK_MANAGE
+    TANK_MANAGE,
+    /** Replace a tank's dip-to-volume calibration chart (Phase 10B, V7). */
+    TANK_CALIBRATE
 }
