@@ -19,7 +19,7 @@ import java.util.Map;
  * In-memory {@link HttpExchange} for unit-testing handlers without opening a socket.
  * Records the status, headers, body and whether {@code close()} was called.
  */
-final class FakeHttpExchange extends HttpExchange {
+public final class FakeHttpExchange extends HttpExchange {
 
     private final String method;
     private final URI uri;
@@ -32,25 +32,31 @@ final class FakeHttpExchange extends HttpExchange {
     private long declaredLength = Long.MIN_VALUE;
     private boolean closed;
 
-    FakeHttpExchange(String method, String uri) {
+    public FakeHttpExchange(String method, String uri) {
         this(method, uri, "");
     }
 
-    FakeHttpExchange(String method, String uri, String body) {
+    public FakeHttpExchange(String method, String uri, String body) {
         this.method = method;
         this.uri = URI.create(uri);
         this.requestBody = new ByteArrayInputStream(body.getBytes(StandardCharsets.UTF_8));
     }
 
-    String responseBodyAsString() {
+    /** Adds a request header and returns this, for fluent test setup. */
+    public FakeHttpExchange withRequestHeader(String name, String value) {
+        requestHeaders.add(name, value);
+        return this;
+    }
+
+    public String responseBodyAsString() {
         return responseBody.toString(StandardCharsets.UTF_8);
     }
 
-    long declaredLength() {
+    public long declaredLength() {
         return declaredLength;
     }
 
-    boolean isClosed() {
+    public boolean isClosed() {
         return closed;
     }
 

@@ -14,6 +14,9 @@ public final class AppConstants {
     /** Content type used for all JSON responses. */
     public static final String CONTENT_TYPE_JSON = "application/json; charset=UTF-8";
 
+    /** Maximum accepted request body size (1 MiB); larger bodies get 413. */
+    public static final int MAX_REQUEST_BODY_BYTES = 1_048_576;
+
     private AppConstants() {
         throw new AssertionError("AppConstants is a constants holder and must not be instantiated");
     }
