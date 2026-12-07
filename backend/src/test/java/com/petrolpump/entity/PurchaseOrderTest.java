@@ -55,14 +55,24 @@ class PurchaseOrderTest {
                 () -> PurchaseOrderItem.of(1, 1L, new BigDecimal("1000.1234"), new BigDecimal("90"), null));
 
         PurchaseOrder po = new PurchaseOrder("PO-1", 1, DAY, DAY, null, 7, List.of(line1));
+        assertThrows(IllegalStateException.class, () -> po.markReceived(false));
         po.submit(NOW);
         assertEquals(PurchaseOrderStatus.SUBMITTED, po.status());
         assertThrows(IllegalStateException.class, () -> po.updateDraft(1, DAY, DAY, null, List.of(line1)));
         assertThrows(IllegalStateException.class, () -> po.submit(NOW));
 
-        po.cancel(NOW.plusSeconds(60), "  Supplier delayed  ");
-        assertEquals(PurchaseOrderStatus.CANCELLED, po.status());
-        assertEquals("Supplier delayed", po.cancellationReason());
-        assertThrows(IllegalStateException.class, () -> po.cancel(NOW, "Again"));
+        po.markReceived(false);
+        assertEquals(PurchaseOrderStatus.PARTIALLY_RECEIVED, po.status());
+        po.markReceived(true);
+        assertEquals(PurchaseOrderStatus.RECEIVED, po.status());
+        assertThrows(IllegalStateException.class, () -> po.markReceived(true));
+        assertThrows(IllegalStateException.class, () -> po.cancel(NOW.plusSeconds(60), "Late"));
+
+        PurchaseOrder cancellable = new PurchaseOrder("PO-2", 1, DAY, DAY, null, 7, List.of(line1));
+        cancellable.submit(NOW);
+        cancellable.cancel(NOW.plusSeconds(60), "  Supplier delayed  ");
+        assertEquals(PurchaseOrderStatus.CANCELLED, cancellable.status());
+        assertEquals("Supplier delayed", cancellable.cancellationReason());
+        assertThrows(IllegalStateException.class, () -> cancellable.cancel(NOW, "Again"));
     }
 }

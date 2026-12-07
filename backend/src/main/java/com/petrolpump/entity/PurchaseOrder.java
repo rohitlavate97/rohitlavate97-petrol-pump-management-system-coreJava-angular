@@ -137,6 +137,14 @@ public final class PurchaseOrder extends BaseEntity {
         this.cancellationReason = reason.strip();
     }
 
+    /** Advances delivery progress to {@link PurchaseOrderStatus#PARTIALLY_RECEIVED} or {@link PurchaseOrderStatus#RECEIVED}. */
+    public void markReceived(boolean fullyReceived) {
+        if (!status.acceptsDelivery()) {
+            throw new IllegalStateException("purchase order " + poNumber + " cannot receive deliveries from " + status);
+        }
+        this.status = fullyReceived ? PurchaseOrderStatus.RECEIVED : PurchaseOrderStatus.PARTIALLY_RECEIVED;
+    }
+
     /** Package-private: restores stored status and audit timestamps for row mappers. */
     void restoreState(PurchaseOrderStatus status, Instant submittedAt, Instant cancelledAt, String cancellationReason) {
         this.status = Objects.requireNonNull(status, "status");
