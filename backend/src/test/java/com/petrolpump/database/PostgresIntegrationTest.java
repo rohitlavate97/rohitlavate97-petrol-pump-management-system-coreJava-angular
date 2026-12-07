@@ -15,7 +15,6 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Duration;
-import java.util.Objects;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -39,11 +38,7 @@ class PostgresIntegrationTest {
     private Database database;
 
     static DatabaseConfig testConfig() {
-        return new DatabaseConfig(
-                System.getenv("PPMS_TEST_DB_URL"),
-                Objects.requireNonNullElse(System.getenv("PPMS_TEST_DB_USERNAME"), "ppms"),
-                Objects.requireNonNullElse(System.getenv("PPMS_TEST_DB_PASSWORD"), "ppms_dev_password"),
-                4, 1, Duration.ofSeconds(5), true);
+        return TestDatabases.postgresFromEnvironment();
     }
 
     @BeforeEach
@@ -53,7 +48,10 @@ class PostgresIntegrationTest {
 
     @AfterEach
     void tearDown() {
-        database.close();
+        // setUp may have failed to connect: don't bury its error under a NullPointerException.
+        if (database != null) {
+            database.close();
+        }
     }
 
     @Test

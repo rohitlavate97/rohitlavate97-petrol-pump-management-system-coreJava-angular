@@ -1,8 +1,12 @@
 package com.petrolpump.database;
 
+import com.petrolpump.config.DatabaseConfig;
+
 import javax.sql.DataSource;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.time.Duration;
+import java.util.Objects;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.mockito.Mockito.mock;
@@ -19,7 +23,7 @@ public final class TestDatabases {
         private final AtomicInteger closes = new AtomicInteger();
 
         @Override
-        public Database open(com.petrolpump.config.DatabaseConfig config) {
+        public Database open(DatabaseConfig config) {
             try {
                 DataSource dataSource = mock(DataSource.class);
                 Connection connection = mock(Connection.class);
@@ -38,5 +42,17 @@ public final class TestDatabases {
 
     public static Healthy healthy() {
         return new Healthy();
+    }
+
+    /**
+     * Configuration for the opt-in PostgreSQL integration tests: {@code PPMS_TEST_DB_URL}, with
+     * user and password defaulting to the Docker Compose values.
+     */
+    public static DatabaseConfig postgresFromEnvironment() {
+        return new DatabaseConfig(
+                System.getenv("PPMS_TEST_DB_URL"),
+                Objects.requireNonNullElse(System.getenv("PPMS_TEST_DB_USERNAME"), "ppms"),
+                Objects.requireNonNullElse(System.getenv("PPMS_TEST_DB_PASSWORD"), "ppms_dev_password"),
+                4, 1, Duration.ofSeconds(5), true);
     }
 }
