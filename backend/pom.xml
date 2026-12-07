@@ -29,7 +29,7 @@
         <postgresql.version>42.7.4</postgresql.version>  <!-- Phase 6: JDBC driver -->
         <hikaricp.version>6.2.1</hikaricp.version>       <!-- Phase 6: connection pool -->
         <flyway.version>10.21.0</flyway.version>         <!-- Phase 6: migrations -->
-        <jjwt.version>0.12.6</jjwt.version>              <!-- Phase 7: JWT -->
+        <jjwt.version>0.12.6</jjwt.version>              <!-- JWT (Phase 7C) -->
         <jbcrypt.version>0.4</jbcrypt.version>           <!-- Password hashing (Phase 7A) -->
         <mockito.version>5.14.2</mockito.version>        <!-- Mocking in unit tests (Phase 5A) -->
 
@@ -106,6 +106,26 @@
             <groupId>org.flywaydb</groupId>
             <artifactId>flyway-database-postgresql</artifactId>
             <version>${flyway.version}</version>
+            <scope>runtime</scope>
+        </dependency>
+
+        <!-- JWT: compile against the API only; implementation and JSON binding at runtime -->
+        <dependency>
+            <groupId>io.jsonwebtoken</groupId>
+            <artifactId>jjwt-api</artifactId>
+            <version>${jjwt.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>io.jsonwebtoken</groupId>
+            <artifactId>jjwt-impl</artifactId>
+            <version>${jjwt.version}</version>
+            <scope>runtime</scope>
+        </dependency>
+        <dependency>
+            <!-- Uses our Jackson version: the Jackson BOM manages the transitive databind -->
+            <groupId>io.jsonwebtoken</groupId>
+            <artifactId>jjwt-jackson</artifactId>
+            <version>${jjwt.version}</version>
             <scope>runtime</scope>
         </dependency>
 
