@@ -1,6 +1,9 @@
 package com.petrolpump.server;
 
+import com.petrolpump.validation.FieldError;
+
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
@@ -28,10 +31,21 @@ public record ServerResponse(int status, Map<String, String> headers, ResponseBo
     public record SuccessBody(String message, String dataJson) implements ResponseBody {
     }
 
-    public record ErrorBody(String code, String message) implements ResponseBody {
+    /**
+     * @param requestId   correlation id shown to the user and found in the logs; may be null
+     * @param fieldErrors per-field validation failures; empty for other errors
+     */
+    public record ErrorBody(String code, String message, String requestId, List<FieldError> fieldErrors)
+            implements ResponseBody {
+
         public ErrorBody {
             Objects.requireNonNull(code, "code");
             Objects.requireNonNull(message, "message");
+            fieldErrors = List.copyOf(fieldErrors);
+        }
+
+        public ErrorBody(String code, String message) {
+            this(code, message, null, List.of());
         }
     }
 
@@ -63,6 +77,11 @@ public record ServerResponse(int status, Map<String, String> headers, ResponseBo
 
     public static ServerResponse error(int status, String code, String message) {
         return new ServerResponse(status, Map.of(), new ErrorBody(code, message));
+    }
+
+    /** Returns a copy with the header added only if it is not already set. */
+    public ServerResponse withHeaderIfAbsent(String name, String value) {
+        return headers.containsKey(name) ? this : withHeader(name, value);
     }
 
     /** Returns a copy with one more header ("wither" style - the record stays immutable). */

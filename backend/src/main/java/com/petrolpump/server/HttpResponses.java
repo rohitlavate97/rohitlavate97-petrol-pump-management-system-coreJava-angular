@@ -2,6 +2,7 @@ package com.petrolpump.server;
 
 import com.petrolpump.constants.AppConstants;
 import com.petrolpump.util.JsonWriter;
+import com.petrolpump.validation.FieldError;
 import com.sun.net.httpserver.HttpExchange;
 
 import java.io.IOException;
@@ -10,6 +11,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 
 /**
  * Writes an {@link ServerResponse} to the exchange using the envelopes defined in
@@ -37,16 +39,13 @@ public final class HttpResponses {
                     .raw("data", data)
                     .string("timestamp", timestamp())
                     .build();
-            case ServerResponse.ErrorBody(String code, String message) -> JsonWriter.object()
-                    .bool("success", false)
-                    .string("message", message)
-                    .raw("error", JsonWriter.object()
-                            .string("code", code)
-                            .number("status", response.status())
-                            .string("path", exchange.getRequestURI().getPath())
-                            .build())
-                    .string("timestamp", timestamp())
-                    .build();
+            case ServerResponse.ErrorBody(String code, String message, String requestId, List<FieldError> fieldErrors) ->
+                    JsonWriter.object()
+                            .bool("success", false)
+                            .string("message", message)
+                            .raw("error", errorJson(exchange, response.status(), code, requestId, fieldErrors))
+                            .string("timestamp", timestamp())
+                            .build();
             case ServerResponse.EmptyBody() -> null;
         };
 
@@ -65,6 +64,29 @@ public final class HttpResponses {
         try (OutputStream out = exchange.getResponseBody()) {
             out.write(body);
         }
+    }
+
+    private static String errorJson(HttpExchange exchange, int status, String code, String requestId,
+                                    List<FieldError> fieldErrors) {
+        JsonWriter error = JsonWriter.object()
+                .string("code", code)
+                .number("status", status)
+                .string("path", exchange.getRequestURI().getPath());
+        if (requestId != null) {
+            error.string("requestId", requestId);
+        }
+        if (!fieldErrors.isEmpty()) {
+            List<String> items = fieldErrors.stream()
+                    .map(fieldError -> JsonWriter.object()
+                            .string("field", fieldError.field())
+                            .string("message", fieldError.message())
+                            .string("rejectedValue", fieldError.rejectedValue() == null
+                                    ? null : String.valueOf(fieldError.rejectedValue()))
+                            .build())
+                    .toList();
+            error.raw("fieldErrors", JsonWriter.array(items));
+        }
+        return error.build();
     }
 
     static String timestamp() {

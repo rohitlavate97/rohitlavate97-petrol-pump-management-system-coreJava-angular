@@ -42,6 +42,16 @@ class ServerResponseTest {
     }
 
     @Test
+    @DisplayName("withHeaderIfAbsent keeps an existing value")
+    void withHeaderIfAbsent() {
+        ServerResponse response = ServerResponse.ok("ok", null).withHeader("Cache-Control", "max-age=60");
+
+        assertEquals("max-age=60", response.withHeaderIfAbsent("Cache-Control", "no-store").headers().get("Cache-Control"));
+        assertEquals("nosniff", response.withHeaderIfAbsent("X-Content-Type-Options", "nosniff")
+                .headers().get("X-Content-Type-Options"));
+    }
+
+    @Test
     @DisplayName("headers are defensively copied and unmodifiable")
     void immutableHeaders() {
         Map<String, String> headers = new HashMap<>(Map.of("A", "1"));

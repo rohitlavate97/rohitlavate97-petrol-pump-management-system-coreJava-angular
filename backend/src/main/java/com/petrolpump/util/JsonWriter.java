@@ -1,5 +1,6 @@
 package com.petrolpump.util;
 
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -57,6 +58,11 @@ public final class JsonWriter {
         json.append(quote(name)).append(':').append(jsonValue);
         hasFields = true;
         return this;
+    }
+
+    /** Joins already-serialized JSON values into a JSON array, e.g. {@code [{"a":1},{"a":2}]}. */
+    public static String array(List<String> jsonValues) {
+        return "[" + String.join(",", jsonValues) + "]";
     }
 
     /**

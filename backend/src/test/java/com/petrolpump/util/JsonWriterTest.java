@@ -22,6 +22,13 @@ class JsonWriterTest {
     }
 
     @Test
+    @DisplayName("joins JSON values into an array")
+    void array() {
+        assertEquals("[{\"a\":1},{\"a\":2}]", JsonWriter.array(java.util.List.of("{\"a\":1}", "{\"a\":2}")));
+        assertEquals("[]", JsonWriter.array(java.util.List.of()));
+    }
+
+    @Test
     @DisplayName("empty object")
     void emptyObject() {
         assertEquals("{}", JsonWriter.object().build());
