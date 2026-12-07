@@ -664,3 +664,83 @@ The split lets a client tell "my code is sending the wrong shape" from "the user
 ### Never echo secrets
 `sensitiveField` reports the problem but stores `rejectedValue = null`: error responses are shown
 in UIs, logged by proxies and copied into bug reports.
+
+---
+
+## Phase 5A — Application wiring (SOLID, DI, composition root, test doubles)
+
+### Dependency injection without a framework
+Every component receives its collaborators through its **constructor** and stores them in
+`final` fields. Nothing reaches out for a dependency (no `new` of a collaborator inside a
+service, no static singletons, no service locator). Benefits:
+- dependencies are visible in the signature and can't be forgotten (`Objects.requireNonNull`);
+- objects are immutable after construction and therefore thread-safe to share;
+- tests pass a mock or fake instead of the real thing.
+
+### Composition root
+`ApplicationContext` is the *only* place where the object graph is assembled, in dependency
+order: configuration → infrastructure (clock, JSON) → services → controllers → router →
+pipeline → HTTP server. This is what Spring's container does with `@Component` and
+`@Autowired`, made explicit. Trade-off: more lines in one class; in return, no reflection,
+no hidden magic, and startup failures point at a concrete line.
+
+**Interview questions**
+1. Constructor vs setter vs field injection — which and why? *(Constructor: mandatory, immutable, testable; field injection hides dependencies and needs reflection.)*
+2. What is the difference between DI and a service locator? *(DI pushes dependencies in; a locator lets classes pull them, hiding the dependency graph.)*
+3. How would you detect a circular dependency here? *(It can't compile: with constructor injection, A needs a built B and vice versa — the cycle surfaces immediately and must be redesigned.)*
+
+### SOLID in this phase
+
+| Principle | Where |
+|-----------|-------|
+| **S**ingle responsibility | `PetrolPumpApplication` = lifecycle; `ApplicationContext` = wiring; `HealthController` = HTTP; `DefaultHealthService` = health logic |
+| **O**pen/closed | New modules add a `Controller`; new checks add a `HealthIndicator` — existing classes stay unchanged |
+| **L**iskov substitution | Any `HealthIndicator` or `HealthService` implementation (real, fake, mock) is usable wherever the interface is expected |
+| **I**nterface segregation | `Controller` has one method; `HealthIndicator` two; clients depend on nothing they don't use |
+| **D**ependency inversion | `HealthController` depends on the `HealthService` *interface*; the context decides the implementation |
+
+### Composition over inheritance; strategy pattern
+`DefaultHealthService` *has* a list of `HealthIndicator`s instead of subclasses per check.
+Each indicator is a strategy for "how to check one component"; the service composes them.
+Adding the database check in Phase 6A is a new class plus one line in the context.
+
+### Resource management: LIFO close, suppressed exceptions
+`ApplicationContext.manage(resource)` pushes onto an `ArrayDeque`; `close()` pops (reverse
+creation order), so a component is closed before what it depends on — the same order
+try-with-resources uses for multiple resources. If several `close()` calls fail, the first
+becomes the thrown exception and the others are attached with `addSuppressed`, so nothing is
+lost and every resource is still attempted. If the constructor fails half-way, the resources
+already opened are closed before the exception propagates.
+
+`ArrayDeque` vs `Stack`: `Stack` extends `Vector` (synchronized, legacy); `ArrayDeque` is the
+recommended stack/queue implementation.
+
+### Definite assignment of `final` fields
+`ApplicationContext`'s `final` fields are assigned inside `try`, and the `catch` always
+rethrows. The compiler accepts this: after the statement, every path that completes normally
+has assigned each field exactly once.
+
+### Explicit lifecycle states
+`PetrolPumpApplication` uses `AtomicReference<State>` with `NEW → RUNNING → STOPPED` and
+`compareAndSet` for each transition. A boolean couldn't express "stopped, must not restart";
+a state enum makes illegal transitions explicit and thread-safe.
+
+### Test doubles: dummy, stub, fake, mock, spy
+
+| Kind | What it does | Here |
+|------|--------------|------|
+| Stub | Returns canned answers | `when(service.health()).thenReturn(up)` |
+| Mock | Stub + verifies interactions | `verify(service).health(); verifyNoMoreInteractions(service)` |
+| Fake | Simplified working implementation | `FakeHttpExchange`, the in-memory repository (Phase 5B) |
+| Spy | Wraps a real object, records calls | not needed yet |
+
+Guidelines: mock what you *own* and what sits at a boundary (services, indicators); prefer
+fakes for data structures you'd otherwise stub method by method; verify interactions only when
+the interaction *is* the behaviour (e.g. "each indicator checked exactly once").
+Mockito 5 uses an inline mock maker attached as a Java agent; JDK 21 warns about dynamic agent
+loading unless `-XX:+EnableDynamicAgentLoading` is set (done in surefire's `argLine`).
+
+### Jackson and record accessors: a subtle contract risk
+A `boolean isUp()` helper on the `HealthResponse` record would have been treated by Jackson as a
+bean getter and serialized as an extra `"up"` field, silently changing the API. DTOs carry data
+only; logic belongs in the service or controller.
