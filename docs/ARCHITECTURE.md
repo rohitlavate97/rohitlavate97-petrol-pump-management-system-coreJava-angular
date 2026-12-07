@@ -322,3 +322,74 @@ Token storage decisions (detailed in Phase 7):
 - Development: the Angular proxy makes calls same-origin as well.
 - The backend's CORS middleware still allows a configurable origin list (never `*`
   together with credentials) for Postman, mobile clients or a split deployment.
+
+## 5. Target project directory structure
+
+The complete layout once all phases are done. Items marked ✔ exist today.
+
+```text
+petrol-pump-management-system/
+├── README.md, DEVELOPMENT_PLAN.md, PROGRESS.md, CHANGELOG.md   ✔
+├── docker-compose.yml                         (6A: PostgreSQL; 27: full stack)
+├── docs/
+│   ├── ARCHITECTURE.md                        ✔
+│   ├── DATABASE_DESIGN.md                     ✔
+│   ├── API_DOCUMENTATION.md                   ✔
+│   ├── CORE_JAVA_CONCEPTS.md                  ✔
+│   ├── DEPLOYMENT.md                          (27)
+│   └── postman/ppms.postman_collection.json   (28)
+├── backend/
+│   ├── pom.xml                                ✔
+│   ├── Dockerfile                             (27)
+│   ├── .env.example                           ✔
+│   └── src/
+│       ├── main/
+│       │   ├── java/com/petrolpump/
+│       │   │   ├── PetrolPumpApplication.java          ✔ entry point
+│       │   │   ├── ApplicationContext.java             (5)  composition root
+│       │   │   ├── config/       ApplicationProperties ✔, ServerConfig ✔, ApplicationInfo ✔,
+│       │   │   │                 DatabaseConfig (6A), SecurityConfig (7B), CorsConfig (3B)
+│       │   │   ├── server/       HttpServerApplication (2), Router, RouteDefinition,
+│       │   │   │                 RequestHandler, HttpRequest, HttpResponse (3A)
+│       │   │   ├── middleware/   RequestContextFilter, CorsMiddleware (3B),
+│       │   │   │                 AuthenticationMiddleware (7B), AuthorizationMiddleware (8),
+│       │   │   │                 RateLimitMiddleware (26)
+│       │   │   ├── controller/   health/, auth/, fuel/, tank/, dispenser/, purchase/, sale/,
+│       │   │   │                 employee/, attendance/, leave/, feedback/, expense/,
+│       │   │   │                 dashboard/, report/
+│       │   │   ├── service/      same feature sub-packages (interfaces + implementations)
+│       │   │   ├── repository/   same feature sub-packages + jdbc/ (JdbcTemplate, RowMapper,
+│       │   │   │                 TransactionManager, Page, Sort) (6B)
+│       │   │   ├── entity/       FuelCategory, FuelTank, Sale, Employee, ...
+│       │   │   ├── dto/          ApiResponse, ErrorResponse, PageResponse (4A) + per feature
+│       │   │   ├── mapper/       per-feature entity <-> DTO mappers
+│       │   │   ├── validation/   Validator, ValidationResult, FieldError, rules (4B)
+│       │   │   ├── exception/    ConfigurationException ✔, ApplicationException hierarchy (3B),
+│       │   │   │                 ExceptionMapper (3B)
+│       │   │   ├── security/     JwtService, PasswordService, AuthService,
+│       │   │   │                 RefreshTokenService, AuthenticatedUser (7A–7C)
+│       │   │   ├── util/         JsonMapper (4A), DateTimeUtils, IoUtils
+│       │   │   ├── enums/        Environment ✔, RoleCode, Permission, SaleStatus,
+│       │   │   │                 PaymentMethod, LeaveStatus, ...
+│       │   │   └── constants/    AppConstants ✔, HttpHeaders, ErrorCodes
+│       │   └── resources/
+│       │       ├── application.properties    ✔
+│       │       ├── logback.xml               ✔
+│       │       └── db/migration/             V1__baseline.sql ... (6A+)
+│       └── test/
+│           ├── java/com/petrolpump/          unit, HTTP integration, DB integration,
+│           │                                 concurrency tests (mirrors main packages)
+│           └── resources/                    ✔ fixtures, logback-test.xml
+└── frontend/                                  (21+)
+    ├── angular.json, package.json, tailwind.config.js, proxy.conf.json
+    ├── Dockerfile, nginx.conf                 (27)
+    └── src/app/
+        ├── core/        guards/, interceptors/, services/, models/
+        ├── shared/      components/, directives/, pipes/
+        ├── features/    dashboard/, authentication/, fuel-categories/, fuel-tanks/,
+        │                dispensers/, purchases/, sales/, employees/, attendance/,
+        │                leaves/, feedback/, complaints/, expenses/, reports/, profile/
+        ├── layouts/     admin-layout/, employee-layout/, customer-layout/
+        ├── app.config.ts
+        └── app.routes.ts
+```
