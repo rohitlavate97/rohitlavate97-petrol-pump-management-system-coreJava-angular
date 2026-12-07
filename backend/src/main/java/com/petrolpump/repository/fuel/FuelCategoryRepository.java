@@ -26,8 +26,8 @@ public interface FuelCategoryRepository extends CrudRepository<FuelCategory, Lon
     boolean existsByName(String name, Long excludingId);
 
     /**
-     * Whether anything still refers to the category, which blocks deletion. Nothing does yet:
-     * tanks (Phase 10A) and sales (Phase 13A) add their checks here.
+     * Whether anything still refers to the category, which blocks deletion: live tanks (10A);
+     * sales add their check in Phase 13A.
      */
     boolean isInUse(long id);
 }

@@ -117,8 +117,8 @@ public final class JdbcFuelCategoryRepository implements FuelCategoryRepository 
 
     @Override
     public boolean isInUse(long id) {
-        // Phase 10A: fuel_tanks; Phase 13A: sale_items.
-        return false;
+        // Live tanks (10A); sale_items join in Phase 13A.
+        return jdbc.queryForLong("SELECT count(*) FROM fuel_tanks WHERE fuel_category_id = ? AND deleted_at IS NULL", id) > 0;
     }
 
     @Override
