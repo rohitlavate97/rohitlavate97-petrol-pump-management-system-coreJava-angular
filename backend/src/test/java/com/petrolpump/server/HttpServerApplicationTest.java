@@ -63,7 +63,7 @@ class HttpServerApplicationTest {
     @Test
     @DisplayName("serves the health endpoint on an OS-assigned port")
     void servesHealth() throws Exception {
-        app = new HttpServerApplication(config(ExecutorType.PLATFORM), healthRoute());
+        app = new HttpServerApplication(config(ExecutorType.PLATFORM), HttpPipeline.builder(healthRoute()).build());
         app.start();
 
         HttpResponse<String> response = get(app.port(), HealthHandler.PATH);
@@ -78,7 +78,7 @@ class HttpServerApplicationTest {
     @Test
     @DisplayName("serves requests with the virtual-thread executor too")
     void servesWithVirtualThreads() throws Exception {
-        app = new HttpServerApplication(config(ExecutorType.VIRTUAL), healthRoute());
+        app = new HttpServerApplication(config(ExecutorType.VIRTUAL), HttpPipeline.builder(healthRoute()).build());
         app.start();
 
         assertEquals(200, get(app.port(), HealthHandler.PATH).statusCode());
@@ -87,7 +87,7 @@ class HttpServerApplicationTest {
     @Test
     @DisplayName("unknown path returns 404 JSON")
     void unknownPath() throws Exception {
-        app = new HttpServerApplication(config(ExecutorType.PLATFORM), healthRoute());
+        app = new HttpServerApplication(config(ExecutorType.PLATFORM), HttpPipeline.builder(healthRoute()).build());
         app.start();
 
         HttpResponse<String> response = get(app.port(), "/api/v1/unknown");
@@ -99,7 +99,7 @@ class HttpServerApplicationTest {
     @Test
     @DisplayName("starting twice is rejected")
     void doubleStart() {
-        app = new HttpServerApplication(config(ExecutorType.PLATFORM), healthRoute());
+        app = new HttpServerApplication(config(ExecutorType.PLATFORM), HttpPipeline.builder(healthRoute()).build());
         app.start();
 
         assertThrows(IllegalStateException.class, app::start);
@@ -108,17 +108,17 @@ class HttpServerApplicationTest {
     @Test
     @DisplayName("binding a port that is already in use fails with a clear exception")
     void portInUse() {
-        app = new HttpServerApplication(config(ExecutorType.PLATFORM), healthRoute());
+        app = new HttpServerApplication(config(ExecutorType.PLATFORM), HttpPipeline.builder(healthRoute()).build());
         app.start();
         ServerConfig samePort = new ServerConfig("127.0.0.1", app.port(), ExecutorType.PLATFORM, 2, 10, 0, 0);
 
-        assertThrows(UncheckedIOException.class, () -> new HttpServerApplication(samePort, Router.builder().build()).start());
+        assertThrows(UncheckedIOException.class, () -> new HttpServerApplication(samePort, HttpPipeline.builder(Router.builder().build()).build()).start());
     }
 
     @Test
     @DisplayName("after stop the port no longer accepts connections; stop is idempotent")
     void stopReleasesPort() {
-        app = new HttpServerApplication(config(ExecutorType.PLATFORM), healthRoute());
+        app = new HttpServerApplication(config(ExecutorType.PLATFORM), HttpPipeline.builder(healthRoute()).build());
         app.start();
         int port = app.port();
 

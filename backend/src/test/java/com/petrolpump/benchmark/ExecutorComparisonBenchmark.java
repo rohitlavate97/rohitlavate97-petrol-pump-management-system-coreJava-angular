@@ -3,6 +3,7 @@ package com.petrolpump.benchmark;
 import com.petrolpump.config.ServerConfig;
 import com.petrolpump.enums.ExecutorType;
 import com.petrolpump.server.ServerResponse;
+import com.petrolpump.server.HttpPipeline;
 import com.petrolpump.server.HttpServerApplication;
 import com.petrolpump.server.RequestHandler;
 import com.petrolpump.server.Router;
@@ -64,7 +65,7 @@ public final class ExecutorComparisonBenchmark {
         };
 
         HttpServerApplication server = new HttpServerApplication(
-                new ServerConfig("127.0.0.1", 0, type, 16, 100, 1024, 5), Router.builder().get("/io", blocking).build());
+                new ServerConfig("127.0.0.1", 0, type, 16, 100, 1024, 5), HttpPipeline.builder(Router.builder().get("/io", blocking).build()).build());
         server.start();
         try (HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build()) {
             URI uri = URI.create("http://127.0.0.1:" + server.port() + "/io");

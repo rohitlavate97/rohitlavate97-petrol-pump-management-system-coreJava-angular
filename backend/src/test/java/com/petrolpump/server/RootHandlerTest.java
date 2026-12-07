@@ -12,7 +12,7 @@ class RootHandlerTest {
 
     private static final int MAX_BODY = 64;
 
-    private final RootHandler handler = new RootHandler(Router.builder()
+    private final RootHandler handler = new RootHandler(HttpPipeline.builder(Router.builder()
             .get("/api/v1/items", request -> ServerResponse.ok("list", "[]"))
             .get("/api/v1/items/{id}", request -> ServerResponse.ok("one",
                     "{\"id\":" + request.pathParamAsId("id") + ",\"q\":\""
@@ -27,7 +27,7 @@ class RootHandlerTest {
                 throw new BadRequestException("Nope");
             })
             .get("/api/v1/null", request -> null)
-            .build(), MAX_BODY);
+            .build()).build(), MAX_BODY);
 
     private FakeHttpExchange call(String method, String uri) {
         return call(new FakeHttpExchange(method, uri));

@@ -5,6 +5,7 @@ import com.petrolpump.config.ApplicationProperties;
 import com.petrolpump.config.ServerConfig;
 import com.petrolpump.controller.health.HealthHandler;
 import com.petrolpump.exception.ConfigurationException;
+import com.petrolpump.server.HttpPipeline;
 import com.petrolpump.server.HttpServerApplication;
 import com.petrolpump.server.Router;
 import org.slf4j.Logger;
@@ -40,7 +41,7 @@ public final class PetrolPumpApplication {
     public PetrolPumpApplication(ApplicationInfo applicationInfo, ServerConfig serverConfig) {
         this.applicationInfo = Objects.requireNonNull(applicationInfo, "applicationInfo");
         this.serverConfig = Objects.requireNonNull(serverConfig, "serverConfig");
-        this.httpServer = new HttpServerApplication(serverConfig, router(applicationInfo));
+        this.httpServer = new HttpServerApplication(serverConfig, HttpPipeline.builder(router(applicationInfo)).build());
     }
 
     /** Static factory: builds the application from resolved configuration. */

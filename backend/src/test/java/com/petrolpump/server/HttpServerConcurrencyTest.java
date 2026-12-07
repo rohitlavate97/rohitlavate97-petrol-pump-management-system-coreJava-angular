@@ -66,7 +66,7 @@ class HttpServerConcurrencyTest {
             return ServerResponse.ok("ok", null);
         };
         app = new HttpServerApplication(
-                new ServerConfig("127.0.0.1", 0, ExecutorType.PLATFORM, poolSize, 100, 0, 2), Router.builder().get("/slow", slow).build());
+                new ServerConfig("127.0.0.1", 0, ExecutorType.PLATFORM, poolSize, 100, 0, 2), HttpPipeline.builder(Router.builder().get("/slow", slow).build()).build());
         app.start();
 
         List<CompletableFuture<HttpResponse<String>>> futures = new ArrayList<>();
@@ -98,7 +98,7 @@ class HttpServerConcurrencyTest {
             return ServerResponse.ok("finished", null);
         };
         app = new HttpServerApplication(
-                new ServerConfig("127.0.0.1", 0, ExecutorType.PLATFORM, 2, 10, 0, 5), Router.builder().get("/slow", slow).build());
+                new ServerConfig("127.0.0.1", 0, ExecutorType.PLATFORM, 2, 10, 0, 5), HttpPipeline.builder(Router.builder().get("/slow", slow).build()).build());
         app.start();
 
         CompletableFuture<HttpResponse<String>> pending =

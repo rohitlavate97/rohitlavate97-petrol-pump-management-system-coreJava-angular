@@ -41,7 +41,7 @@ class RoutingIntegrationTest {
                 .post("/api/v1/echo", request -> ServerResponse.created("echoed",
                         "{\"bytes\":" + request.bodyBytes().length + "}", "/api/v1/echo/1"))
                 .build();
-        app = new HttpServerApplication(new ServerConfig("127.0.0.1", 0, ExecutorType.PLATFORM, 4, 50, 0, 1), router);
+        app = new HttpServerApplication(new ServerConfig("127.0.0.1", 0, ExecutorType.PLATFORM, 4, 50, 0, 1), HttpPipeline.builder(router).build());
         app.start();
     }
 

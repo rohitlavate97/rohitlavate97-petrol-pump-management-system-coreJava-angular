@@ -34,13 +34,13 @@ public final class HttpServerApplication {
     private static final Duration EXECUTOR_DRAIN_TIMEOUT = Duration.ofSeconds(2);
 
     private final ServerConfig config;
-    private final Router router;
+    private final HttpPipeline pipeline;
     private HttpServer server;
     private ExecutorService executor;
 
-    public HttpServerApplication(ServerConfig config, Router router) {
+    public HttpServerApplication(ServerConfig config, HttpPipeline pipeline) {
         this.config = Objects.requireNonNull(config, "config");
-        this.router = Objects.requireNonNull(router, "router");
+        this.pipeline = Objects.requireNonNull(pipeline, "pipeline");
     }
 
     /**
@@ -60,12 +60,12 @@ public final class HttpServerApplication {
             throw new UncheckedIOException("Cannot bind HTTP server to " + address, e);
         }
         executor = ServerExecutors.create(config);
-        server.createContext("/", new RootHandler(router, AppConstants.MAX_REQUEST_BODY_BYTES));
+        server.createContext("/", new RootHandler(pipeline, AppConstants.MAX_REQUEST_BODY_BYTES));
         server.setExecutor(executor);
         server.start();
         log.info("HTTP server listening on http://{}:{} ({} executor, {} routes)",
-                config.host(), port(), config.executorType().name().toLowerCase(Locale.ROOT), router.routes().size());
-        router.routes().forEach(route -> log.debug("  route {}", route));
+                config.host(), port(), config.executorType().name().toLowerCase(Locale.ROOT), pipeline.router().routes().size());
+        pipeline.router().routes().forEach(route -> log.debug("  route {}", route));
     }
 
     /**
