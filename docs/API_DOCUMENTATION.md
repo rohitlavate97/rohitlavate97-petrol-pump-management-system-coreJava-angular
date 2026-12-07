@@ -280,7 +280,7 @@ Example (`POST /api/v1/fuel-purchases`):
 | `SUPER_ADMIN` | Everything, including user/role administration and system settings |
 | `ADMIN` | All business modules, user management except super admins |
 | `MANAGER` | Day-to-day operations: inventory, purchases, sales, attendance, leave approvals, complaints, expenses, reports |
-| `EMPLOYEE` | Record sales and meter readings, own attendance, own leave, own profile |
+| `EMPLOYEE` | Record sales and meter readings (and see the nozzles), own attendance, own leave, own profile |
 | `CUSTOMER` | Own profile, feedback, complaints |
 
 Authorization is permission-based (`FUEL_CATEGORY_WRITE`, `SALE_CANCEL`, ...); roles are
@@ -625,7 +625,7 @@ quantities in litres with up to three decimals; `0 ≤ minThresholdLitres < capa
 tank is 409 `RESOURCE_IN_USE`. Responses include `fuelCategoryCode`, `fuelCategoryName`,
 `fillPercent` (one decimal) and `lowStock` (stock strictly below the threshold).
 
-### Dispensers, nozzles and meter readings — Phases 11A–11C
+### Dispensers, nozzles, meter readings and maintenance — Phases 11A–11D
 
 | Method | Path | Description | Access |
 |--------|------|-------------|--------|
@@ -642,10 +642,15 @@ tank is 409 `RESOURCE_IN_USE`. Responses include `fuelCategoryCode`, `fuelCatego
 | PUT | `/nozzles/{id}` ✅ | Renumber / connect to another tank (11B) | `DISPENSER_MANAGE` |
 | PATCH | `/nozzles/{id}/status` ✅ | `ACTIVE` / `MAINTENANCE` / `INACTIVE` (11B) | `DISPENSER_STATUS` (SA, A, M) |
 | DELETE | `/nozzles/{id}` ✅ | Soft delete; frees the number (11B) | `DISPENSER_MANAGE` |
-| POST | `/nozzles/{id}/meter-readings` | Record opening/closing reading | SA, A, M, E |
-| GET | `/nozzles/{id}/meter-readings` | Reading history | SA, A, M |
-| GET | `/meter-readings/discrepancies` | Readings vs recorded sales mismatches | SA, A, M |
-| GET / POST | `/nozzles/{id}/maintenance` | Maintenance records | SA, A, M |
+| GET | `/shifts` ✅ | Shift definitions (Morning, Evening, Night) (11C) | `METER_READING_READ` (SA, A, M, E) |
+| POST | `/nozzles/{id}/meter-readings` ✅ | Open the shift's reading (11C) | `METER_READING_RECORD` (SA, A, M, E) |
+| GET | `/nozzles/{id}/meter-readings` ✅ | A nozzle's readings; `from`, `to` (11C) | `METER_READING_READ` |
+| GET | `/meter-readings` ✅ | Search; `nozzleId`, `shiftId`, `from`, `to`, `status` (`OPEN`/`CLOSED`) (11C) | `METER_READING_READ` |
+| GET | `/meter-readings/{id}` ✅ | One reading (11C) | `METER_READING_READ` |
+| POST | `/meter-readings/{id}/close` ✅ | Close with the closing reading (11C) | `METER_READING_RECORD` |
+| PATCH | `/meter-readings/{id}` ✅ | Correct the nozzle's latest reading, with a reason (11C) | `METER_READING_REVIEW` (SA, A, M) |
+| GET | `/meter-readings/discrepancies` ✅ | Readings with an opening gap; `from`, `to`; recorded-sales mismatches join in 13A (11C) | `METER_READING_REVIEW` |
+| GET / POST | `/nozzles/{id}/maintenance` | Maintenance records (11D) | SA, A, M |
 
 Dispensers (Phase 11A). `POST` takes
 `{"code": "D1", "name": "Front island", "make": "Tokheim", "serialNumber": "TK-100", "installedOn": "2024-05-01"}`.
@@ -666,6 +671,26 @@ dispenserCode, nozzleNumber, tankId, tankNumber, fuelCategoryId, fuelCategoryCod
 fuelCategoryName` (the tank's fuel — a nozzle has none of its own), `openingMeterReading,
 currentMeterReading` (moved on by meter readings in 11C), `status`, `canDispense` (nozzle,
 dispenser and tank all `ACTIVE`), `createdAt, updatedAt`.
+
+Meter readings (Phase 11C). At the start of a shift the attendant opens a reading per nozzle —
+`POST /nozzles/1/meter-readings` with `{"shiftId": 1, "readingDate": "2026-12-04", "openingReading": 125430.5}`
+(`readingDate` optional: the business day whose shift is running now, so 01:30 on the 5th
+belongs to the 4th's night shift) — and closes it at the end with
+`POST /meter-readings/{id}/close` `{"closingReading": 125880.625}`. Responses: `id, nozzleId,
+nozzleLabel, shiftId, shiftName, readingDate, status, previousReading` (where the nozzle's meter
+stood), `openingReading, closingReading, openingGapLitres` (opening − previous: fuel through the
+meter that nobody recorded), `dispensedLitres` (closing − opening, `null` while open), `openedBy,
+openedAt, closedBy, closedAt`. Opening and closing move the nozzle's `currentMeterReading`.
+Conflicts (409): `SHIFT_NOT_STARTED` (before the shift's start minus its grace minutes),
+`NOZZLE_NOT_IN_SERVICE` (the nozzle, dispenser or tank can't dispense), `READING_ALREADY_OPEN`,
+`DUPLICATE_RESOURCE` (the nozzle already has a reading for that day and shift), `METER_BEHIND`
+(below the meter's last reading), `READING_CLOSED`, `CLOSING_BELOW_OPENING`; an unknown shift is
+422 on `shiftId`. A manager corrects mistyped values with `PATCH /meter-readings/{id}`
+`{"closingReading": 1450, "reason": "Digits swapped"}` (at least one value; reason 3–255
+characters) — only the nozzle's latest reading (`READING_NOT_LATEST`), no closing value while open
+(`READING_NOT_CLOSED`); the meter follows, also backwards. While a reading is open, the nozzle
+can't be removed or moved to another tank (409 `READING_OPEN`). Audited: `METER_READING_OPENED`,
+`_CLOSED`, `_CORRECTED` (before, after, reason).
 
 Errors: unknown dispenser 404; unknown tank 422 on `tankId`; 409 `DISPENSER_INACTIVE` (fitting to
 an inactive dispenser — one under maintenance is fine), `TANK_INACTIVE` (drawing from an

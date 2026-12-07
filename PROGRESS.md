@@ -30,7 +30,8 @@ Legend: ✅ done · 🔄 in progress · ⏳ not started
 | 10C Stock movements | ✅ | 696 unit tests + 46 PostgreSQL integration tests (opt-in) |
 | 11A Dispensers | ✅ | 732 unit tests + 51 PostgreSQL integration tests (opt-in) |
 | 11B Nozzles | ✅ | 767 unit tests + 58 PostgreSQL integration tests (opt-in) |
-| 11C Meter readings | ⏳ | Next |
+| 11C Meter readings | ✅ | 805 unit tests + 63 PostgreSQL integration tests (opt-in) |
+| 11D Nozzle maintenance | ⏳ | Next |
 | 12A – 28 | ⏳ | See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) |
 
 ## Phase 1A — Backend scaffold & configuration ✅
@@ -519,4 +520,22 @@ not run here — run them with `PPMS_TEST_DB_URL` set.
 Acceptance criteria: all met (refined before starting; see DEVELOPMENT_PLAN.md). Found on the way:
 the migration-file test sorted names as text, which broke as soon as `V10` existed; fixed in its own
 commit before the migration. The 58 PostgreSQL tests are opt-in and were not run here.
+
+## Phase 11C — Meter readings ✅
+
+Split again before starting: maintenance records became Phase 11D (see DEVELOPMENT_PLAN.md).
+
+| Commit | Functionality |
+|--------|---------------|
+| `feat(db): add shifts and nozzle meter readings` | `V11`, three permissions, employees see nozzles |
+| `feat(reading): add shifts, meter readings and their repositories` | `Shift`, `MeterReading`, nozzle totalizer moves, JDBC repositories, fakes + 13 tests |
+| `feat(reading): open, close and correct shift meter readings` | Service, DTOs, validators + 16 tests |
+| `feat(nozzle): keep a nozzle with an open meter reading in place` | `READING_OPEN` on removal and tank change + 1 test |
+| `feat(api): expose shifts and meter readings` | Controller, wiring + 8 controller/HTTP tests |
+| `test(reading): verify meter readings against PostgreSQL` | 5 opt-in tests: seeded shifts, generated columns, constraints, concurrent opens, pin and correction |
+| `docs(java): add Phase 11C Core Java concepts` | `docs/CORE_JAVA_CONCEPTS.md` |
+| `docs: update plan, API docs, database design, architecture, progress and changelog for Phase 11C` | This file and related docs |
+
+Acceptance criteria: all met (refined before starting). The 63 PostgreSQL tests are opt-in and
+were not run here.
 

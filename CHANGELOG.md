@@ -5,6 +5,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 
 ## [Unreleased]
 
+### Added — Phase 11C: meter readings
+- `V11__meter_readings.sql`: shifts (Morning, Evening, Night) and nozzle meter readings with generated opening-gap and dispensed columns; `METER_READING_RECORD`, `_READ` (all staff) and `_REVIEW` (SA, A, M).
+- Open and close a shift's reading per nozzle (`POST /nozzles/{id}/meter-readings`, `POST /meter-readings/{id}/close`); the nozzle's totalizer follows; dispensed quantity exact.
+- Manager corrections of a nozzle's latest reading with a reason (`PATCH /meter-readings/{id}`); reading lists and the opening-gap discrepancy report; `GET /shifts`.
+- 38 new unit tests (805 total) and 5 more opt-in PostgreSQL tests (63 total).
+
+### Changed
+- Employees gain `DISPENSER_READ` (attendants see the nozzles they read).
+- A nozzle with an open meter reading can't be removed or moved to another tank (409 `READING_OPEN`).
+- Phase 11 split again: nozzle maintenance is Phase 11D; planned migrations from V12 renumbered.
+
 ### Added — Phase 11B: nozzles
 - `V10__fuel_nozzles.sql`: nozzles on dispensers, each drawing from one tank, number unique per dispenser, opening and current totalizer readings.
 - `/api/v1/dispensers/{id}/nozzles` (list, fit) and `/api/v1/nozzles` (search, get, update, status, delete) under the dispenser permissions.

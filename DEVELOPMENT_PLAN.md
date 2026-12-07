@@ -37,7 +37,8 @@ phase starts; a phase may be split further if it turns out bigger than expected.
 | 10C | Stock movements | Adjustments with reasons, ledger listing by date range, low-stock list | Transactions, row locks, `PriorityQueue` |
 | 11A | Dispensers | Dispenser CRUD, status with behaviour, soft delete | Enums with behaviour, `LocalDate`, unique-index races |
 | 11B | Nozzles | Nozzles on dispensers, nozzle-tank association, status, tanks and dispensers in use | Associations, lock ordering |
-| 11C | Meter readings | Opening/closing readings, dispensed quantity, discrepancies, maintenance | `BigDecimal` arithmetic, Date/Time API |
+| 11C | Meter readings | Shifts, opening/closing readings, dispensed quantity, gaps, corrections | `BigDecimal` arithmetic, Date/Time API |
+| 11D | Nozzle maintenance | Maintenance records per nozzle, nozzle taken out of service while open, costs | State transitions, `Duration` |
 | 12A | Suppliers & purchase orders | Supplier registration, POs and items | One-to-many persistence |
 | 12B | Fuel purchases | Invoices, tax, receiving into tanks, payment status | Multi-table transactions |
 | 13A | Sales recording | Price at transaction time, transactional stock deduction with row locking | `SELECT ... FOR UPDATE`, rollback |
@@ -359,12 +360,26 @@ it is connected to another tank.
 - [x] Tanks feeding live nozzles can't be deleted or change fuel; dispensers with live nozzles can't be deleted
 - [x] One lock order (dispenser, tank, nozzle); opt-in PostgreSQL races (fit vs delete tank) and a no-deadlock test; unit, controller and HTTP tests
 
-## Phase 11C acceptance criteria (meter readings & maintenance) — to be refined before starting
+## Phase 11C acceptance criteria (meter readings)
 
-- [ ] `V11`: shifts, nozzle meter readings (opening/closing per shift, closing ≥ opening), maintenance logs
-- [ ] Recording readings moves the nozzle's totalizer forward under its row lock; dispensed quantity = closing − opening
-- [ ] Discrepancies between dispensed quantity and recorded sales (sales arrive in 13A; until then the report shows readings only)
-- [ ] Maintenance records per nozzle; employees may record readings; unit, HTTP and opt-in PostgreSQL tests
+Refined before starting: maintenance records move to a new sub-phase 11D (11C alone is the size of
+a 10x sub-phase); a discrepancy before sales exist is an *opening gap* (the meter moved between
+readings with nothing recorded); readings are corrected, never deleted.
+
+- [x] `V11`: shifts (seeded; generated `crosses_midnight`), nozzle meter readings (previous ≤ opening ≤ closing, generated gap and dispensed columns, one reading per nozzle/day/shift, one open reading per nozzle), `METER_READING_RECORD`/`READ` (all staff), `_REVIEW` (SA, A, M); employees also get `DISPENSER_READ`
+- [x] Opening and closing move the nozzle's totalizer under its row lock; dispensed = closing − opening, exact
+- [x] The business day of the running shift by default (night shift past midnight → the day it began); no recording before a shift's grace window
+- [x] Managers correct only a nozzle's latest reading, with a reason, audited before/after; the meter follows
+- [x] An open reading pins the nozzle (no removal, no tank change)
+- [x] Lists by nozzle, shift, days and status; discrepancy report of opening gaps (sales mismatches join in 13A)
+- [x] Unit, controller and HTTP tests; opt-in PostgreSQL tests (generated columns, constraints, concurrent opens)
+
+## Phase 11D acceptance criteria (nozzle maintenance) — to be refined before starting
+
+- [ ] `V12` nozzle maintenance logs: type, description, started/completed times, cost (NUMERIC(12,2)), who did it
+- [ ] Starting maintenance takes the nozzle out of service (refused while a meter reading is open); completing it may return it to service
+- [ ] Maintenance history per nozzle and across nozzles by date range; durations and costs per nozzle
+- [ ] Unit, HTTP and opt-in PostgreSQL tests
 
 ## Workflow per task
 
