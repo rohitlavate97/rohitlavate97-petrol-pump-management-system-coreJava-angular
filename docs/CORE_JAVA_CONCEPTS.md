@@ -1403,3 +1403,43 @@ delete; the PostgreSQL test deletes a rotation chain whose newest token is still
 Twice in Phase 7 a test that boots the application as `prod` failed after a new guard was added
 (BCrypt cost, then the https reset URL). That's the guards working; the test was given
 production-grade settings rather than the guard being weakened.
+
+---
+
+## Phase 8A — Permissions and authorization
+
+### Roles vs permissions
+Routes require a **permission** (`USER_READ`), never a role. Roles are bundles of permissions
+defined in one place (`RolePermissions`). Giving managers a new right is one mapping change — not
+a search through controllers for `hasRole(MANAGER) || hasRole(ADMIN)`.
+
+### One source of truth, mirrored and checked
+The mapping lives in code (`EnumMap<RoleCode, Set<Permission>>` of immutable `EnumSet`s) and is
+evaluated per request from the roles in the token — no database lookup. The `role_permissions`
+table mirrors it for reporting. Two checks keep them honest:
+- a database-free test parses *every* migration and compares seeded rows with the code
+  (a grant added only in code fails it);
+- an opt-in PostgreSQL test compares what the migrations actually inserted.
+
+The mapping refuses to load (`ExceptionInInitializerError`) if any role is unmapped: a missing
+entry would otherwise silently grant nothing — or, worse, be "fixed" by a default that grants too much.
+
+### 401 vs 403, and middleware order
+- **401 Unauthorized** (really "unauthenticated"): no valid identity → `AuthenticationMiddleware`.
+- **403 Forbidden**: identity known, permission missing → `AuthorizationMiddleware`.
+Order matters: authentication must run first. Reversed, the authorization middleware finds no
+principal and throws `IllegalStateException` (500) — it fails **closed**, never open; a test
+installs them in the wrong order to prove it.
+
+### Contradictions rejected at startup
+A route can't be both public and permission-protected; `Route`'s compact constructor throws,
+so the mistake surfaces when the router is built, not in production traffic.
+
+### Permissions in the token's world
+Permissions derive from the token's roles, so a role change takes effect with the user's next
+access token (≤ 15 minutes) — the same stateless trade-off as in 7D. `/auth/me` computes
+permissions from the *current* database roles, so the UI is accurate immediately.
+
+**Interview questions**
+1. RBAC vs ABAC? *(Role-based: rights via roles. Attribute-based: rules over user/resource/context attributes, e.g. "managers may approve leave in their own station".)*
+2. Why check permissions on the server if the UI hides buttons? *(Anyone can call the API directly; the UI is convenience, the server is the security boundary.)*
