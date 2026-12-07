@@ -1566,3 +1566,47 @@ loads the (tiny) category table once into a `Map<Long, FuelCategory>` per reques
 ### References in request bodies
 A `fuelCategoryId` that doesn't resolve is a field error (422 on `fuelCategoryId`), not a 404:
 the resource being created exists conceptually; one of its inputs is invalid.
+
+---
+
+## Phase 10B — Tank calibration
+
+### `TreeMap` as a lookup table with neighbours
+A calibration chart maps dip (mm) to volume (L). Converting a reading between two rows needs the
+nearest rows below and above: `NavigableMap.floorEntry(k)` and `ceilingEntry(k)`, both O(log n).
+A `HashMap` can't answer "the next key below"; a sorted array with binary search could, but the
+map keeps the code obvious.
+
+**Interview questions**
+1. `floorKey` vs `lowerKey`? *(≤ vs strictly <.)*
+2. Why is `TreeMap` O(log n)? *(Red-black tree: balanced binary search tree.)*
+3. When would you prefer a sorted array? *(Read-only, very large, cache-friendly; `Arrays.binarySearch`.)*
+
+### `BigDecimal` keys: `TreeMap` vs `HashMap`
+`HashMap` uses `equals`/`hashCode`; `BigDecimal.equals` includes the scale, so `100` and `100.0`
+are two different keys. `TreeMap` uses `compareTo`, which ignores scale, so they are one key —
+the right semantics for "the same dip". (The general rule: a sorted collection's comparator
+should be *consistent with equals*; `BigDecimal` is the famous exception, documented in its Javadoc.)
+
+### Linear interpolation, exactly
+`v = v0 + (d − d0)·(v1 − v0) / (d1 − d0)`: subtraction and multiplication are exact with
+`BigDecimal`; only the final division needs a scale (millilitres) and a rounding mode. Rounding
+there is honest — the chart itself approximates the tank's geometry — and dips outside the chart
+are refused rather than extrapolated.
+
+### An always-valid value object
+`CalibrationChart` validates in its constructor (2–2000 points, no duplicate dips, volumes strictly
+increasing) and is immutable (`Collections.unmodifiableNavigableMap`). Code holding a chart never
+re-checks it; an invalid chart cannot exist.
+
+### Replace-the-whole-set under concurrency
+"Delete all rows, insert the new ones" looks atomic inside a transaction but isn't under
+concurrency: in READ COMMITTED, a second transaction's `DELETE` waits for the first, then deletes
+only the rows it saw when its statement started — not the first transaction's new rows. Result:
+duplicate-key errors or a chart mixing two versions. Locking the parent row (`SELECT ... FOR
+UPDATE` on the tank) first serializes replaces; the PostgreSQL test races eight of them and
+requires one intact chart.
+
+### Validation paths into lists
+`Validator.each` reports errors per element (`points[1].dipMm`), so a client can highlight the exact
+row in a 2000-row chart instead of guessing.
