@@ -88,7 +88,7 @@ class RegistrationPostgresTest {
     }
 
     @Test
-    @DisplayName("a registered user can log in against PostgreSQL; the login is audited")
+    @DisplayName("register, log in and call /auth/me against PostgreSQL; anonymous calls are refused")
     void registerThenLogin() throws Exception {
         register("asha.k", "asha@example.in");
 
@@ -102,6 +102,16 @@ class RegistrationPostgresTest {
 
         assertEquals(200, login.statusCode(), login.body());
         assertTrue(login.body().contains("\"accessToken\":\""), login.body());
+        String token = login.body().replaceAll("(?s).*\"accessToken\":\"([^\"]+)\".*", "$1");
+        HttpResponse<String> me = HttpClient.newHttpClient().send(HttpRequest.newBuilder(
+                        URI.create("http://127.0.0.1:" + application.port() + "/api/v1/auth/me"))
+                .header("Authorization", "Bearer " + token).GET().build(), HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> anonymous = HttpClient.newHttpClient().send(HttpRequest.newBuilder(
+                        URI.create("http://127.0.0.1:" + application.port() + "/api/v1/auth/me")).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, me.statusCode(), me.body());
+        assertTrue(me.body().contains("\"username\":\"asha.k\""), me.body());
+        assertEquals(401, anonymous.statusCode());
         var jdbc = application.context().jdbcTemplate();
         assertEquals(1L, jdbc.queryForLong("SELECT count(*) FROM audit_logs WHERE action = 'LOGIN_SUCCEEDED'"));
         assertEquals(1L, jdbc.queryForLong("SELECT count(*) FROM users WHERE last_login_at IS NOT NULL"));
