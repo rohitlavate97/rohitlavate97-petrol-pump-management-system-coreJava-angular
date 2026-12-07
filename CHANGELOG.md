@@ -5,6 +5,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 
 ## [Unreleased]
 
+### Added — Phase 7E: sessions
+- Refresh tokens: 256-bit opaque values, SHA-256 hashes stored, 7-day lifetime, `HttpOnly; Secure; SameSite=Strict` cookie on `/api/v1/auth`.
+- `POST /api/v1/auth/refresh` (rotation; reuse of a rotated token revokes the whole family) and `POST /api/v1/auth/logout` (idempotent 204, clears the cookie); login now sets the cookie.
+- Atomic single-use rotation (`UPDATE ... WHERE revoked_at IS NULL` in one transaction); account re-checked on every refresh.
+- `ServerRequest.cookie`, `ResponseCookie`, `RefreshTokenConfig` (`security.refresh-token-ttl-days`, `security.refresh-cookie-secure`).
+- 26 new unit tests (514 total) and 2 more opt-in PostgreSQL tests (26 total).
+
+### Changed
+- `LoginService.login` returns an `AuthSession` (body + refresh token); `RequestMetadata` carries the User-Agent.
+- Roadmap: 7E split into 7E (sessions) and 7F (passwords & cleanup) — 51 sub-phases.
+
 ### Added — Phase 7D: authentication
 - Routes are authenticated by default; `publicGet`/`publicPost` mark public ones (health, register, login).
 - `AuthenticationMiddleware`: `Authorization: Bearer` verification, `401 UNAUTHENTICATED` / `TOKEN_EXPIRED` with `WWW-Authenticate`; `Controller.principalOf`.

@@ -27,7 +27,8 @@ phase starts; a phase may be split further if it turns out bigger than expected.
 | 7B | Registration | `POST /auth/register`, request validation, friendly conflicts, end-to-end tests | Service orchestration, transactions, error mapping |
 | 7C | Login | JWT config and `JwtService`, temporary lock-out (V3), `POST /auth/login` with equalized failures and hash upgrades | JWT/HMAC, atomic SQL updates, timing side channels |
 | 7D | Authentication | Bearer-token middleware, public vs protected routes, principal in requests, `GET /auth/me` | Route metadata, request attributes |
-| 7E | Token lifecycle | Refresh tokens, logout/revocation, password change and reset | Token rotation, hashing tokens, scheduled cleanup |
+| 7E | Sessions | Refresh tokens (hashed, HttpOnly cookie), rotation with reuse detection, refresh and logout | Opaque tokens, conditional updates, cookies vs XSS/CSRF |
+| 7F | Passwords & cleanup | Password change, forgot/reset with one-time tokens, scheduled cleanup of expired tokens | `ScheduledExecutorService`, one-time tokens, enumeration-safe flows |
 | 8 | Role-based authorization | Permissions, role-permission mapping, authorization middleware, route-level rules | `EnumSet`, annotations, reflection |
 | 9 | Fuel categories | CRUD, activation, soft delete, price history | `BigDecimal`, `Comparator` |
 | 10A | Fuel tanks | Tank CRUD, capacity, thresholds, calibration info | Validation, `TreeMap` (calibration charts) |
@@ -247,16 +248,23 @@ Phase 7 was split again before 7C: 7C (login), 7D (authentication), 7E (token li
 - [x] Health, register and login are public; CORS preflights keep working without a token
 - [x] Unit tests for the middleware and route metadata; HTTP tests for the protected-route flow; opt-in PostgreSQL test
 
-## Phase 7E acceptance criteria (token lifecycle)
+Phase 7E was split before starting: 7E (sessions) and 7F (passwords & cleanup).
 
-- [ ] Refresh tokens: 256-bit random values, only their SHA-256 hash stored, 7-day lifetime, delivered as an `HttpOnly; Secure; SameSite=Strict` cookie scoped to `/api/v1/auth`
-- [ ] `POST /api/v1/auth/refresh` rotates the refresh token and issues a new access token; reuse of a rotated token revokes the whole token family (theft detection)
-- [ ] `POST /api/v1/auth/logout` revokes the current refresh token and clears the cookie (idempotent)
-- [ ] `POST /api/v1/auth/password/change` verifies the current password, applies the policy, and revokes all of the user's refresh tokens
-- [ ] Password reset: `forgot` always answers 200 (no account enumeration) and creates a hashed one-time token (30 min); `reset` consumes it once, applies the policy and revokes sessions; the token is delivered through a pluggable notifier (logged in dev, never in prod)
-- [ ] Refresh checks the account is still active, closing the stateless-token gap at each refresh
-- [ ] Expired tokens cleaned up periodically (`ScheduledExecutorService`, stopped on shutdown)
-- [ ] Everything audited without secrets; unit, HTTP and opt-in PostgreSQL tests (including concurrent refresh with the same token)
+## Phase 7E acceptance criteria (sessions)
+
+- [x] Refresh tokens: 256-bit random values, only their SHA-256 hash stored, 7-day lifetime, delivered as an `HttpOnly; Secure; SameSite=Strict` cookie scoped to `/api/v1/auth`
+- [x] `POST /api/v1/auth/refresh` rotates the refresh token and issues a new access token; reuse of a rotated token revokes the whole token family (theft detection)
+- [x] `POST /api/v1/auth/logout` revokes the session and clears the cookie (idempotent)
+- [x] Refresh checks the account is still active, closing the stateless-token gap at each refresh
+- [x] Everything audited without secrets; unit, HTTP and opt-in PostgreSQL tests (including concurrent refresh with the same token)
+
+## Phase 7F acceptance criteria (passwords & cleanup)
+
+- [ ] `POST /api/v1/auth/password/change` (authenticated) verifies the current password, applies the policy, rejects reusing the current password, and revokes all of the user's sessions
+- [ ] `POST /api/v1/auth/password/forgot` always answers 200 (no account enumeration, comparable timing); for an active account it stores a hashed one-time token (30 min) and hands it to a pluggable notifier (logs a reset link in dev, refuses to start with the logging notifier in prod)
+- [ ] `POST /api/v1/auth/password/reset` consumes the token exactly once (conditional update), applies the policy, clears any lock-out and revokes all sessions
+- [ ] Expired and used tokens are deleted periodically by a `ScheduledExecutorService` started and stopped with the application
+- [ ] Everything audited without secrets; unit, HTTP and opt-in PostgreSQL tests
 
 ## Workflow per task
 

@@ -20,7 +20,8 @@ Legend: ✅ done · 🔄 in progress · ⏳ not started
 | 7B Registration | ✅ | 444 unit tests + 21 PostgreSQL integration tests (opt-in) |
 | 7C Login | ✅ | 470 unit tests + 24 PostgreSQL integration tests (opt-in) |
 | 7D Authentication | ✅ | 488 unit tests + 24 PostgreSQL integration tests (opt-in) |
-| 7E Token lifecycle | ⏳ | Next |
+| 7E Sessions | ✅ | 514 unit tests + 26 PostgreSQL integration tests (opt-in) |
+| 7F Passwords & cleanup | ⏳ | Next |
 | 8 – 28 | ⏳ | See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) |
 
 ## Phase 1A — Backend scaffold & configuration ✅
@@ -319,5 +320,25 @@ the real JJWT and the PostgreSQL tests (`PPMS_TEST_DB_URL`) are the authoritativ
 | `test(auth): extend the full-stack PostgreSQL test to /auth/me` | Opt-in register → login → me |
 | `docs(java): add Phase 7D Core Java concepts` | `docs/CORE_JAVA_CONCEPTS.md` |
 | `docs: update API docs, architecture, README, plan, progress and changelog for Phase 7D` | This file and related docs |
+
+Acceptance criteria: all met.
+
+## Phase 7E — Sessions ✅
+
+Phase 7E was split before starting: 7E (sessions) and 7F (passwords & cleanup).
+
+| Commit | Functionality |
+|--------|---------------|
+| `feat(security): add opaque token generation and hashing` | `OpaqueTokens` + 2 tests |
+| `feat(config): add refresh-token settings` | `RefreshTokenConfig` + 3 tests |
+| `feat(repository): add refresh-token storage with single-use revocation` | `RefreshToken`, repository (JDBC + fake) + 4 tests |
+| `refactor(repository): make refresh-token rotation one atomic operation` | `rotate(...)` replaces two calls (design fix found while testing) |
+| `feat(auth): add refresh-token sessions with rotation and reuse detection` | `RefreshTokenService` + 7 tests (16 concurrent refreshes) |
+| `feat(server): add cookie reading and Set-Cookie support` | `ServerRequest.cookie`, `ResponseCookie` + 5 tests |
+| `feat(auth): add refresh and logout endpoints with an HttpOnly session cookie` | `SessionService`, `SessionController`, `RefreshCookies`, wiring + 1 test |
+| `test(auth): add session end-to-end tests` | 4 HTTP tests |
+| `test(auth): add opt-in PostgreSQL session tests` | 2 opt-in tests + full-stack session flow |
+| `docs(java): add Phase 7E Core Java concepts` | `docs/CORE_JAVA_CONCEPTS.md` |
+| `docs: update plan, API docs, README, architecture, progress and changelog for Phase 7E` | This file and related docs |
 
 Acceptance criteria: all met.

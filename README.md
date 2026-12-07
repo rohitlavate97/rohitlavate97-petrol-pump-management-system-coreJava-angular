@@ -157,6 +157,8 @@ Resolution order (later wins): properties file → `PPMS_*` environment variable
 | `security.access-token-ttl-minutes` | `PPMS_SECURITY_ACCESS_TOKEN_TTL_MINUTES` | `15` | Access-token lifetime (1–60) |
 | `security.login.max-failed-attempts` | `PPMS_SECURITY_LOGIN_MAX_FAILED_ATTEMPTS` | `5` | Wrong passwords before a temporary lock-out |
 | `security.login.lockout-minutes` | `PPMS_SECURITY_LOGIN_LOCKOUT_MINUTES` | `15` | Lock-out duration |
+| `security.refresh-token-ttl-days` | `PPMS_SECURITY_REFRESH_TOKEN_TTL_DAYS` | `7` | Session lifetime without activity (1–90) |
+| `security.refresh-cookie-secure` | `PPMS_SECURITY_REFRESH_COOKIE_SECURE` | `true` | `Secure` cookie flag; set `false` only for `http://localhost` (refused in prod) |
 | `cors.allowed-origins` | `PPMS_CORS_ALLOWED_ORIGINS` | `http://localhost:4200` | Comma-separated browser origins allowed to call the API |
 | `cors.allow-credentials` | `PPMS_CORS_ALLOW_CREDENTIALS` | `true` | Allow cookies cross-origin (`*` origin then forbidden) |
 | `cors.max-age-seconds` | `PPMS_CORS_MAX_AGE_SECONDS` | `3600` | Preflight cache duration |

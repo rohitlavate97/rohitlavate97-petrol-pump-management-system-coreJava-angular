@@ -329,9 +329,9 @@ Docker health checks take the instance out of rotation. Any other method → `40
 | Method | Path | Description | Access |
 |--------|------|-------------|--------|
 | POST | `/auth/register` ✅ | Customer self-registration (7B) | Public |
-| POST | `/auth/login` ✅ | Issue access token (7C); refresh cookie added in 7E | Public |
-| POST | `/auth/refresh` | Rotate refresh token, new access token | Public (cookie) |
-| POST | `/auth/logout` | Revoke refresh token | Any authenticated |
+| POST | `/auth/login` ✅ | Access token (7C) + refresh cookie (7E) | Public |
+| POST | `/auth/refresh` ✅ | Rotate refresh cookie, new access token (7E) | Public (cookie) |
+| POST | `/auth/logout` ✅ | End the session, clear the cookie (7E) | Public (cookie) |
 | GET | `/auth/me` ✅ | Current user's profile (7D; permissions added in 8) | Any authenticated |
 | POST | `/auth/password/change` | Change own password | Any authenticated |
 | POST | `/auth/password/forgot` | Start reset; always returns 200 | Public |
@@ -442,6 +442,28 @@ account is disabled, locked by an administrator or deleted (`401 UNAUTHENTICATED
 ```bash
 curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/v1/auth/me
 ```
+
+#### Sessions: refresh cookie, `POST /auth/refresh`, `POST /auth/logout` (Phase 7E)
+
+Login also sets the refresh token as a cookie — it never appears in a response body:
+
+```
+Set-Cookie: ppms_refresh=<43 chars>; Path=/api/v1/auth; Max-Age=604800; HttpOnly; Secure; SameSite=Strict
+```
+
+| Endpoint | Request | Response |
+|----------|---------|----------|
+| `POST /api/v1/auth/refresh` | Cookie only (no body, no `Authorization`) | `200` with the same body as login and a **new** cookie (the old one is now invalid); `401 UNAUTHENTICATED` if the cookie is missing, unknown, expired, revoked or the account is no longer active |
+| `POST /api/v1/auth/logout` | Cookie only | Always `204`; revokes the session if there is one and clears the cookie (`Max-Age=0`) |
+
+Client contract:
+- Keep the access token in memory; on `401 TOKEN_EXPIRED` call `/auth/refresh` once, then retry.
+- Browsers send the cookie automatically to `/api/v1/auth/*` (with `credentials: 'include'` /
+  `withCredentials: true` for cross-origin calls; CORS already allows credentials for configured origins).
+- Refresh tokens are **single use**. Presenting an old one again — e.g. a stolen copy — ends the
+  whole session for everyone holding it (`REFRESH_TOKEN_REUSE` audit). Serialize refreshes: two
+  simultaneous refreshes with the same cookie also end the session.
+- Sessions last 7 days without activity (`security.refresh-token-ttl-days`); each refresh restarts the 7 days.
 
 ### Users and roles — Phase 8
 

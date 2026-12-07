@@ -392,7 +392,7 @@ petrol-pump-management-system/
 │       │   │   │                 CorsMiddleware ✔ (3B),
 │       │   │   │                 AuthenticationMiddleware (7B), AuthorizationMiddleware (8),
 │       │   │   │                 RateLimitMiddleware (26)
-│       │   │   ├── controller/   Controller ✔, health/ ✔ (5A), auth/ ✔ (7B), fuel/, tank/, dispenser/, purchase/, sale/,
+│       │   │   ├── controller/   Controller ✔, health/ ✔ (5A), auth/ ✔ (7B–7E: Auth, Session), fuel/, tank/, dispenser/, purchase/, sale/,
 │       │   │   │                 employee/, attendance/, leave/, feedback/, expense/,
 │       │   │   │                 dashboard/, report/
 │       │   │   ├── service/      health/ ✔ (5A), auth/ ✔, audit/ ✔, RequestMetadata ✔ (7B), user/ ✔ (7D); ...
@@ -411,7 +411,7 @@ petrol-pump-management-system/
 │       │   │   │                 DuplicateResource, BusinessRule, Unauthenticated, TokenExpired,
 │       │   │   │                 AccessDenied, Validation, PayloadTooLarge, NotImplemented
 │       │   │   ├── security/     PasswordHasher ✔, PasswordPolicy ✔ (7A); JwtService ✔, AuthenticatedUser ✔ (7C);
-│       │   │   │                 RefreshTokenService (7E)
+│       │   │   │                 OpaqueTokens ✔ (7E)
 │       │   │   ├── util/         EnumParser ✔, JsonCodec ✔ (4A), DateTimeUtils
 │       │   │   ├── enums/        Environment ✔, ExecutorType ✔, RoleCode ✔, UserStatus ✔, Permission, SaleStatus,
 │       │   │   │                 PaymentMethod, LeaveStatus, ...
