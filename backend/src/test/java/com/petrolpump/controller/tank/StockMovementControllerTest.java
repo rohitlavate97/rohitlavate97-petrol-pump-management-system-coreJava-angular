@@ -1,5 +1,8 @@
 package com.petrolpump.controller.tank;
 
+import com.petrolpump.dto.tank.FuelTankResponse;
+import com.petrolpump.dto.tank.StockAdjustmentResponse;
+import com.petrolpump.dto.tank.StockMovementRequests;
 import com.petrolpump.dto.tank.StockMovementResponse;
 import com.petrolpump.enums.Permission;
 import com.petrolpump.enums.RoleCode;
@@ -18,6 +21,7 @@ import com.petrolpump.server.RouteMatch;
 import com.petrolpump.server.Router;
 import com.petrolpump.server.ServerRequest;
 import com.petrolpump.server.ServerResponse;
+import com.petrolpump.service.RequestMetadata;
 import com.petrolpump.service.tank.StockMovementService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -40,6 +44,11 @@ class StockMovementControllerTest {
     static final AuthenticatedUser MANAGER = new AuthenticatedUser(9, "asha.k", Set.of(RoleCode.MANAGER));
     static final StockMovementResponse LOSS = new StockMovementResponse(12, 4, "ADJUSTMENT_LOSS", new BigDecimal("-12.500"),
             new BigDecimal("4987.500"), "Evaporation loss", 9L, Instant.parse("2026-11-30T04:30:00Z"));
+
+    static final RequestMetadata METADATA = new RequestMetadata(null, "127.0.0.1", null);
+    static final FuelTankResponse T1 = new FuelTankResponse(4, "T1", 3, "PETROL", "Petrol", new BigDecimal("20000.000"),
+            new BigDecimal("4987.500"), new BigDecimal("2000.000"), new BigDecimal("24.9"), false, "ACTIVE",
+            Instant.parse("2026-11-30T04:30:00Z"), Instant.parse("2026-11-30T04:30:00Z"));
 
     private StockMovementService service;
     private Router router;
@@ -69,10 +78,44 @@ class StockMovementControllerTest {
     }
 
     @Test
-    @DisplayName("the ledger is read with TANK_READ")
+    @DisplayName("the ledger is read with TANK_READ; adjusting needs STOCK_ADJUST")
     void permissions() {
         assertEquals(Permission.TANK_READ, permission(HttpMethod.GET, "/api/v1/fuel-tanks/4/stock-movements"));
         assertEquals(Permission.TANK_READ, permission(HttpMethod.GET, "/api/v1/fuel-tanks/4/stock-movements/12"));
+        assertEquals(Permission.STOCK_ADJUST, permission(HttpMethod.POST, "/api/v1/fuel-tanks/4/stock-adjustments"));
+    }
+
+    @Test
+    @DisplayName("adjust: 201 with Location of the new ledger row; the quantity arrives exactly")
+    void adjust() {
+        StockMovementRequests.Adjust request = new StockMovementRequests.Adjust("LOSS", new BigDecimal("12.5"), "Evaporation loss");
+        when(service.adjust(MANAGER, 4, request, METADATA)).thenReturn(new StockAdjustmentResponse(LOSS, T1));
+
+        ServerResponse response = call("POST", "/api/v1/fuel-tanks/4/stock-adjustments",
+                "{\"direction\":\"LOSS\",\"quantityLitres\":12.5,\"reason\":\"Evaporation loss\"}");
+
+        assertEquals(201, response.status());
+        assertEquals("/api/v1/fuel-tanks/4/stock-movements/12", response.headers().get("Location"));
+    }
+
+    @Test
+    @DisplayName("invalid adjustments are 422 before the service runs")
+    void adjustValidation() {
+        for (String body : new String[] {
+                "{\"direction\":\"loss\",\"quantityLitres\":1,\"reason\":\"Evaporation\"}",
+                "{\"direction\":\"SALE\",\"quantityLitres\":1,\"reason\":\"Evaporation\"}",
+                "{\"direction\":null,\"quantityLitres\":1,\"reason\":\"Evaporation\"}",
+                "{\"direction\":\"LOSS\",\"quantityLitres\":0,\"reason\":\"Evaporation\"}",
+                "{\"direction\":\"LOSS\",\"quantityLitres\":-5,\"reason\":\"Evaporation\"}",
+                "{\"direction\":\"LOSS\",\"quantityLitres\":1.0001,\"reason\":\"Evaporation\"}",
+                "{\"direction\":\"LOSS\",\"quantityLitres\":null,\"reason\":\"Evaporation\"}",
+                "{\"direction\":\"LOSS\",\"quantityLitres\":1,\"reason\":null}",
+                "{\"direction\":\"LOSS\",\"quantityLitres\":1,\"reason\":\"   \"}",
+                "{\"direction\":\"LOSS\",\"quantityLitres\":1,\"reason\":\"  ok  \"}",
+                "{\"direction\":\"LOSS\",\"quantityLitres\":1,\"reason\":\"" + "x".repeat(256) + "\"}"}) {
+            assertEquals(422, call("POST", "/api/v1/fuel-tanks/4/stock-adjustments", body).status(), body);
+        }
+        verifyNoInteractions(service);
     }
 
     @Test

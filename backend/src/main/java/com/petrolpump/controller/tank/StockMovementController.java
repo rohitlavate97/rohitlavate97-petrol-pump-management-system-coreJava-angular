@@ -3,6 +3,8 @@ package com.petrolpump.controller.tank;
 import com.petrolpump.controller.Controller;
 import com.petrolpump.controller.QueryParams;
 import com.petrolpump.dto.PageResponse;
+import com.petrolpump.dto.tank.StockAdjustmentResponse;
+import com.petrolpump.dto.tank.StockMovementRequests;
 import com.petrolpump.enums.Permission;
 import com.petrolpump.enums.StockMovementType;
 import com.petrolpump.repository.tank.StockLedgerRepository;
@@ -10,6 +12,7 @@ import com.petrolpump.server.Router;
 import com.petrolpump.server.ServerRequest;
 import com.petrolpump.server.ServerResponse;
 import com.petrolpump.service.tank.StockMovementService;
+import com.petrolpump.validation.tank.StockMovementValidators;
 
 import java.util.Objects;
 
@@ -18,6 +21,7 @@ public final class StockMovementController implements Controller {
 
     public static final String MOVEMENTS = FuelTankController.TANK + "/stock-movements";
     public static final String MOVEMENT = MOVEMENTS + "/{movementId}";
+    public static final String ADJUSTMENTS = FuelTankController.TANK + "/stock-adjustments";
 
     private final StockMovementService service;
 
@@ -29,6 +33,19 @@ public final class StockMovementController implements Controller {
     public void registerRoutes(Router.Builder routes) {
         routes.get(MOVEMENTS, Permission.TANK_READ, this::movements);
         routes.get(MOVEMENT, Permission.TANK_READ, this::movement);
+        routes.post(ADJUSTMENTS, Permission.STOCK_ADJUST, this::adjust);
+    }
+
+    /**
+     * {@code POST /fuel-tanks/{id}/stock-adjustments} with {@code {"direction":"LOSS","quantityLitres":12.5,"reason":"..."}}:
+     * 201 with the ledger row and the tank afterwards; Location points at the new ledger row.
+     */
+    ServerResponse adjust(ServerRequest request) {
+        long tankId = request.pathParamAsId("id");
+        StockMovementRequests.Adjust body = request.bodyAs(StockMovementRequests.Adjust.class, StockMovementValidators.ADJUST);
+        StockAdjustmentResponse adjusted = service.adjust(Controller.principalOf(request), tankId, body, Controller.metadataOf(request));
+        return ServerResponse.created("Stock adjusted", adjusted,
+                FuelTankController.TANKS + "/" + tankId + "/stock-movements/" + adjusted.movement().id());
     }
 
     /**
