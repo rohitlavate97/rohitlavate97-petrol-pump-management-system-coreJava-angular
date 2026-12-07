@@ -32,4 +32,15 @@ public interface RefreshTokenRepository {
 
     /** Revokes every still-active token of a family. @return how many were revoked */
     int revokeFamily(UUID familyId, Instant now);
+
+    /** Revokes every still-active token of a user - all sessions on all devices. */
+    int revokeAllForUser(long userId, Instant now);
+
+    /**
+     * Deletes tokens that expired before {@code cutoff}. Expired tokens can't be used or reused,
+     * so keeping them adds nothing but table size.
+     *
+     * @return rows deleted
+     */
+    int deleteExpired(Instant cutoff);
 }

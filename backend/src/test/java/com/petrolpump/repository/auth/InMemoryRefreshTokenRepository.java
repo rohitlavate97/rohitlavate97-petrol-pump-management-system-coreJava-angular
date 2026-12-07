@@ -64,6 +64,25 @@ public final class InMemoryRefreshTokenRepository implements RefreshTokenReposit
         return count[0];
     }
 
+    @Override
+    public synchronized int revokeAllForUser(long userId, Instant now) {
+        int count = 0;
+        for (RefreshToken row : List.copyOf(rows.values())) {
+            if (row.userId() == userId && !row.isRevoked()) {
+                rows.put(row.id(), revoked(row, now));
+                count++;
+            }
+        }
+        return count;
+    }
+
+    @Override
+    public synchronized int deleteExpired(Instant cutoff) {
+        int before = rows.size();
+        rows.values().removeIf(row -> row.expiresAt().isBefore(cutoff));
+        return before - rows.size();
+    }
+
     private static RefreshToken revoked(RefreshToken row, Instant now) {
         return new RefreshToken(row.id(), row.userId(), row.tokenHash(), row.familyId(), row.expiresAt(), now,
                 row.replacedById(), row.createdAt());

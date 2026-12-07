@@ -98,4 +98,26 @@ class RefreshTokenRepositoryTest {
         assertEquals(255, JdbcRefreshTokenRepository.truncate("x".repeat(400), 255).length());
         assertEquals("ok", JdbcRefreshTokenRepository.truncate("ok", 255));
     }
+
+    @Test
+    @DisplayName("revokeAllForUser ends every session of that user only")
+    void revokeAllForUser() {
+        insert(UUID.randomUUID(), "1".repeat(64));
+        insert(UUID.randomUUID(), "2".repeat(64));
+        long other = tokens.insert(new RefreshTokenRepository.NewRefreshToken(8, "3".repeat(64), UUID.randomUUID(),
+                NOW.plusSeconds(3600), null, null, NOW));
+
+        assertEquals(2, tokens.revokeAllForUser(7, NOW));
+        assertFalse(tokens.all().stream().filter(row -> row.id() == other).findFirst().orElseThrow().isRevoked());
+    }
+
+    @Test
+    @DisplayName("deleteExpired removes only tokens that expired before the cutoff")
+    void deleteExpired() {
+        insert(UUID.randomUUID(), "4".repeat(64));   // expires NOW + 1h
+
+        assertEquals(0, tokens.deleteExpired(NOW.plusSeconds(3600)));
+        assertEquals(1, tokens.deleteExpired(NOW.plusSeconds(3601)));
+        assertEquals(0, tokens.all().size());
+    }
 }

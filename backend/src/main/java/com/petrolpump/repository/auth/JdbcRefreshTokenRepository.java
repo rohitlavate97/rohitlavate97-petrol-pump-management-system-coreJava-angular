@@ -67,6 +67,21 @@ public final class JdbcRefreshTokenRepository implements RefreshTokenRepository 
                 now, familyId);
     }
 
+    @Override
+    public int revokeAllForUser(long userId, Instant now) {
+        return jdbc.update("UPDATE refresh_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL", now, userId);
+    }
+
+    @Override
+    public int deleteExpired(Instant cutoff) {
+        // replaced_by_id references other rows of the same family; clear links into the doomed rows
+        // first so the delete can't hit the self-referencing foreign key.
+        jdbc.update("""
+                UPDATE refresh_tokens SET replaced_by_id = NULL
+                 WHERE replaced_by_id IN (SELECT id FROM refresh_tokens WHERE expires_at < ?)""", cutoff);
+        return jdbc.update("DELETE FROM refresh_tokens WHERE expires_at < ?", cutoff);
+    }
+
     /** User-Agent headers can be arbitrarily long; the column is VARCHAR(255). */
     static String truncate(String value, int max) {
         return value == null || value.length() <= max ? value : value.substring(0, max);
