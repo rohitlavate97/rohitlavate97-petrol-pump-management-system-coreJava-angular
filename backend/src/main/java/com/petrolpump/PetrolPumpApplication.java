@@ -57,6 +57,8 @@ public final class PetrolPumpApplication {
         log.info("Server configuration: {}", context.serverConfig());
         try {
             context.httpServer().start();
+            // Background work starts only once the application actually serves requests.
+            context.scheduledTasks().start();
         } catch (RuntimeException e) {
             state.set(State.STOPPED);
             context.close();

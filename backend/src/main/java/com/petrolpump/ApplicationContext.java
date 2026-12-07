@@ -17,8 +17,11 @@ import com.petrolpump.controller.health.HealthController;
 import com.petrolpump.database.Database;
 import com.petrolpump.database.DatabaseFactory;
 import com.petrolpump.database.PostgresDatabaseFactory;
+import com.petrolpump.exception.ConfigurationException;
 import com.petrolpump.middleware.AuthenticationMiddleware;
 import com.petrolpump.middleware.CorsMiddleware;
+import com.petrolpump.middleware.RequestContextMiddleware;
+import com.petrolpump.middleware.SecurityHeadersMiddleware;
 import com.petrolpump.repository.audit.JdbcAuditLogger;
 import com.petrolpump.repository.auth.JdbcPasswordResetTokenRepository;
 import com.petrolpump.repository.auth.JdbcRefreshTokenRepository;
@@ -26,9 +29,14 @@ import com.petrolpump.repository.jdbc.JdbcTemplate;
 import com.petrolpump.repository.jdbc.TransactionManager;
 import com.petrolpump.repository.user.JdbcUserRepository;
 import com.petrolpump.repository.user.UserRepository;
-import com.petrolpump.security.PasswordHasher;
+import com.petrolpump.scheduling.ScheduledTasks;
+import com.petrolpump.scheduling.TokenCleanupJob;
 import com.petrolpump.security.JwtService;
+import com.petrolpump.security.PasswordHasher;
 import com.petrolpump.security.PasswordPolicy;
+import com.petrolpump.server.HttpPipeline;
+import com.petrolpump.server.HttpServerApplication;
+import com.petrolpump.server.Router;
 import com.petrolpump.service.audit.AuditLogger;
 import com.petrolpump.service.auth.DefaultLoginService;
 import com.petrolpump.service.auth.DefaultRegistrationService;
@@ -36,20 +44,15 @@ import com.petrolpump.service.auth.LoginService;
 import com.petrolpump.service.auth.PasswordResetNotifier;
 import com.petrolpump.service.auth.PasswordService;
 import com.petrolpump.service.auth.RefreshTokenService;
-import com.petrolpump.service.auth.SessionService;
 import com.petrolpump.service.auth.RegistrationService;
-import com.petrolpump.middleware.RequestContextMiddleware;
-import com.petrolpump.middleware.SecurityHeadersMiddleware;
-import com.petrolpump.server.HttpPipeline;
-import com.petrolpump.server.HttpServerApplication;
-import com.petrolpump.server.Router;
+import com.petrolpump.service.auth.SessionService;
 import com.petrolpump.service.health.DatabaseHealthIndicator;
-import com.petrolpump.service.user.DefaultUserProfileService;
-import com.petrolpump.service.user.UserProfileService;
 import com.petrolpump.service.health.DefaultHealthService;
 import com.petrolpump.service.health.DiskSpaceHealthIndicator;
 import com.petrolpump.service.health.HealthIndicator;
 import com.petrolpump.service.health.HealthService;
+import com.petrolpump.service.user.DefaultUserProfileService;
+import com.petrolpump.service.user.UserProfileService;
 import com.petrolpump.util.JsonCodec;
 import com.petrolpump.validation.auth.RegisterRequestValidator;
 import org.slf4j.Logger;
@@ -57,6 +60,7 @@ import org.slf4j.LoggerFactory;
 
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.List;
@@ -105,6 +109,7 @@ public final class ApplicationContext implements AutoCloseable {
     private final JwtService jwtService;
     private final SessionService sessionService;
     private final PasswordService passwordService;
+    private final ScheduledTasks scheduledTasks;
     private final LoginService loginService;
     private final UserProfileService userProfileService;
     private final Clock clock;
@@ -167,6 +172,10 @@ public final class ApplicationContext implements AutoCloseable {
             this.passwordService = new PasswordService(userRepository, refreshTokens, resetTokens, passwordHasher,
                     passwordPolicy, PasswordResetNotifier.from(passwordResetConfig), passwordResetConfig,
                     transactionManager, auditLogger, clock);
+
+            // 4. Background tasks: created here, started by the application after the HTTP server.
+            this.scheduledTasks = manage(new ScheduledTasks(List.of(new ScheduledTasks.Task("token-cleanup",
+                    new TokenCleanupJob(refreshTokens, resetTokens, clock), tokenCleanupInterval(properties)))));
             this.healthService = new DefaultHealthService(applicationInfo, clock, healthIndicators(database));
 
             // 4. Web layer.
@@ -185,6 +194,14 @@ public final class ApplicationContext implements AutoCloseable {
             throw e;
         }
         log.debug("Application context ready: {} controllers, {} routes", controllers.size(), router.routes().size());
+    }
+
+    private static Duration tokenCleanupInterval(ApplicationProperties properties) {
+        int minutes = properties.getInt("maintenance.token-cleanup-interval-minutes", 60);
+        if (minutes < 1 || minutes > 1440) {
+            throw new ConfigurationException("maintenance.token-cleanup-interval-minutes must be between 1 and 1440");
+        }
+        return Duration.ofMinutes(minutes);
     }
 
     private static List<HealthIndicator> healthIndicators(Database database) {
@@ -307,6 +324,10 @@ public final class ApplicationContext implements AutoCloseable {
 
     public JwtService jwtService() {
         return jwtService;
+    }
+
+    public ScheduledTasks scheduledTasks() {
+        return scheduledTasks;
     }
 
     public PasswordService passwordService() {

@@ -4,6 +4,7 @@ import com.petrolpump.config.ApplicationProperties;
 import com.petrolpump.controller.health.HealthController;
 import com.petrolpump.database.DatabaseFactory;
 import com.petrolpump.repository.user.JdbcUserRepository;
+import com.petrolpump.scheduling.ScheduledTasks;
 import com.petrolpump.database.TestDatabases;
 import com.petrolpump.exception.ConfigurationException;
 import com.petrolpump.exception.DatabaseStartupException;
@@ -72,6 +73,7 @@ class ApplicationContextTest {
         assertFalse(routeOf(context, HttpMethod.POST, "/api/v1/auth/password/change").isPublic());
         assertTrue(routeOf(context, HttpMethod.POST, "/api/v1/auth/password/forgot").isPublic());
         assertTrue(routeOf(context, HttpMethod.POST, "/api/v1/auth/password/reset").isPublic());
+        assertInstanceOf(ScheduledTasks.class, context.scheduledTasks());
     }
 
     private static Route routeOf(ApplicationContext context, HttpMethod method, String path) {
@@ -151,5 +153,15 @@ class ApplicationContextTest {
         assertEquals(List.of("first"), closed);
         assertEquals("third failed", failure.getCause().getMessage());
         assertEquals("second failed", failure.getSuppressed()[0].getMessage());
+    }
+
+    @Test
+    @DisplayName("the token cleanup interval is validated")
+    void cleanupInterval() {
+        Map<String, String> properties = PetrolPumpApplicationTest.testProperties(0);
+        properties.put("maintenance.token-cleanup-interval-minutes", "0");
+
+        assertThrows(ConfigurationException.class,
+                () -> new ApplicationContext(ApplicationProperties.of(properties), CLOCK, TestDatabases.healthy()));
     }
 }
