@@ -3,6 +3,7 @@ package com.petrolpump;
 import com.petrolpump.config.ApplicationProperties;
 import com.petrolpump.controller.health.HealthController;
 import com.petrolpump.database.DatabaseFactory;
+import com.petrolpump.repository.user.JdbcUserRepository;
 import com.petrolpump.database.TestDatabases;
 import com.petrolpump.exception.ConfigurationException;
 import com.petrolpump.exception.DatabaseStartupException;
@@ -56,6 +57,10 @@ class ApplicationContextTest {
         assertEquals("jdbc:postgresql://localhost:5432/ppms_test", context.databaseConfig().url());
         assertSame(context.jdbcTemplate(), context.jdbcTemplate());
         assertFalse(context.transactionManager().isActive());
+        assertEquals(4, context.securityConfig().bcryptCost());
+        assertTrue(context.passwordHasher().hash("tanker arrives every tuesday").startsWith("$2a$04$"));
+        assertTrue(context.passwordPolicy().check("tanker arrives every tuesday", "asha", null).isEmpty());
+        assertInstanceOf(JdbcUserRepository.class, context.userRepository());
     }
 
     @Test

@@ -4,6 +4,7 @@ import com.petrolpump.config.ApplicationInfo;
 import com.petrolpump.config.ApplicationProperties;
 import com.petrolpump.config.CorsConfig;
 import com.petrolpump.config.DatabaseConfig;
+import com.petrolpump.config.SecurityConfig;
 import com.petrolpump.config.ServerConfig;
 import com.petrolpump.controller.Controller;
 import com.petrolpump.controller.health.HealthController;
@@ -13,6 +14,10 @@ import com.petrolpump.database.PostgresDatabaseFactory;
 import com.petrolpump.middleware.CorsMiddleware;
 import com.petrolpump.repository.jdbc.JdbcTemplate;
 import com.petrolpump.repository.jdbc.TransactionManager;
+import com.petrolpump.repository.user.JdbcUserRepository;
+import com.petrolpump.repository.user.UserRepository;
+import com.petrolpump.security.PasswordHasher;
+import com.petrolpump.security.PasswordPolicy;
 import com.petrolpump.middleware.RequestContextMiddleware;
 import com.petrolpump.middleware.SecurityHeadersMiddleware;
 import com.petrolpump.server.HttpPipeline;
@@ -63,9 +68,13 @@ public final class ApplicationContext implements AutoCloseable {
     private final ServerConfig serverConfig;
     private final CorsConfig corsConfig;
     private final DatabaseConfig databaseConfig;
+    private final SecurityConfig securityConfig;
     private final Database database;
     private final TransactionManager transactionManager;
     private final JdbcTemplate jdbcTemplate;
+    private final PasswordHasher passwordHasher;
+    private final PasswordPolicy passwordPolicy;
+    private final UserRepository userRepository;
     private final Clock clock;
     private final JsonCodec jsonCodec;
     private final HealthService healthService;
@@ -94,6 +103,7 @@ public final class ApplicationContext implements AutoCloseable {
             this.serverConfig = ServerConfig.from(properties);
             this.corsConfig = CorsConfig.from(properties);
             this.databaseConfig = DatabaseConfig.from(properties);
+            this.securityConfig = SecurityConfig.from(properties, applicationInfo.environment());
 
             // 2. Infrastructure shared by everything below.
             this.clock = Objects.requireNonNull(clock, "clock");
@@ -104,8 +114,11 @@ public final class ApplicationContext implements AutoCloseable {
             // join a transaction a service has started on the same thread.
             this.transactionManager = new TransactionManager(database.dataSource());
             this.jdbcTemplate = new JdbcTemplate(transactionManager);
+            this.passwordHasher = new PasswordHasher(securityConfig.bcryptCost());
+            this.passwordPolicy = new PasswordPolicy();
 
-            // 3. Repositories and services (Phase 6B onwards: repositories over database.dataSource()).
+            // 3. Repositories and services.
+            this.userRepository = new JdbcUserRepository(jdbcTemplate, transactionManager, clock);
             this.healthService = new DefaultHealthService(applicationInfo, clock, healthIndicators(database));
 
             // 4. Web layer.
@@ -210,6 +223,22 @@ public final class ApplicationContext implements AutoCloseable {
 
     public Database database() {
         return database;
+    }
+
+    public SecurityConfig securityConfig() {
+        return securityConfig;
+    }
+
+    public PasswordHasher passwordHasher() {
+        return passwordHasher;
+    }
+
+    public PasswordPolicy passwordPolicy() {
+        return passwordPolicy;
+    }
+
+    public UserRepository userRepository() {
+        return userRepository;
     }
 
     public TransactionManager transactionManager() {

@@ -37,7 +37,8 @@ class PetrolPumpApplicationTest {
         properties.putAll(Map.of(
                 "db.url", "jdbc:postgresql://localhost:5432/ppms_test",
                 "db.username", "ppms",
-                "db.password", "test-password"));
+                "db.password", "test-password",
+                "security.bcrypt-cost", "4"));
         return properties;
     }
 
@@ -119,6 +120,7 @@ class PetrolPumpApplicationTest {
     void fromProperties() {
         Map<String, String> properties = testProperties(9090);
         properties.put("app.environment", "prod");
+        properties.put("security.bcrypt-cost", "12");   // production refuses the fast test cost
 
         PetrolPumpApplication app = new PetrolPumpApplication(
                 new ApplicationContext(ApplicationProperties.of(properties), Clock.systemUTC(), TestDatabases.healthy()));
