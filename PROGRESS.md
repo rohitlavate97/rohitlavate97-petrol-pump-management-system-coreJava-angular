@@ -22,7 +22,8 @@ Legend: ✅ done · 🔄 in progress · ⏳ not started
 | 7D Authentication | ✅ | 488 unit tests + 24 PostgreSQL integration tests (opt-in) |
 | 7E Sessions | ✅ | 514 unit tests + 26 PostgreSQL integration tests (opt-in) |
 | 7F Passwords & cleanup | ✅ | 540 unit tests + 30 PostgreSQL integration tests (opt-in) |
-| 8 Role-based authorization | ⏳ | Next (to be split) |
+| 8A Permissions & authorization | ✅ | 557 unit tests + 31 PostgreSQL integration tests (opt-in) |
+| 8B User administration | ⏳ | Next |
 | 9 – 28 | ⏳ | See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) |
 
 ## Phase 1A — Backend scaffold & configuration ✅
@@ -361,3 +362,20 @@ Acceptance criteria: all met.
 | `docs: update API docs, README, architecture, plan, progress and changelog for Phase 7F` | This file and related docs |
 
 Acceptance criteria: all met. **Phase 7 (authentication) is complete.**
+
+## Phase 8A — Permissions & authorization ✅
+
+Phase 8 was split before starting: 8A (permissions & authorization) and 8B (user administration).
+
+| Commit | Functionality |
+|--------|---------------|
+| `feat(security): add permissions and the role-permission mapping` | `Permission`, `RolePermissions` + 5 tests |
+| `feat(db): seed identity permissions and role mapping (V4)` | `V4__seed_permissions.sql` + 2 sync tests (mutation-checked) |
+| `feat(server): let routes require a permission` | `Route.permission`, builder overloads + 4 tests |
+| `feat(middleware): add permission-based authorization middleware` | `AuthorizationMiddleware` + 5 tests |
+| `feat(auth): enforce permissions and return them from /auth/me` | Pipeline wiring, `CurrentUserResponse` + 1 test |
+| `test(auth): cover authorization end to end and the seeded mapping` | HTTP assertion + 1 opt-in test |
+| `docs(java): add Phase 8A Core Java concepts` | `docs/CORE_JAVA_CONCEPTS.md` |
+| `docs: update plan, API docs, database design, architecture, progress and changelog for Phase 8A` | This file and related docs |
+
+Acceptance criteria: all met.

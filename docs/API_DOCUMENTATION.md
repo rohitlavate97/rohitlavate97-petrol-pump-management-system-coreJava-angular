@@ -432,11 +432,30 @@ token.
 | No `Authorization` header, wrong scheme (`Basic ...`), malformed or forged token | `401 UNAUTHENTICATED`, `WWW-Authenticate: Bearer` |
 | Token expired | `401 TOKEN_EXPIRED`, `WWW-Authenticate: Bearer` — refresh and retry (7E) |
 | Unknown path | `404` (routing runs before authentication) |
+| Authenticated, but the route requires a permission the user's roles don't grant | `403 ACCESS_DENIED` (since 8A) |
 
-#### `GET /api/v1/auth/me` (Phase 7D)
+Permissions per role (Phase 8A; modules add more):
 
-Authenticated. Returns the caller's current profile, read fresh from the database
-(`Cache-Control: no-store`). A token that is still valid stops working here as soon as the
+| Permission | SUPER_ADMIN | ADMIN | MANAGER | EMPLOYEE | CUSTOMER |
+|------------|:-:|:-:|:-:|:-:|:-:|
+| `USER_READ` | ✓ | ✓ | ✓ | | |
+| `USER_MANAGE` | ✓ | ✓ | | | |
+| `PRIVILEGED_ROLE_ASSIGN` | ✓ | | | | |
+| `AUDIT_READ` | ✓ | ✓ | | | |
+
+A role change takes effect with the user's next access token (at most 15 minutes).
+
+#### `GET /api/v1/auth/me` (Phase 7D; permissions since 8A)
+
+Authenticated. Returns the caller's current profile and permissions, read fresh from the database
+(`Cache-Control: no-store`):
+
+```json
+{ "user": { "id": 1, "username": "asha.k", "...": "...", "roles": ["MANAGER"] },
+  "permissions": ["USER_READ"] }
+```
+
+Use `permissions` to show or hide actions in the UI; the server checks every request regardless. A token that is still valid stops working here as soon as the
 account is disabled, locked by an administrator or deleted (`401 UNAUTHENTICATED`).
 
 ```bash

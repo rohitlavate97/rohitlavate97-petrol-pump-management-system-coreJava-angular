@@ -5,6 +5,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 
 ## [Unreleased]
 
+### Added — Phase 8A: permissions & authorization
+- `Permission` (`USER_READ`, `USER_MANAGE`, `PRIVILEGED_ROLE_ASSIGN`, `AUDIT_READ`) and `RolePermissions`; `V4__seed_permissions.sql` mirroring the mapping (sync-tested).
+- Per-route permissions (`Router.Builder.get(path, permission, handler)` etc.) and `AuthorizationMiddleware` (`403 ACCESS_DENIED`).
+- 17 new unit tests (557 total) and 1 more opt-in PostgreSQL test (31 total).
+
+### Changed
+- `GET /api/v1/auth/me` returns `{user, permissions}` instead of the bare profile.
+- Roadmap: Phase 8 split into 8A and 8B (52 sub-phases).
+
 ### Added — Phase 7F: passwords & cleanup
 - `POST /api/v1/auth/password/change` (authenticated; ends all sessions), `.../forgot` (always 200, enumeration-safe), `.../reset` (one-time 30-minute token; policy checked before the token is consumed; lifts lock-outs; ends all sessions).
 - `PasswordResetTokenRepository`, `PasswordResetConfig` (`security.password-reset.*`), pluggable `PasswordResetNotifier` (`disabled` / `log`, the latter refused in production).

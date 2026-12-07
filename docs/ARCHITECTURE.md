@@ -227,8 +227,8 @@ Step by step:
    1. *Authentication* (implemented in 7D) — routes are authenticated unless registered as
       public; verify `Authorization: Bearer <JWT>` and attach the `AuthenticatedUser`;
       otherwise `401`.
-   2. *Authorization* — check the route's required permission against the principal's
-      roles; otherwise `403`.
+   2. *Authorization* (implemented in 8A) — check the route's required permission against
+      the permissions of the principal's roles (`RolePermissions`); otherwise `403`.
 
    Routing runs before authentication on purpose: authorization needs to know *which*
    route was hit. A side effect is that an unauthenticated call to a non-existent URL
@@ -388,7 +388,7 @@ petrol-pump-management-system/
 │       │   │   │                 RequestHandler ✔, ServerRequest ✔, ServerResponse ✔ (3A);
 │       │   │   │                 AttributeKey ✔, Middleware ✔, MiddlewareChain ✔, HttpPipeline ✔,
 │       │   │   │                 ExceptionMapper ✔ (3B); ResponseWriter ✔ (4A)
-│       │   │   ├── middleware/   RequestContextMiddleware ✔, SecurityHeadersMiddleware ✔, AuthenticationMiddleware ✔ (7D),
+│       │   │   ├── middleware/   RequestContextMiddleware ✔, SecurityHeadersMiddleware ✔, AuthenticationMiddleware ✔ (7D), AuthorizationMiddleware ✔ (8A),
 │       │   │   │                 CorsMiddleware ✔ (3B),
 │       │   │   │                 AuthenticationMiddleware (7B), AuthorizationMiddleware (8),
 │       │   │   │                 RateLimitMiddleware (26)

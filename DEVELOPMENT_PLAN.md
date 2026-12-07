@@ -29,7 +29,8 @@ phase starts; a phase may be split further if it turns out bigger than expected.
 | 7D | Authentication | Bearer-token middleware, public vs protected routes, principal in requests, `GET /auth/me` | Route metadata, request attributes |
 | 7E | Sessions | Refresh tokens (hashed, HttpOnly cookie), rotation with reuse detection, refresh and logout | Opaque tokens, conditional updates, cookies vs XSS/CSRF |
 | 7F | Passwords & cleanup | Password change, forgot/reset with one-time tokens, scheduled cleanup of expired tokens | `ScheduledExecutorService`, one-time tokens, enumeration-safe flows |
-| 8 | Role-based authorization | Permissions, role-permission mapping, authorization middleware, route-level rules | `EnumSet`, annotations, reflection |
+| 8A | Permissions & authorization | `Permission`, role mapping (V4 seed kept in sync), per-route permissions, authorization middleware, permissions in `/auth/me` | `EnumMap`/`EnumSet`, 401 vs 403, fail-closed ordering |
+| 8B | User administration | First SUPER_ADMIN bootstrap, user list/search/view, role changes, lock/unlock/disable with self-protection rules | Paging, business invariants, optimistic checks |
 | 9 | Fuel categories | CRUD, activation, soft delete, price history | `BigDecimal`, `Comparator` |
 | 10A | Fuel tanks | Tank CRUD, capacity, thresholds, calibration info | Validation, `TreeMap` (calibration charts) |
 | 10B | Stock movements | Stock ledger, adjustments, low-stock alerts | Transactions, `PriorityQueue` |
@@ -266,13 +267,25 @@ Phase 7E was split before starting: 7E (sessions) and 7F (passwords & cleanup).
 - [x] Expired and used tokens are deleted periodically by a `ScheduledExecutorService` started and stopped with the application
 - [x] Everything audited without secrets; unit, HTTP and opt-in PostgreSQL tests
 
-## Phase 8 (role-based authorization) — scope to be split before starting
+Phase 8 was split before starting: 8A (permissions & authorization) and 8B (user administration).
 
-Expected parts: permissions (enum + V4 seed + role mapping kept in sync by a test), per-route
-permission metadata and an authorization middleware (403 `ACCESS_DENIED`), permissions in
-`/auth/me`, bootstrapping the first SUPER_ADMIN safely, and user administration endpoints
-(list/search users, view, change roles, lock/unlock/disable) with audit and self-protection
-rules (no one can demote or disable themselves or the last SUPER_ADMIN).
+## Phase 8A acceptance criteria (permissions & authorization)
+
+- [x] `Permission` enum (identity/admin permissions; modules add their own later) and `RolePermissions` mapping every role
+- [x] `V4__seed_permissions.sql` mirrors the mapping; a database-free test checks every migration against the code, an opt-in test checks the seeded rows
+- [x] Routes can require a permission (never on public routes); `AuthorizationMiddleware` answers 403 `ACCESS_DENIED`, runs after authentication and fails closed if misordered
+- [x] `GET /auth/me` returns the user's current permissions
+- [x] Unit, HTTP and opt-in PostgreSQL tests
+
+## Phase 8B acceptance criteria (user administration)
+
+- [ ] First SUPER_ADMIN created safely at startup from `PPMS_BOOTSTRAP_ADMIN_*` settings only when no SUPER_ADMIN exists (password policy applied; ignored afterwards; never logged)
+- [ ] `GET /api/v1/users` (USER_READ): paged, sortable, filterable by role, status and a search term (username, e-mail, name)
+- [ ] `GET /api/v1/users/{id}` (USER_READ)
+- [ ] `PUT /api/v1/users/{id}/roles` (USER_MANAGE): ADMIN/SUPER_ADMIN changes need PRIVILEGED_ROLE_ASSIGN; at least one role
+- [ ] `PATCH /api/v1/users/{id}/status` (USER_MANAGE): ACTIVE/LOCKED/DISABLED; locking or disabling revokes the user's sessions
+- [ ] Self-protection: no one changes their own roles or status; the last active SUPER_ADMIN can't be demoted, locked or disabled (checked under a lock against races)
+- [ ] Every change audited with before/after; unit, HTTP and opt-in PostgreSQL tests
 
 ## Workflow per task
 

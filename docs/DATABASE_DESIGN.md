@@ -623,7 +623,7 @@ versioned files; **applied migrations are never edited** — corrections are new
 | `V1__baseline.sql` ✔ | 6A | `btree_gist` extension (for leave overlap constraints). The originally planned `updated_at` trigger was dropped: timestamps are set in Java from the injected `Clock`, one source of truth |
 | `V2__identity_and_access.sql` ✔ | 7A | users, roles, permissions, junctions, refresh and reset tokens, audit_logs; seeds the five roles (registration needs `CUSTOMER`) |
 | `V3__login_lockout.sql` ✔ | 7C | `users.locked_until` for the temporary login lock-out (added when Phase 7C was designed; later migrations renumbered) |
-| `V4__seed_permissions.sql` | 8 | Permission reference data, role-permission mapping, initial SUPER_ADMIN account |
+| `V4__seed_permissions.sql` ✔ | 8A | Identity/admin permissions and their role mapping, mirroring `RolePermissions` (sync-tested); modules add their own permissions in their migrations |
 | `V5__fuel_categories.sql` | 9 | fuel_categories, fuel_price_history |
 | `V6__fuel_tanks_and_stock.sql` | 10A–10B | fuel_tanks, tank_calibrations, fuel_stock_transactions |
 | `V7__dispensers_and_nozzles.sql` | 11A–11B | shifts, dispensers, fuel_nozzles, meter readings, maintenance logs |
