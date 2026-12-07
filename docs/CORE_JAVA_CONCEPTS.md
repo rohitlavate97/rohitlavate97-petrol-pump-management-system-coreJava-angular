@@ -162,8 +162,8 @@ keys only.
 | Generics, wildcards, bounded types | 3A, 4A, 6B |
 | Exceptions, try-with-resources, I/O, NIO | 1A, 2, 3B, 20B |
 | Reflection and annotations | 8 |
-| Records, enums, immutability | 1A, 4A, 10C, 11A, 11D, 12A, 17 |
-| Multithreading, executors, `CompletableFuture`, locks, atomics | 1A, 2, 10C, 11B, 11D, 13C, 16B, 19 |
+| Records, enums, immutability | 1A, 4A, 10C, 11A, 11D, 12A, 12B, 17 |
+| Multithreading, executors, `CompletableFuture`, locks, atomics | 1A, 2, 10C, 11B, 11D, 12B, 13C, 16B, 19 |
 | Date and Time API | 10C, 11A, 11C, 11D, 15A, 15B, 16A |
 | JDBC, transactions, isolation, batching, pooling | 6A, 6B, 10C, 11C, 11D, 12A, 12B, 13A |
 
@@ -1855,3 +1855,38 @@ identically in Java and PostgreSQL `CHECK` constraints.
 row without deadlocks. `PurchaseOrderValidators` reuses `Validator.each("items", ..., ITEM)` to
 collect per-element errors such as `items[0].quantityLitres` alongside top-level cross-field
 `objectRule` checks (`expectedDeliveryDate >= orderDate`, mandatory cancellation `reason`).
+
+## Phase 12B — Fuel purchases
+
+### Multi-table ACID transactions and polymorphic ledger references
+Receiving a tanker delivery in `DefaultFuelPurchaseService.receive` coordinates four tables inside
+a single `TransactionOperations.inTransaction` boundary:
+1. Insert the invoice row in `fuel_purchases` (enforcing `(supplier_id, invoice_number)` uniqueness
+   and payment/tax invariants) and obtain the generated primary key.
+2. Add the delivered quantity to `fuel_tanks.current_stock_litres` via `FuelTank.applyMovement`.
+3. Append an immutable `PURCHASE` movement in `fuel_stock_transactions` carrying
+   `reference_type = 'FUEL_PURCHASE'` and `reference_id = saved.id()`, checked in SQL by
+   `fuel_stock_transactions_reference_check` (paired null/non-null columns).
+4. Recompute cumulative received litres per fuel category (`sumReceivedByFuelForOrder`) and update
+   any linked `purchase_orders` row to `PARTIALLY_RECEIVED` or `RECEIVED`.
+
+If any step fails (such as a constraint violation or ledger failure), Spring-free `TransactionManager`
+rolls back the JDBC connection so stock balances, invoices, and PO status never drift out of sync.
+
+### Cross-module pessimistic lock ordering (`Supplier -> PurchaseOrder -> FuelTank -> FuelPurchase`)
+Multiple concurrent endpoints contend on the same rows (receiving deliveries, adjusting tank stock,
+updating POs, and soft-deleting suppliers). Every service follows one strict global lock acquisition
+hierarchy using `SELECT ... FOR UPDATE`:
+- `Supplier` before `PurchaseOrder` before `FuelTank` before child rows (`FuelPurchase`).
+- Concurrent tanker receipts into the same tank serialize at `tanks.findByIdForUpdate`, ensuring
+  `CAPACITY_EXCEEDED` and `PO_QUANTITY_EXCEEDED` checks read committed post-lock state without lost
+  updates or AB-BA deadlocks.
+
+### Domain payment state machine and `BigDecimal` invoice invariants
+`FuelPurchase` isolates monetary rounding (`taxable = qty * price`, `tax = taxable * taxRate / 100`
+with `RoundingMode.HALF_UP` at scale 2) and mirrors `PaymentStatus.canTransitionTo` transitions
+(`UNPAID -> PARTIALLY_PAID | PAID`, `PARTIALLY_PAID -> PARTIALLY_PAID | PAID`, `PAID` terminal).
+Every domain state guard (`applyPayment`, `updatePayment`) is paired with PostgreSQL `CHECK`
+constraints (`fuel_purchases_amount_sum_check`, `fuel_purchases_payment_consistency_check`), while
+timestamps (`receivedAt`, `paidAt`) truncate to microseconds (`ChronoUnit.MICROS`) to match
+PostgreSQL `TIMESTAMPTZ` precision.
