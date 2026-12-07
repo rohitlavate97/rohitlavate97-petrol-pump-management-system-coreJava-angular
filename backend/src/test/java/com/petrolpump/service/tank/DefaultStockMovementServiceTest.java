@@ -331,4 +331,20 @@ class DefaultStockMovementServiceTest {
     void noLowStock() {
         assertTrue(service.lowStock(5).isEmpty());
     }
+
+    @Test
+    @DisplayName("ledger times are kept at PostgreSQL's microsecond precision, so a day's last instant stays in that day")
+    void microsecondPrecision() {
+        Clock nanos = Clock.fixed(Instant.parse("2026-11-30T18:29:59.999999700Z"), ZoneId.of("Asia/Kolkata"));
+        DefaultStockMovementService precise = new DefaultStockMovementService(tanks, ledger, categories,
+                TransactionOperations.passThrough(), audit, nanos);
+
+        StockAdjustmentResponse response = precise.adjust(MANAGER, t1, loss("1"), METADATA);
+
+        Instant expected = Instant.parse("2026-11-30T18:29:59.999999Z");
+        assertEquals(expected, response.movement().createdAt());
+        assertEquals(expected, ledger.all().get(1).createdAt());
+        LocalDate nov30 = LocalDate.of(2026, 11, 30);
+        assertEquals(List.of(2L), ids(precise.movements(t1, nov30, nov30, StockMovementType.ADJUSTMENT_LOSS, NEWEST_FIRST)));
+    }
 }

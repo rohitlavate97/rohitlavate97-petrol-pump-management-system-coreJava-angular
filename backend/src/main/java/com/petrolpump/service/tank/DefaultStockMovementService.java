@@ -31,6 +31,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -95,7 +96,9 @@ public final class DefaultStockMovementService implements StockMovementService {
             BigDecimal after = tank.applyMovement(signed);
             FuelTank saved = tanks.save(tank);
             StockMovementType type = direction.movementType();
-            Instant at = clock.instant();
+            // TIMESTAMPTZ keeps microseconds and rounds the rest; truncating first keeps the response
+            // equal to the stored row and can't round 23:59:59.9999996 into the next day.
+            Instant at = clock.instant().truncatedTo(ChronoUnit.MICROS);
             long movementId = ledger.append(tankId, type, signed, after, reason, actor.userId(), at);
             auditLogger.record(new AuditEvent("STOCK_ADJUSTED", "FuelTank", tankId, actor.userId(), Map.of(
                     "tankNumber", tank.tankNumber(), "type", type.name(), "quantityLitres", signed,
