@@ -27,14 +27,27 @@ public class InMemoryDispenserRepository extends InMemoryRepository<Dispenser> i
 
     @Override
     public Dispenser save(Dispenser dispenser) {
+        // The "indexes" use private checks, so a test overriding the exists... methods (to simulate a
+        // race past the service's pre-check) still hits them, like the real unique indexes.
         Long self = dispenser.isNew() ? null : dispenser.id();
-        if (existsByCode(dispenser.code(), self)) {
+        if (codeTaken(dispenser.code(), self)) {
             throw violation("dispensers_code_key");
         }
-        if (existsBySerialNumber(dispenser.serialNumber(), self)) {
+        if (serialTaken(dispenser.serialNumber(), self)) {
             throw violation("dispensers_serial_number_key");
         }
         return super.save(dispenser);
+    }
+
+    private boolean codeTaken(String code, Long excludingId) {
+        String normalized = Dispenser.normalizeCode(code);
+        return findAll().stream().anyMatch(d -> d.code().equals(normalized) && !d.id().equals(excludingId));
+    }
+
+    private boolean serialTaken(String serialNumber, Long excludingId) {
+        String normalized = Dispenser.normalizeSerialNumber(serialNumber);
+        return normalized != null
+                && findAll().stream().anyMatch(d -> normalized.equals(d.serialNumber()) && !d.id().equals(excludingId));
     }
 
     private static DataIntegrityViolationException violation(String constraint) {
@@ -57,15 +70,12 @@ public class InMemoryDispenserRepository extends InMemoryRepository<Dispenser> i
 
     @Override
     public boolean existsByCode(String code, Long excludingId) {
-        String normalized = Dispenser.normalizeCode(code);
-        return findAll().stream().anyMatch(d -> d.code().equals(normalized) && !d.id().equals(excludingId));
+        return codeTaken(code, excludingId);
     }
 
     @Override
     public boolean existsBySerialNumber(String serialNumber, Long excludingId) {
-        String normalized = Dispenser.normalizeSerialNumber(serialNumber);
-        return normalized != null
-                && findAll().stream().anyMatch(d -> normalized.equals(d.serialNumber()) && !d.id().equals(excludingId));
+        return serialTaken(serialNumber, excludingId);
     }
 
     @Override
