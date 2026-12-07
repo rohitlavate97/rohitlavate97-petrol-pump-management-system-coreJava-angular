@@ -1,0 +1,474 @@
+# Database Design
+
+PostgreSQL 16. The schema below is the target design; each module's tables are created
+by a Flyway migration in the phase that implements the module (see the migration plan).
+Details such as column lengths may be refined in those migrations, and this document is
+updated alongside them.
+
+The master prompt suggests 30 tables. Seven more are added where a requirement needs
+its own entity: `dispensers`, `tank_calibrations`, `nozzle_meter_readings`,
+`nozzle_maintenance_logs`, `leave_balances`, `complaint_categories` and
+`password_reset_tokens` — **37 tables** in total.
+
+## 1. ER diagrams
+
+Split by domain for readability. Columns shown are the keys and the most important
+fields; the full column list is in the table catalogue.
+
+### 1.1 Identity and access
+
+```mermaid
+erDiagram
+    users ||--o{ user_roles : has
+    roles ||--o{ user_roles : "assigned via"
+    roles ||--o{ role_permissions : grants
+    permissions ||--o{ role_permissions : "granted via"
+    users ||--o{ refresh_tokens : owns
+    users ||--o{ password_reset_tokens : requests
+    users ||--o{ notifications : receives
+    users ||--o{ audit_logs : performs
+    users |o--o| employees : "linked to"
+    users |o--o| customers : "linked to"
+
+    users {
+        bigint id PK
+        varchar username UK
+        varchar email UK
+        varchar password_hash
+        varchar status
+        timestamptz deleted_at
+    }
+    roles {
+        bigint id PK
+        varchar code UK
+        varchar name
+    }
+    permissions {
+        bigint id PK
+        varchar code UK
+    }
+    user_roles {
+        bigint user_id PK, FK
+        bigint role_id PK, FK
+    }
+    role_permissions {
+        bigint role_id PK, FK
+        bigint permission_id PK, FK
+    }
+    refresh_tokens {
+        bigint id PK
+        bigint user_id FK
+        char token_hash UK
+        timestamptz expires_at
+        timestamptz revoked_at
+    }
+    password_reset_tokens {
+        bigint id PK
+        bigint user_id FK
+        char token_hash UK
+        timestamptz expires_at
+        timestamptz used_at
+    }
+    notifications {
+        bigint id PK
+        bigint user_id FK
+        varchar type
+        timestamptz read_at
+    }
+    audit_logs {
+        bigint id PK
+        bigint actor_user_id FK
+        varchar action
+        varchar entity_type
+        bigint entity_id
+        jsonb changes
+    }
+    employees {
+        bigint id PK
+        bigint user_id FK, UK
+        varchar employee_code UK
+    }
+    customers {
+        bigint id PK
+        bigint user_id FK, UK
+        varchar phone UK
+    }
+```
+
+### 1.2 Fuel, tanks, dispensers and nozzles
+
+```mermaid
+erDiagram
+    fuel_categories ||--o{ fuel_price_history : "price changes"
+    fuel_categories ||--o{ fuel_tanks : stores
+    fuel_tanks ||--o{ tank_calibrations : "calibrated by"
+    fuel_tanks ||--o{ fuel_stock_transactions : "stock ledger"
+    fuel_tanks ||--o{ fuel_nozzles : feeds
+    dispensers ||--o{ fuel_nozzles : has
+    fuel_nozzles ||--o{ nozzle_meter_readings : records
+    fuel_nozzles ||--o{ nozzle_maintenance_logs : maintains
+    shifts ||--o{ nozzle_meter_readings : during
+
+    fuel_categories {
+        bigint id PK
+        varchar code UK
+        varchar name UK
+        numeric price_per_litre
+        boolean active
+        timestamptz deleted_at
+    }
+    fuel_price_history {
+        bigint id PK
+        bigint fuel_category_id FK
+        numeric old_price
+        numeric new_price
+        timestamptz effective_from
+        bigint changed_by FK
+    }
+    fuel_tanks {
+        bigint id PK
+        varchar tank_number UK
+        bigint fuel_category_id FK
+        numeric capacity_litres
+        numeric current_stock_litres
+        numeric min_threshold_litres
+    }
+    tank_calibrations {
+        bigint id PK
+        bigint tank_id FK
+        numeric dip_mm
+        numeric volume_litres
+    }
+    fuel_stock_transactions {
+        bigint id PK
+        bigint tank_id FK
+        varchar txn_type
+        numeric quantity_change
+        numeric balance_after
+        varchar reference_type
+        bigint reference_id
+    }
+    dispensers {
+        bigint id PK
+        varchar code UK
+        varchar serial_number UK
+        varchar status
+    }
+    fuel_nozzles {
+        bigint id PK
+        bigint dispenser_id FK
+        int nozzle_number
+        bigint tank_id FK
+        numeric current_meter_reading
+        varchar status
+    }
+    nozzle_meter_readings {
+        bigint id PK
+        bigint nozzle_id FK
+        bigint shift_id FK
+        date reading_date
+        numeric opening_reading
+        numeric closing_reading
+        numeric discrepancy_litres
+    }
+    nozzle_maintenance_logs {
+        bigint id PK
+        bigint nozzle_id FK
+        varchar maintenance_type
+        timestamptz started_at
+        timestamptz completed_at
+    }
+    shifts {
+        bigint id PK
+        varchar name UK
+    }
+```
+
+### 1.3 Purchasing and sales
+
+```mermaid
+erDiagram
+    suppliers ||--o{ purchase_orders : receives
+    purchase_orders ||--|{ purchase_order_items : contains
+    fuel_categories ||--o{ purchase_order_items : ordered
+    suppliers ||--o{ fuel_purchases : invoices
+    purchase_orders |o--o{ fuel_purchases : fulfilled_by
+    fuel_tanks ||--o{ fuel_purchases : "received into"
+    sales ||--|{ sale_items : contains
+    sales ||--|{ payments : "paid by"
+    fuel_nozzles ||--o{ sale_items : dispenses
+    fuel_categories ||--o{ sale_items : sold
+    customers |o--o{ sales : buys
+    employees ||--o{ sales : attends
+
+    suppliers {
+        bigint id PK
+        varchar code UK
+        varchar gstin UK
+        varchar name
+    }
+    purchase_orders {
+        bigint id PK
+        varchar po_number UK
+        bigint supplier_id FK
+        varchar status
+        numeric total_amount
+    }
+    purchase_order_items {
+        bigint id PK
+        bigint purchase_order_id FK
+        bigint fuel_category_id FK
+        numeric quantity_litres
+        numeric unit_price
+        numeric tax_rate
+    }
+    fuel_purchases {
+        bigint id PK
+        bigint supplier_id FK
+        bigint purchase_order_id FK
+        bigint tank_id FK
+        varchar invoice_number
+        numeric quantity_litres
+        numeric total_amount
+        varchar payment_status
+    }
+    sales {
+        bigint id PK
+        varchar sale_number UK
+        varchar idempotency_key UK
+        bigint customer_id FK
+        bigint attendant_employee_id FK
+        numeric total_amount
+        varchar status
+    }
+    sale_items {
+        bigint id PK
+        bigint sale_id FK
+        bigint nozzle_id FK
+        bigint fuel_category_id FK
+        numeric quantity_litres
+        numeric unit_price
+        numeric line_amount
+    }
+    payments {
+        bigint id PK
+        bigint sale_id FK
+        varchar method
+        numeric amount
+        varchar reference_number
+    }
+    fuel_tanks {
+        bigint id PK
+    }
+    fuel_nozzles {
+        bigint id PK
+    }
+    fuel_categories {
+        bigint id PK
+    }
+    customers {
+        bigint id PK
+    }
+    employees {
+        bigint id PK
+    }
+```
+
+### 1.4 Workforce
+
+```mermaid
+erDiagram
+    employees ||--o{ attendance : records
+    shifts ||--o{ attendance : scheduled
+    employees ||--o{ leave_balances : holds
+    leave_types ||--o{ leave_balances : "quota of"
+    employees ||--o{ leave_requests : applies
+    leave_types ||--o{ leave_requests : "type of"
+    users |o--o{ leave_requests : reviews
+
+    employees {
+        bigint id PK
+        varchar employee_code UK
+        varchar designation
+        date date_of_joining
+        numeric monthly_salary
+        varchar employment_status
+    }
+    shifts {
+        bigint id PK
+        varchar name UK
+        time start_time
+        time end_time
+        int grace_minutes
+    }
+    attendance {
+        bigint id PK
+        bigint employee_id FK
+        bigint shift_id FK
+        date attendance_date
+        timestamptz check_in_at
+        timestamptz check_out_at
+        varchar status
+    }
+    leave_types {
+        bigint id PK
+        varchar code UK
+        numeric annual_quota_days
+    }
+    leave_balances {
+        bigint id PK
+        bigint employee_id FK
+        bigint leave_type_id FK
+        int year
+        numeric allocated_days
+        numeric used_days
+    }
+    leave_requests {
+        bigint id PK
+        bigint employee_id FK
+        bigint leave_type_id FK
+        date start_date
+        date end_date
+        varchar status
+        bigint reviewed_by FK
+    }
+    users {
+        bigint id PK
+    }
+```
+
+### 1.5 Customer service and finance
+
+```mermaid
+erDiagram
+    customers |o--o{ feedback : gives
+    sales |o--o{ feedback : about
+    customers |o--o{ complaints : raises
+    complaint_categories ||--o{ complaints : classifies
+    employees |o--o{ complaints : "assigned to"
+    expense_categories ||--o{ expenses : groups
+    employees |o--o{ expenses : "salary of"
+    users ||--o{ expenses : submits
+
+    feedback {
+        bigint id PK
+        bigint customer_id FK
+        bigint sale_id FK
+        smallint rating
+    }
+    complaint_categories {
+        bigint id PK
+        varchar code UK
+    }
+    complaints {
+        bigint id PK
+        varchar complaint_number UK
+        bigint category_id FK
+        bigint customer_id FK
+        bigint assigned_to FK
+        varchar status
+        varchar priority
+    }
+    expense_categories {
+        bigint id PK
+        varchar code UK
+    }
+    expenses {
+        bigint id PK
+        bigint category_id FK
+        date expense_date
+        numeric amount
+        varchar status
+        bigint submitted_by FK
+        bigint approved_by FK
+    }
+    customers {
+        bigint id PK
+    }
+    sales {
+        bigint id PK
+    }
+    employees {
+        bigint id PK
+    }
+    users {
+        bigint id PK
+    }
+```
+
+## 2. Table catalogue
+
+All tables also have `created_at` and `updated_at` (`TIMESTAMPTZ NOT NULL DEFAULT now()`)
+unless noted as append-only. "Soft delete" means a nullable `deleted_at` column.
+
+### Identity and access
+
+| Table | Purpose | Key columns and constraints |
+|-------|---------|----------------------------|
+| `users` | Login accounts | `username` UK, `email` UK, `password_hash` (BCrypt, 60 chars), `full_name`, `phone`, `status` ∈ {ACTIVE, LOCKED, DISABLED}, `failed_login_attempts`, `last_login_at`; soft delete |
+| `roles` | SUPER_ADMIN, ADMIN, MANAGER, EMPLOYEE, CUSTOMER | `code` UK, `name`, `description` |
+| `permissions` | Fine-grained rights, e.g. `FUEL_CATEGORY_WRITE`, `SALE_CANCEL` | `code` UK, `description` |
+| `user_roles` | Many-to-many users ↔ roles | PK (`user_id`, `role_id`) |
+| `role_permissions` | Many-to-many roles ↔ permissions | PK (`role_id`, `permission_id`) |
+| `refresh_tokens` | Long-lived session tokens | `token_hash` UK (SHA-256 hex), `user_id`, `family_id`, `expires_at`, `revoked_at`, `replaced_by_id`, `user_agent`, `ip_address`; append-only |
+| `password_reset_tokens` | One-time reset links | `token_hash` UK, `user_id`, `expires_at`, `used_at`; append-only |
+| `notifications` | In-app notifications (leave decisions, low stock) | `user_id`, `type`, `title`, `message`, `read_at` |
+| `audit_logs` | Who changed what | `actor_user_id` (nullable for system), `action`, `entity_type`, `entity_id`, `changes` JSONB (old/new), `request_id`, `ip_address`; append-only |
+
+### People
+
+| Table | Purpose | Key columns and constraints |
+|-------|---------|----------------------------|
+| `employees` | Staff records (an employee may have no login) | `employee_code` UK, `user_id` UK nullable, `first_name`, `last_name`, `phone`, `email`, `designation`, `date_of_joining`, `monthly_salary` NUMERIC(12,2) ≥ 0, `employment_status` ∈ {ACTIVE, ON_LEAVE, RESIGNED, TERMINATED}, `address`, `emergency_contact`; soft delete |
+| `customers` | Registered or walk-in customers | `phone` UK, `user_id` UK nullable, `name`, `email`, `vehicle_number` |
+
+### Fuel and equipment
+
+| Table | Purpose | Key columns and constraints |
+|-------|---------|----------------------------|
+| `fuel_categories` | Configurable fuel types | `code` UK, `name` UK, `description`, `price_per_litre` NUMERIC(10,2) > 0, `active`; soft delete |
+| `fuel_price_history` | Every price change | `fuel_category_id`, `old_price`, `new_price`, `effective_from`, `changed_by`, `reason`; append-only |
+| `fuel_tanks` | Underground storage tanks | `tank_number` UK, `fuel_category_id`, `capacity_litres` > 0, `opening_stock_litres`, `current_stock_litres` CHECK (≥ 0 AND ≤ capacity), `min_threshold_litres`, `status`; soft delete |
+| `tank_calibrations` | Dip-to-volume chart for each tank | `tank_id`, `dip_mm`, `volume_litres`, UK (`tank_id`, `dip_mm`) |
+| `fuel_stock_transactions` | Append-only stock ledger | `tank_id`, `txn_type` ∈ {OPENING, PURCHASE, SALE, SALE_REVERSAL, ADJUSTMENT}, `quantity_change` (signed, ≠ 0), `balance_after` ≥ 0, `reference_type`, `reference_id`, `reason`, `created_by` |
+| `dispensers` | Physical dispensing machines | `code` UK, `name`, `make`, `serial_number` UK, `installed_on`, `status` |
+| `fuel_nozzles` | Nozzles on a dispenser, each fed by one tank | `dispenser_id`, `nozzle_number`, `tank_id`, `current_meter_reading` NUMERIC(14,3), `status` ∈ {ACTIVE, INACTIVE, MAINTENANCE}, UK (`dispenser_id`, `nozzle_number`) |
+| `nozzle_meter_readings` | Opening/closing totalizer readings per shift | `nozzle_id`, `shift_id`, `reading_date`, `opening_reading`, `closing_reading` ≥ opening, `dispensed_litres` (generated), `recorded_sales_litres`, `discrepancy_litres`, `recorded_by`, UK (`nozzle_id`, `reading_date`, `shift_id`) |
+| `nozzle_maintenance_logs` | Maintenance history | `nozzle_id`, `maintenance_type`, `description`, `started_at`, `completed_at`, `cost` NUMERIC(12,2), `performed_by` |
+
+### Purchasing
+
+| Table | Purpose | Key columns and constraints |
+|-------|---------|----------------------------|
+| `suppliers` | Fuel suppliers | `code` UK, `name`, `gstin` UK, `contact_person`, `phone`, `email`, `address`, `status`; soft delete |
+| `purchase_orders` | Orders placed with suppliers | `po_number` UK, `supplier_id`, `order_date`, `expected_delivery_date`, `status` ∈ {DRAFT, SUBMITTED, PARTIALLY_RECEIVED, RECEIVED, CANCELLED}, `total_amount`, `created_by` |
+| `purchase_order_items` | Lines of an order | `purchase_order_id`, `fuel_category_id`, `quantity_litres` > 0, `unit_price`, `tax_rate` NUMERIC(5,2), `line_total`, UK (`purchase_order_id`, `fuel_category_id`) |
+| `fuel_purchases` | Received deliveries with invoice | `supplier_id`, `purchase_order_id` nullable, `fuel_category_id`, `tank_id`, `invoice_number`, `invoice_date`, `quantity_litres`, `unit_price`, `taxable_amount`, `tax_amount`, `total_amount`, `payment_status` ∈ {UNPAID, PARTIALLY_PAID, PAID}, `received_at`, `received_by`, UK (`supplier_id`, `invoice_number`) |
+
+### Sales
+
+| Table | Purpose | Key columns and constraints |
+|-------|---------|----------------------------|
+| `sales` | Sale header | `sale_number` UK, `idempotency_key` UK, `sale_time`, `customer_id` nullable, `attendant_employee_id`, `shift_id`, `total_amount` > 0, `status` ∈ {COMPLETED, CANCELLED}, `cancelled_at`, `cancelled_by`, `cancellation_reason`, `created_by` |
+| `sale_items` | Fuel dispensed per nozzle | `sale_id`, `nozzle_id`, `tank_id`, `fuel_category_id`, `quantity_litres` > 0, `unit_price` (snapshot at sale time), `line_amount` |
+| `payments` | One or more payments per sale | `sale_id`, `method` ∈ {CASH, UPI, CARD}, `amount` > 0, `reference_number` (UPI/card reference), `paid_at` |
+
+### Workforce
+
+| Table | Purpose | Key columns and constraints |
+|-------|---------|----------------------------|
+| `shifts` | Shift definitions | `name` UK, `start_time`, `end_time`, `crosses_midnight`, `grace_minutes` |
+| `attendance` | Daily check-in/out | `employee_id`, `shift_id`, `attendance_date`, `check_in_at`, `check_out_at` CHECK (> check-in), `status` ∈ {PRESENT, LATE, HALF_DAY, ABSENT, ON_LEAVE}, `late_minutes`, `early_departure_minutes`, UK (`employee_id`, `attendance_date`) |
+| `leave_types` | Configurable leave types | `code` UK, `name`, `annual_quota_days`, `paid`, `active` |
+| `leave_balances` | Per employee, type and year | `employee_id`, `leave_type_id`, `year`, `allocated_days`, `used_days` CHECK (≤ allocated), UK (`employee_id`, `leave_type_id`, `year`) |
+| `leave_requests` | Applications and decisions | `employee_id`, `leave_type_id`, `start_date`, `end_date` ≥ start, `days`, `reason`, `status` ∈ {PENDING, APPROVED, REJECTED, CANCELLED}, `reviewed_by`, `reviewed_at`, `review_comment`; no overlapping PENDING/APPROVED requests (exclusion constraint) |
+
+### Customer service and finance
+
+| Table | Purpose | Key columns and constraints |
+|-------|---------|----------------------------|
+| `feedback` | Ratings and comments | `customer_id` nullable, `sale_id` nullable, `rating` SMALLINT CHECK 1–5, `comments` |
+| `complaint_categories` | Configurable categories | `code` UK, `name`, `active` |
+| `complaints` | Complaint tracking | `complaint_number` UK, `category_id`, `customer_id` nullable, `subject`, `description`, `priority` ∈ {LOW, MEDIUM, HIGH}, `status` ∈ {OPEN, ASSIGNED, IN_PROGRESS, RESOLVED, CLOSED, REJECTED}, `assigned_to`, `admin_response`, `resolved_at` |
+| `expense_categories` | SALARY, ELECTRICITY, MAINTENANCE, OPERATIONAL, ... | `code` UK, `name`, `active`; soft delete |
+| `expenses` | Expense records with approval | `category_id`, `expense_date`, `amount` > 0, `description`, `vendor`, `payment_method`, `employee_id` nullable (salary payouts), `status` ∈ {PENDING, APPROVED, REJECTED}, `submitted_by`, `approved_by`, `approved_at` |
