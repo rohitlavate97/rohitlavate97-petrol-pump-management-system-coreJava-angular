@@ -32,4 +32,18 @@ public record Shift(long id, String name, LocalTime startTime, LocalTime endTime
     public ZonedDateTime endsAt(LocalDate businessDate, ZoneId zone) {
         return ZonedDateTime.of(crossesMidnight ? businessDate.plusDays(1) : businessDate, endTime, zone);
     }
+
+    /**
+     * The business day whose shift is running (or about to) at {@code now}: for a night shift,
+     * 01:30 on the 5th still belongs to the shift that started on the 4th.
+     */
+    public LocalDate businessDateAt(ZonedDateTime now) {
+        LocalDate today = now.toLocalDate();
+        return crossesMidnight && now.toLocalTime().isBefore(endTime) ? today.minusDays(1) : today;
+    }
+
+    /** The earliest moment the shift's work may be recorded: {@code graceMinutes} before it starts. */
+    public ZonedDateTime opensForRecordingAt(LocalDate businessDate, ZoneId zone) {
+        return startsAt(businessDate, zone).minusMinutes(graceMinutes);
+    }
 }
