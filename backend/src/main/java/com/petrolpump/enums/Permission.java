@@ -34,5 +34,11 @@ public enum Permission {
     /** Replace a tank's dip-to-volume calibration chart (Phase 10B, V7). */
     TANK_CALIBRATE,
     /** Record stock gains and losses found by dipping a tank (Phase 10C, V8). */
-    STOCK_ADJUST
+    STOCK_ADJUST,
+    /** View dispensers and their nozzles (Phase 11A, V9). */
+    DISPENSER_READ,
+    /** Create, edit and delete dispensers and their nozzles (Phase 11A, V9). */
+    DISPENSER_MANAGE,
+    /** Put dispensers and nozzles into or out of service (Phase 11A, V9). */
+    DISPENSER_STATUS
 }

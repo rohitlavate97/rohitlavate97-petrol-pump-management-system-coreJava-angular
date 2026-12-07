@@ -67,7 +67,8 @@ class DefaultUserProfileServiceTest {
         users.save(stored);
 
         assertEquals(List.of("USER_READ", "USER_MANAGE", "AUDIT_READ", "FUEL_READ", "FUEL_MANAGE", "FUEL_PRICE_HISTORY_READ",
-                        "TANK_READ", "TANK_MANAGE", "TANK_CALIBRATE", "STOCK_ADJUST"),
+                        "TANK_READ", "TANK_MANAGE", "TANK_CALIBRATE", "STOCK_ADJUST",
+                        "DISPENSER_READ", "DISPENSER_MANAGE", "DISPENSER_STATUS"),
                 service.currentUser(principal).permissions());
     }
 }
