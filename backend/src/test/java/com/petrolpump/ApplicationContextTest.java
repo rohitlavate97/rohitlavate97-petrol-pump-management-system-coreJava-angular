@@ -80,6 +80,7 @@ class ApplicationContextTest {
         assertEquals(Permission.FUEL_MANAGE, routeOf(context, HttpMethod.PATCH, "/api/v1/fuel-categories/1/price").permission());
         assertEquals(Permission.TANK_READ, routeOf(context, HttpMethod.GET, "/api/v1/fuel-tanks").permission());
         assertEquals(Permission.TANK_CALIBRATE, routeOf(context, HttpMethod.PUT, "/api/v1/fuel-tanks/1/calibration").permission());
+        assertEquals(Permission.TANK_READ, routeOf(context, HttpMethod.GET, "/api/v1/fuel-tanks/1/stock-movements").permission());
     }
 
     private static Route routeOf(ApplicationContext context, HttpMethod method, String path) {

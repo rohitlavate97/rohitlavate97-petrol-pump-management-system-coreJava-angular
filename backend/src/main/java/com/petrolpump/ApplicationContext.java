@@ -17,6 +17,7 @@ import com.petrolpump.controller.auth.SessionController;
 import com.petrolpump.controller.fuel.FuelCategoryController;
 import com.petrolpump.controller.health.HealthController;
 import com.petrolpump.controller.tank.FuelTankController;
+import com.petrolpump.controller.tank.StockMovementController;
 import com.petrolpump.controller.tank.TankCalibrationController;
 import com.petrolpump.controller.user.UserAdminController;
 import com.petrolpump.database.Database;
@@ -66,8 +67,10 @@ import com.petrolpump.service.health.DiskSpaceHealthIndicator;
 import com.petrolpump.service.health.HealthIndicator;
 import com.petrolpump.service.health.HealthService;
 import com.petrolpump.service.tank.DefaultFuelTankService;
+import com.petrolpump.service.tank.DefaultStockMovementService;
 import com.petrolpump.service.tank.DefaultTankCalibrationService;
 import com.petrolpump.service.tank.FuelTankService;
+import com.petrolpump.service.tank.StockMovementService;
 import com.petrolpump.service.tank.TankCalibrationService;
 import com.petrolpump.service.user.DefaultUserAdminService;
 import com.petrolpump.service.user.DefaultUserProfileService;
@@ -134,6 +137,7 @@ public final class ApplicationContext implements AutoCloseable {
     private final FuelCategoryService fuelCategoryService;
     private final FuelTankService fuelTankService;
     private final TankCalibrationService tankCalibrationService;
+    private final StockMovementService stockMovementService;
     private final ScheduledTasks scheduledTasks;
     private final LoginService loginService;
     private final UserProfileService userProfileService;
@@ -204,10 +208,13 @@ public final class ApplicationContext implements AutoCloseable {
             this.fuelCategoryService = new DefaultFuelCategoryService(fuelCategories,
                     new JdbcFuelPriceHistoryRepository(jdbcTemplate), transactionManager, auditLogger, clock);
             JdbcFuelTankRepository fuelTanks = new JdbcFuelTankRepository(jdbcTemplate, clock);
-            this.fuelTankService = new DefaultFuelTankService(fuelTanks, new JdbcStockLedgerRepository(jdbcTemplate),
-                    fuelCategories, transactionManager, auditLogger, clock);
+            JdbcStockLedgerRepository stockLedger = new JdbcStockLedgerRepository(jdbcTemplate);
+            this.fuelTankService = new DefaultFuelTankService(fuelTanks, stockLedger, fuelCategories, transactionManager,
+                    auditLogger, clock);
             this.tankCalibrationService = new DefaultTankCalibrationService(fuelTanks,
                     new JdbcTankCalibrationRepository(jdbcTemplate), transactionManager, auditLogger);
+            this.stockMovementService = new DefaultStockMovementService(fuelTanks, stockLedger, fuelCategories,
+                    transactionManager, auditLogger, clock);
             this.adminBootstrap = new AdminBootstrap(BootstrapAdminConfig.from(properties), userRepository, passwordHasher,
                     passwordPolicy, transactionManager, auditLogger);
 
@@ -226,7 +233,8 @@ public final class ApplicationContext implements AutoCloseable {
                     new UserAdminController(userAdminService),
                     new FuelCategoryController(fuelCategoryService),
                     new FuelTankController(fuelTankService),
-                    new TankCalibrationController(tankCalibrationService));
+                    new TankCalibrationController(tankCalibrationService),
+                    new StockMovementController(stockMovementService));
             this.router = buildRouter(controllers);
             this.pipeline = buildPipeline(router, corsConfig, jwtService, jsonCodec, clock);
             this.httpServer = new HttpServerApplication(serverConfig, pipeline);
@@ -380,6 +388,10 @@ public final class ApplicationContext implements AutoCloseable {
 
     public TankCalibrationService tankCalibrationService() {
         return tankCalibrationService;
+    }
+
+    public StockMovementService stockMovementService() {
+        return stockMovementService;
     }
 
     public AdminBootstrap adminBootstrap() {

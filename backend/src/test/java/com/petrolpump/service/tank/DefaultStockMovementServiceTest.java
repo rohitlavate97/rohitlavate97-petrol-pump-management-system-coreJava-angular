@@ -8,12 +8,18 @@ import com.petrolpump.entity.StockMovement;
 import com.petrolpump.enums.RoleCode;
 import com.petrolpump.enums.StockMovementType;
 import com.petrolpump.enums.TankStatus;
+import com.petrolpump.dto.tank.StockMovementResponse;
+import com.petrolpump.exception.BadRequestException;
 import com.petrolpump.exception.BusinessRuleException;
 import com.petrolpump.exception.ResourceNotFoundException;
+import com.petrolpump.paging.Page;
+import com.petrolpump.paging.PageRequest;
+import com.petrolpump.paging.Sort;
 import com.petrolpump.repository.fuel.InMemoryFuelCategoryRepository;
 import com.petrolpump.repository.jdbc.TransactionOperations;
 import com.petrolpump.repository.tank.InMemoryFuelTankRepository;
 import com.petrolpump.repository.tank.InMemoryStockLedgerRepository;
+import com.petrolpump.repository.tank.StockLedgerRepository;
 import com.petrolpump.security.AuthenticatedUser;
 import com.petrolpump.service.RequestMetadata;
 import com.petrolpump.service.audit.AuditEvent;
@@ -25,6 +31,8 @@ import org.junit.jupiter.api.Test;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Set;
@@ -41,7 +49,10 @@ class DefaultStockMovementServiceTest {
     private static final AuthenticatedUser ADMIN = new AuthenticatedUser(7, "admin", Set.of(RoleCode.ADMIN));
     private static final RequestMetadata METADATA = new RequestMetadata("req-1", "203.0.113.9", "test");
 
+    private static final PageRequest NEWEST_FIRST = new PageRequest(0, 20, StockLedgerRepository.SORT_FIELDS.defaultSort());
+
     private InMemoryFuelTankRepository tanks;
+    private InMemoryFuelCategoryRepository categories;
     private InMemoryStockLedgerRepository ledger;
     private RecordingAuditLogger audit;
     private DefaultFuelTankService tankService;
@@ -65,7 +76,7 @@ class DefaultStockMovementServiceTest {
         Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
         tanks = new InMemoryFuelTankRepository(clock);
         ledger = new InMemoryStockLedgerRepository();
-        InMemoryFuelCategoryRepository categories = new InMemoryFuelCategoryRepository(clock);
+        categories = new InMemoryFuelCategoryRepository(clock);
         audit = new RecordingAuditLogger();
         long petrol = categories.save(new FuelCategory("PETROL", "Petrol", null, l("105.50"))).id();
         tankService = new DefaultFuelTankService(tanks, ledger, categories, TransactionOperations.passThrough(), audit, clock);
@@ -197,5 +208,88 @@ class DefaultStockMovementServiceTest {
         assertEquals(running, stock());
         assertEquals(l("4308.249"), stock());
         assertFalse(ledger.all().isEmpty());
+    }
+
+    // ------------------------------------------------------------------ ledger listing
+
+    /** A service whose clock runs in India: a calendar day there starts at 18:30 UTC the day before. */
+    private DefaultStockMovementService inKolkata() {
+        return new DefaultStockMovementService(tanks, ledger, categories, TransactionOperations.passThrough(), audit,
+                Clock.fixed(NOW, ZoneId.of("Asia/Kolkata")));
+    }
+
+    private long appendAt(String instant, StockMovementType type, String litres) {
+        BigDecimal stock = tanks.findById(t1).orElseThrow().currentStockLitres();
+        return ledger.append(t1, type, l(litres), stock, "Dip difference", 9L, Instant.parse(instant));
+    }
+
+    private static List<Long> ids(Page<StockMovementResponse> page) {
+        return page.content().stream().map(StockMovementResponse::id).toList();
+    }
+
+    @Test
+    @DisplayName("from/to are whole days in the business time zone, both inclusive")
+    void dateRangeInBusinessZone() {
+        long lastOf29 = appendAt("2026-11-29T18:29:59.999Z", StockMovementType.ADJUSTMENT_LOSS, "-1");   // 29 Nov 23:59:59.999 IST
+        long firstOf30 = appendAt("2026-11-29T18:30:00Z", StockMovementType.ADJUSTMENT_GAIN, "2");       // 30 Nov 00:00 IST
+        long lastOf30 = appendAt("2026-11-30T18:29:59.999Z", StockMovementType.ADJUSTMENT_LOSS, "-3");   // 30 Nov 23:59:59.999 IST
+        long firstOf1 = appendAt("2026-11-30T18:30:00Z", StockMovementType.ADJUSTMENT_LOSS, "-4");       // 1 Dec 00:00 IST
+        LocalDate nov30 = LocalDate.of(2026, 11, 30);
+        DefaultStockMovementService kolkata = inKolkata();
+
+        long opening = 1L;   // 04:30 UTC = 10:00 IST on 30 Nov
+        assertEquals(List.of(lastOf30, opening, firstOf30), ids(kolkata.movements(t1, nov30, nov30, null, NEWEST_FIRST)));
+        assertEquals(List.of(firstOf1, lastOf30, opening, firstOf30), ids(kolkata.movements(t1, nov30, null, null, NEWEST_FIRST)));
+        assertEquals(List.of(lastOf30, opening, firstOf30, lastOf29), ids(kolkata.movements(t1, null, nov30, null, NEWEST_FIRST)));
+        assertEquals(List.of(lastOf30), ids(kolkata.movements(t1, nov30, nov30, StockMovementType.ADJUSTMENT_LOSS, NEWEST_FIRST)));
+        assertEquals(5, kolkata.movements(t1, null, null, null, NEWEST_FIRST).totalElements());
+        assertEquals(List.of(lastOf29), ids(kolkata.movements(t1, LocalDate.of(2026, 11, 29), LocalDate.of(2026, 11, 29),
+                StockMovementType.ADJUSTMENT_LOSS, NEWEST_FIRST)));
+        assertEquals(List.of(firstOf30, lastOf29), ids(service.movements(t1, LocalDate.of(2026, 11, 29),
+                LocalDate.of(2026, 11, 29), null, NEWEST_FIRST)), "the same day in UTC is a different window");
+    }
+
+    @Test
+    @DisplayName("newest first by default; oldest first on request; responses carry the signed quantity and balance")
+    void ordering() {
+        service.adjust(MANAGER, t1, loss("10"), METADATA);
+        service.adjust(MANAGER, t1, gain("4"), METADATA);   // same instant: the id decides
+
+        Page<StockMovementResponse> newest = service.movements(t1, null, null, null, NEWEST_FIRST);
+        assertEquals(List.of(3L, 2L, 1L), ids(newest));
+        assertEquals("ADJUSTMENT_GAIN", newest.content().get(0).type());
+        assertEquals(l("4994.000"), newest.content().get(0).balanceAfterLitres());
+        assertEquals(l("-10.000"), newest.content().get(1).quantityLitres());
+
+        PageRequest oldestFirst = new PageRequest(0, 2, Sort.by(Sort.Order.asc("createdAt")));
+        Page<StockMovementResponse> page = service.movements(t1, null, null, null, oldestFirst);
+        assertEquals(List.of(1L, 2L), ids(page));
+        assertEquals(3, page.totalElements());
+    }
+
+    @Test
+    @DisplayName("from after to is a 400; an unknown tank is a 404")
+    void listingErrors() {
+        LocalDate day = LocalDate.of(2026, 11, 30);
+        BadRequestException e = assertThrows(BadRequestException.class,
+                () -> service.movements(t1, day.plusDays(1), day, null, NEWEST_FIRST));
+        assertTrue(e.getMessage().contains("'from'"), e.getMessage());
+        assertThrows(ResourceNotFoundException.class, () -> service.movements(999, null, null, null, NEWEST_FIRST));
+        assertEquals(1, service.movements(t1, day, day, null, NEWEST_FIRST).totalElements(), "from == to is one day");
+    }
+
+    @Test
+    @DisplayName("one movement by id, only through its own tank")
+    void singleMovement() {
+        long movementId = service.adjust(MANAGER, t1, loss("1.5"), METADATA).movement().id();
+        long t2 = tankService.create(ADMIN, new FuelTankRequests.Create("T2", tanks.findById(t1).orElseThrow().fuelCategoryId(),
+                l("5000"), l("500"), null), METADATA).id();
+
+        StockMovementResponse movement = service.movement(t1, movementId);
+        assertEquals(l("-1.500"), movement.quantityLitres());
+        assertEquals("Evaporation loss found at morning dip", movement.reason());
+        assertThrows(ResourceNotFoundException.class, () -> service.movement(t2, movementId), "not T2's movement");
+        assertThrows(ResourceNotFoundException.class, () -> service.movement(t1, 999));
+        assertThrows(ResourceNotFoundException.class, () -> service.movement(999, movementId));
     }
 }

@@ -4,6 +4,8 @@ import com.petrolpump.exception.BadRequestException;
 import com.petrolpump.server.ServerRequest;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.Arrays;
 import java.util.Locale;
 import java.util.Optional;
@@ -66,6 +68,17 @@ public final class QueryParams {
         } catch (NumberFormatException e) {
             throw new BadRequestException("Query parameter '" + name + "' must be a decimal number");
         }
+    }
+
+    /** An ISO calendar date such as {@code 2026-11-30}. */
+    public static LocalDate dateParam(ServerRequest request, String name) {
+        return request.queryParams().first(name).map(value -> {
+            try {
+                return LocalDate.parse(value.strip());
+            } catch (DateTimeParseException e) {
+                throw new BadRequestException("Query parameter '" + name + "' must be a date like 2026-11-30");
+            }
+        }).orElse(null);
     }
 
     /** A free-text search term, at most {@value #MAX_TERM_LENGTH} characters. */

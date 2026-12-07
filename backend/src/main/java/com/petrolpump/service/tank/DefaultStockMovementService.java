@@ -2,15 +2,19 @@ package com.petrolpump.service.tank;
 
 import com.petrolpump.dto.tank.StockAdjustmentResponse;
 import com.petrolpump.dto.tank.StockMovementRequests;
+import com.petrolpump.dto.tank.StockMovementResponse;
 import com.petrolpump.entity.FuelTank;
 import com.petrolpump.entity.StockMovement;
 import com.petrolpump.enums.StockAdjustmentDirection;
 import com.petrolpump.enums.StockMovementType;
 import com.petrolpump.enums.TankStatus;
+import com.petrolpump.exception.BadRequestException;
 import com.petrolpump.exception.BusinessRuleException;
 import com.petrolpump.exception.ResourceNotFoundException;
 import com.petrolpump.mapper.FuelTankMapper;
 import com.petrolpump.mapper.StockMovementMapper;
+import com.petrolpump.paging.Page;
+import com.petrolpump.paging.PageRequest;
 import com.petrolpump.repository.fuel.FuelCategoryRepository;
 import com.petrolpump.repository.jdbc.TransactionOperations;
 import com.petrolpump.repository.tank.FuelTankRepository;
@@ -23,6 +27,8 @@ import com.petrolpump.service.audit.AuditLogger;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Map;
 import java.util.Objects;
 
@@ -34,6 +40,9 @@ import java.util.Objects;
  * balance - all in one transaction. The row lock makes concurrent changes to the same tank wait
  * for each other, so a read-modify-write can't overwrite another one ("lost update"), and the
  * ledger's {@code balance_after_litres} forms an unbroken chain.
+ *
+ * <p>Date filters are calendar days in the clock's zone (the business time zone): a day is
+ * {@code [start of day, start of next day)}, which also handles days with a DST shift.
  */
 public final class DefaultStockMovementService implements StockMovementService {
 
@@ -91,5 +100,32 @@ public final class DefaultStockMovementService implements StockMovementService {
             return new StockAdjustmentResponse(StockMovementMapper.toResponse(movement),
                     FuelTankMapper.toResponse(saved, categories.findById(saved.fuelCategoryId()).orElse(null)));
         });
+    }
+
+    @Override
+    public Page<StockMovementResponse> movements(long tankId, LocalDate from, LocalDate to, StockMovementType type,
+                                                 PageRequest request) {
+        if (from != null && to != null && from.isAfter(to)) {
+            throw new BadRequestException("Query parameter 'from' (" + from + ") must not be after 'to' (" + to + ")");
+        }
+        requireTank(tankId);
+        ZoneId zone = clock.getZone();
+        Instant start = from == null ? null : from.atStartOfDay(zone).toInstant();
+        Instant end = to == null ? null : to.plusDays(1).atStartOfDay(zone).toInstant();
+        return ledger.search(tankId, start, end, type, request).map(StockMovementMapper::toResponse);
+    }
+
+    @Override
+    public StockMovementResponse movement(long tankId, long movementId) {
+        requireTank(tankId);
+        return ledger.findById(tankId, movementId).map(StockMovementMapper::toResponse)
+                .orElseThrow(() -> new ResourceNotFoundException("StockMovement", movementId));
+    }
+
+    /** The ledger of a deleted tank stays in the database for reports but is no longer served here. */
+    private void requireTank(long tankId) {
+        if (!tanks.existsById(tankId)) {
+            throw new ResourceNotFoundException("FuelTank", tankId);
+        }
     }
 }
