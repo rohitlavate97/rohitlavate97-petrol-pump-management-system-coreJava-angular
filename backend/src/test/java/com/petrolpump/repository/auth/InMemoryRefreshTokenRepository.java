@@ -12,8 +12,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * Test fake. {@link #revokeIfActive} uses {@code computeIfPresent}, which is atomic per key in a
- * {@code ConcurrentHashMap}: the same single-winner guarantee as the conditional SQL UPDATE.
+ * Test fake. Writes are synchronized, giving the same single-winner guarantee as the conditional
+ * SQL UPDATE; reads see each row change as one atomic map update.
  */
 public final class InMemoryRefreshTokenRepository implements RefreshTokenRepository {
 
@@ -33,27 +33,24 @@ public final class InMemoryRefreshTokenRepository implements RefreshTokenReposit
         return rows.values().stream().filter(row -> row.tokenHash().equals(tokenHash)).findFirst();
     }
 
+    /**
+     * Synchronized check-and-act; the old row changes to "revoked and linked" in one map update
+     * after the successor exists, so unsynchronized readers never see a half-done rotation.
+     */
     @Override
-    public boolean revokeIfActive(long id, Instant now) {
-        boolean[] won = new boolean[1];
-        rows.computeIfPresent(id, (key, row) -> {
-            if (row.isRevoked()) {
-                return row;
-            }
-            won[0] = true;
-            return revoked(row, now);
-        });
-        return won[0];
+    public synchronized Optional<Long> rotate(long currentId, NewRefreshToken successor, Instant now) {
+        RefreshToken current = rows.get(currentId);
+        if (current == null || current.isRevoked()) {
+            return Optional.empty();
+        }
+        long successorId = insert(successor);
+        rows.put(currentId, new RefreshToken(current.id(), current.userId(), current.tokenHash(), current.familyId(),
+                current.expiresAt(), now, successorId, current.createdAt()));
+        return Optional.of(successorId);
     }
 
     @Override
-    public void linkReplacement(long id, long replacedById) {
-        rows.computeIfPresent(id, (key, row) -> new RefreshToken(row.id(), row.userId(), row.tokenHash(), row.familyId(),
-                row.expiresAt(), row.revokedAt(), replacedById, row.createdAt()));
-    }
-
-    @Override
-    public int revokeFamily(UUID familyId, Instant now) {
+    public synchronized int revokeFamily(UUID familyId, Instant now) {
         int[] count = new int[1];
         for (Long id : List.copyOf(rows.keySet())) {
             rows.computeIfPresent(id, (key, row) -> {

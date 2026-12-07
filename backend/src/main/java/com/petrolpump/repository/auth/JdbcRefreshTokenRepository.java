@@ -45,16 +45,20 @@ public final class JdbcRefreshTokenRepository implements RefreshTokenRepository 
                   FROM refresh_tokens WHERE token_hash = ?""", ROW, tokenHash);
     }
 
+    /** Call inside a transaction (the service does): the three statements must commit together. */
     @Override
-    public boolean revokeIfActive(long id, Instant now) {
-        // The WHERE clause is the guard: PostgreSQL row-locks the row, so a concurrent UPDATE waits,
-        // then re-checks "revoked_at IS NULL" against the committed row and updates nothing.
-        return jdbc.update("UPDATE refresh_tokens SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL", now, id) == 1;
-    }
-
-    @Override
-    public void linkReplacement(long id, long replacedById) {
-        jdbc.update("UPDATE refresh_tokens SET replaced_by_id = ? WHERE id = ?", replacedById, id);
+    public Optional<Long> rotate(long currentId, NewRefreshToken successor, Instant now) {
+        // The WHERE clause is the guard: PostgreSQL row-locks the row, so a concurrent UPDATE waits
+        // for this transaction, then re-checks "revoked_at IS NULL" against the committed row and
+        // updates nothing.
+        int claimed = jdbc.update("UPDATE refresh_tokens SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL",
+                now, currentId);
+        if (claimed == 0) {
+            return Optional.empty();
+        }
+        long successorId = insert(successor);
+        jdbc.update("UPDATE refresh_tokens SET replaced_by_id = ? WHERE id = ?", successorId, currentId);
+        return Optional.of(successorId);
     }
 
     @Override

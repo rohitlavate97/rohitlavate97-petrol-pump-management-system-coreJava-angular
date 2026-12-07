@@ -20,13 +20,15 @@ public interface RefreshTokenRepository {
     Optional<RefreshToken> findByHash(String tokenHash);
 
     /**
-     * Revokes the token only if it is still active - one conditional UPDATE, so of several
-     * concurrent callers exactly one gets {@code true}. This is the single-use guarantee.
+     * Rotates {@code currentId}: if it is still active, revokes it, stores {@code successor} and
+     * links the two (marking the old one as rotated, for reuse detection) - all or nothing. Of
+     * several concurrent callers exactly one succeeds: this is the single-use guarantee.
+     * The JDBC implementation must run inside a transaction so no reader sees a revoked token
+     * that is not yet linked to its successor.
+     *
+     * @return the successor's id, or empty if the token was no longer active (lost a race)
      */
-    boolean revokeIfActive(long id, Instant now);
-
-    /** Records which token replaced a rotated one (marks it as rotated for reuse detection). */
-    void linkReplacement(long id, long replacedById);
+    Optional<Long> rotate(long currentId, NewRefreshToken successor, Instant now);
 
     /** Revokes every still-active token of a family. @return how many were revoked */
     int revokeFamily(UUID familyId, Instant now);

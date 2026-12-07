@@ -30,35 +30,42 @@ class RefreshTokenRepositoryTest {
                 "test-agent", "127.0.0.1", NOW));
     }
 
+    private static RefreshTokenRepository.NewRefreshToken successor(UUID family, String hash) {
+        return new RefreshTokenRepository.NewRefreshToken(7, hash, family, NOW.plusSeconds(3600), "test-agent", "127.0.0.1", NOW);
+    }
+
     @Test
-    @DisplayName("revokeIfActive succeeds once; rotation links the replacement")
+    @DisplayName("rotate succeeds once: revokes, stores and links the successor")
     void singleUse() {
         UUID family = UUID.randomUUID();
         long first = insert(family, "a".repeat(64));
 
-        assertTrue(tokens.revokeIfActive(first, NOW));
-        assertFalse(tokens.revokeIfActive(first, NOW));
+        long second = tokens.rotate(first, successor(family, "b".repeat(64)), NOW).orElseThrow();
 
-        long second = insert(family, "b".repeat(64));
-        tokens.linkReplacement(first, second);
         RefreshToken rotated = tokens.findByHash("a".repeat(64)).orElseThrow();
+        assertTrue(rotated.isRevoked());
         assertTrue(rotated.wasRotated());
         assertEquals(second, rotated.replacedById());
+        assertFalse(tokens.findByHash("b".repeat(64)).orElseThrow().isRevoked());
+        assertTrue(tokens.rotate(first, successor(family, "x".repeat(64)), NOW).isEmpty(), "second rotation loses");
+        assertTrue(tokens.findByHash("x".repeat(64)).isEmpty(), "the loser stores nothing");
     }
 
     @Test
-    @DisplayName("of many concurrent revocations exactly one wins")
+    @DisplayName("of many concurrent rotations exactly one wins")
     void concurrentSingleWinner() throws Exception {
-        long id = insert(UUID.randomUUID(), "c".repeat(64));
+        UUID family = UUID.randomUUID();
+        long id = insert(family, "c".repeat(64));
         int threads = 16;
         ExecutorService pool = Executors.newFixedThreadPool(threads);
         CountDownLatch start = new CountDownLatch(1);
         try {
             List<Future<Boolean>> results = new ArrayList<>();
             for (int i = 0; i < threads; i++) {
+                String hash = String.format("%064d", i);
                 results.add(pool.submit(() -> {
                     start.await();
-                    return tokens.revokeIfActive(id, NOW);
+                    return tokens.rotate(id, successor(family, hash), NOW).isPresent();
                 }));
             }
             start.countDown();
@@ -77,11 +84,11 @@ class RefreshTokenRepositoryTest {
     void family() {
         UUID family = UUID.randomUUID();
         insert(family, "d".repeat(64));
-        long alreadyRevoked = insert(family, "e".repeat(64));
-        tokens.revokeIfActive(alreadyRevoked, NOW);
+        long alreadyRotated = insert(family, "e".repeat(64));
+        tokens.rotate(alreadyRotated, successor(family, "g".repeat(64)), NOW);
         insert(UUID.randomUUID(), "f".repeat(64));
 
-        assertEquals(1, tokens.revokeFamily(family, NOW));
+        assertEquals(2, tokens.revokeFamily(family, NOW), "d and the successor g; e was already revoked");
         assertFalse(tokens.findByHash("f".repeat(64)).orElseThrow().isRevoked());
     }
 
