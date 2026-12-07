@@ -40,7 +40,8 @@ class RegistrationPostgresTest {
                 Map.entry("server.thread-pool-size", "4"), Map.entry("server.queue-capacity", "20"),
                 Map.entry("server.shutdown-grace-seconds", "0"), Map.entry("cors.allowed-origins", "http://localhost:4200"),
                 Map.entry("db.url", db.url()), Map.entry("db.username", db.username()), Map.entry("db.password", db.password()),
-                Map.entry("security.bcrypt-cost", "4"))), Clock.systemUTC(), new PostgresDatabaseFactory());
+                Map.entry("security.bcrypt-cost", "4"),
+                Map.entry("security.jwt-secret", "dGVzdC1vbmx5LWp3dC1zZWNyZXQtMzItYnl0ZXMhISE="))), Clock.systemUTC(), new PostgresDatabaseFactory());
         context.jdbcTemplate().update("TRUNCATE users RESTART IDENTITY CASCADE");
         application = new PetrolPumpApplication(context);
         application.start();

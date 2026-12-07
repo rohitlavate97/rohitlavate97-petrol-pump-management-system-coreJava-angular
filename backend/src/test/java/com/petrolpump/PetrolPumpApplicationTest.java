@@ -26,6 +26,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PetrolPumpApplicationTest {
 
+    /** Base64 of the 32 ASCII bytes "test-only-jwt-secret-32-bytes!!!" - tests only. */
+    static final String TEST_JWT_SECRET = "dGVzdC1vbmx5LWp3dC1zZWNyZXQtMzItYnl0ZXMhISE=";
+
     private PetrolPumpApplication application;
 
     static Map<String, String> testProperties(int port) {
@@ -38,7 +41,8 @@ class PetrolPumpApplicationTest {
                 "db.url", "jdbc:postgresql://localhost:5432/ppms_test",
                 "db.username", "ppms",
                 "db.password", "test-password",
-                "security.bcrypt-cost", "4"));
+                "security.bcrypt-cost", "4",
+                "security.jwt-secret", TEST_JWT_SECRET));
         return properties;
     }
 
