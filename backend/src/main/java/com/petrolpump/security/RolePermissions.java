@@ -27,10 +27,12 @@ public final class RolePermissions {
         grants.put(RoleCode.SUPER_ADMIN, EnumSet.allOf(Permission.class));
         grants.put(RoleCode.ADMIN, EnumSet.of(Permission.USER_READ, Permission.USER_MANAGE, Permission.AUDIT_READ,
                 Permission.FUEL_READ, Permission.FUEL_MANAGE, Permission.FUEL_PRICE_HISTORY_READ,
-                Permission.TANK_READ, Permission.TANK_MANAGE, Permission.TANK_CALIBRATE));
-        // Managers dip the tanks daily and maintain the charts, but don't create or delete tanks.
+                Permission.TANK_READ, Permission.TANK_MANAGE, Permission.TANK_CALIBRATE, Permission.STOCK_ADJUST));
+        // Managers dip the tanks daily, maintain the charts and book the differences they find,
+        // but don't create or delete tanks.
         grants.put(RoleCode.MANAGER, EnumSet.of(Permission.USER_READ,
-                Permission.FUEL_READ, Permission.FUEL_PRICE_HISTORY_READ, Permission.TANK_READ, Permission.TANK_CALIBRATE));
+                Permission.FUEL_READ, Permission.FUEL_PRICE_HISTORY_READ, Permission.TANK_READ, Permission.TANK_CALIBRATE,
+                Permission.STOCK_ADJUST));
         // Employees need current prices at the pump.
         grants.put(RoleCode.EMPLOYEE, EnumSet.of(Permission.FUEL_READ));
         grants.put(RoleCode.CUSTOMER, EnumSet.noneOf(Permission.class));

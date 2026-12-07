@@ -32,5 +32,7 @@ public enum Permission {
     /** Create, edit, change the status of and delete fuel tanks. */
     TANK_MANAGE,
     /** Replace a tank's dip-to-volume calibration chart (Phase 10B, V7). */
-    TANK_CALIBRATE
+    TANK_CALIBRATE,
+    /** Record stock gains and losses found by dipping a tank (Phase 10C, V8). */
+    STOCK_ADJUST
 }
