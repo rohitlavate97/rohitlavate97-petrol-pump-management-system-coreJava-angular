@@ -41,7 +41,7 @@ public final class RootHandler implements HttpHandler {
             // close() releases the connection even if writing failed or an Error was thrown.
             exchange.close();
             long millis = (System.nanoTime() - startNanos) / 1_000_000;
-            log.info("{} -> {} ({} ms)", request, exchange.getResponseCode(), millis);
+            log.debug("{} -> {} written in {} ms", request, exchange.getResponseCode(), millis);
         }
     }
 }
