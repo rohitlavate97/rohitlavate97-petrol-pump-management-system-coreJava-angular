@@ -3,6 +3,9 @@ package com.petrolpump.server;
 import com.petrolpump.exception.BadRequestException;
 import com.petrolpump.exception.NotImplementedException;
 import com.petrolpump.exception.PayloadTooLargeException;
+import com.petrolpump.exception.UnsupportedMediaTypeException;
+import com.petrolpump.util.JsonCodec;
+import com.petrolpump.util.JsonCodecException;
 import com.sun.net.httpserver.HttpExchange;
 
 import java.io.IOException;
@@ -11,6 +14,7 @@ import java.io.UncheckedIOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -44,6 +48,7 @@ public final class ServerRequest {
 
     private final HttpExchange exchange;
     private final int maxBodyBytes;
+    private final JsonCodec jsonCodec;
     private final Map<AttributeKey<?>, Object> attributes = new HashMap<>();
     private HttpMethod method;
     private QueryParameters queryParams;
@@ -51,9 +56,15 @@ public final class ServerRequest {
     private Map<String, String> pathParams = Map.of();
     private byte[] body;
 
-    public ServerRequest(HttpExchange exchange, int maxBodyBytes) {
+    public ServerRequest(HttpExchange exchange, int maxBodyBytes, JsonCodec jsonCodec) {
         this.exchange = Objects.requireNonNull(exchange, "exchange");
         this.maxBodyBytes = maxBodyBytes;
+        this.jsonCodec = Objects.requireNonNull(jsonCodec, "jsonCodec");
+    }
+
+    /** Uses the shared default {@link JsonCodec}. */
+    public ServerRequest(HttpExchange exchange, int maxBodyBytes) {
+        this(exchange, maxBodyBytes, JsonCodec.defaultCodec());
     }
 
     /** The method exactly as sent by the client (may be one we don't support). */
@@ -193,6 +204,52 @@ public final class ServerRequest {
 
     public String bodyAsString() {
         return new String(bodyBytes(), StandardCharsets.UTF_8);
+    }
+
+    /**
+     * Reads the JSON body into {@code type}, typically an immutable request record.
+     *
+     * <ol>
+     *   <li>{@code Content-Type} must be {@code application/json} (charset, if given, UTF-8)
+     *       - otherwise {@code 415}. Checking it stops form posts and plain-text bodies early
+     *       and is one of the conditions that force browsers into a CORS preflight.</li>
+     *   <li>The body must not be empty or the JSON literal {@code null} - otherwise {@code 400}.</li>
+     *   <li>Malformed JSON, unknown fields and wrong types become {@code 400} with a
+     *       client-safe message naming the field.</li>
+     * </ol>
+     */
+    public <T> T bodyAs(Class<T> type) {
+        requireJsonContentType();
+        byte[] bytes = bodyBytes();
+        if (new String(bytes, StandardCharsets.UTF_8).isBlank()) {
+            throw new BadRequestException("Request body is required");
+        }
+        T value;
+        try {
+            value = jsonCodec.read(bytes, type);
+        } catch (JsonCodecException e) {
+            throw new BadRequestException(e.getMessage(), e);
+        }
+        if (value == null) {
+            throw new BadRequestException("Request body must be a JSON object, not null");
+        }
+        return value;
+    }
+
+    private void requireJsonContentType() {
+        String contentType = header("Content-Type").orElseThrow(() ->
+                new UnsupportedMediaTypeException("Content-Type header is required; use application/json"));
+        String[] parts = contentType.split(";");
+        if (!parts[0].strip().toLowerCase(Locale.ROOT).equals("application/json")) {
+            throw new UnsupportedMediaTypeException("Content-Type " + parts[0].strip() + " is not supported; use application/json");
+        }
+        for (int i = 1; i < parts.length; i++) {
+            String[] parameter = parts[i].split("=", 2);
+            if (parameter.length == 2 && parameter[0].strip().equalsIgnoreCase("charset")
+                    && !parameter[1].strip().replace("\"", "").equalsIgnoreCase("utf-8")) {
+                throw new UnsupportedMediaTypeException("Only UTF-8 encoded JSON is supported");
+            }
+        }
     }
 
     /** Reads and throws away at most {@code limit} bytes. */

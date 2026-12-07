@@ -30,6 +30,7 @@ class ApiExceptionHierarchyTest {
         assertMapping(new TokenExpiredException(), 401, "TOKEN_EXPIRED");
         assertMapping(new AccessDeniedException("Admins only"), 403, "ACCESS_DENIED");
         assertMapping(new NotImplementedException("TRACE"), 501, "NOT_IMPLEMENTED");
+        assertMapping(new UnsupportedMediaTypeException("use JSON"), 415, "UNSUPPORTED_MEDIA_TYPE");
         assertMapping(new ValidationException(List.of(new FieldError("name", "must not be blank", ""))), 422, "VALIDATION_FAILED");
     }
 

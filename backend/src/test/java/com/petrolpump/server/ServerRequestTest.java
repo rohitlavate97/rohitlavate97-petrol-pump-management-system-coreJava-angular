@@ -3,6 +3,9 @@ package com.petrolpump.server;
 import com.petrolpump.exception.BadRequestException;
 import com.petrolpump.exception.NotImplementedException;
 import com.petrolpump.exception.PayloadTooLargeException;
+import com.petrolpump.exception.UnsupportedMediaTypeException;
+
+import java.math.BigDecimal;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -128,5 +131,60 @@ class ServerRequestTest {
         FakeHttpExchange exchange = new FakeHttpExchange("POST", "/x", "{}").withRequestHeader("Content-Length", "lots");
 
         assertThrows(BadRequestException.class, () -> request(exchange, 1000).bodyBytes());
+    }
+
+    record CreateFuelCategory(String name, String code, BigDecimal pricePerLitre) {
+    }
+
+    private static ServerRequest jsonPost(String contentType, String body) {
+        FakeHttpExchange exchange = new FakeHttpExchange("POST", "/x", body);
+        return request(contentType == null ? exchange : exchange.withRequestHeader("Content-Type", contentType), 1000);
+    }
+
+    @Test
+    @DisplayName("bodyAs reads a JSON record, accepting content-type parameters and any case")
+    void bodyAs() {
+        String body = "{\"name\":\"Petrol\",\"code\":\"PETROL\",\"pricePerLitre\":105.50}";
+
+        for (String contentType : new String[] {"application/json", "application/json; charset=UTF-8",
+                "Application/JSON;charset=\"utf-8\""}) {
+            CreateFuelCategory value = jsonPost(contentType, body).bodyAs(CreateFuelCategory.class);
+
+            assertEquals(new CreateFuelCategory("Petrol", "PETROL", new BigDecimal("105.50")), value);
+        }
+    }
+
+    @Test
+    @DisplayName("missing or non-JSON content type is 415")
+    void unsupportedMediaType() {
+        assertThrows(UnsupportedMediaTypeException.class, () -> jsonPost(null, "{}").bodyAs(CreateFuelCategory.class));
+        assertThrows(UnsupportedMediaTypeException.class,
+                () -> jsonPost("text/plain", "{}").bodyAs(CreateFuelCategory.class));
+        assertThrows(UnsupportedMediaTypeException.class,
+                () -> jsonPost("application/x-www-form-urlencoded", "name=Petrol").bodyAs(CreateFuelCategory.class));
+        assertThrows(UnsupportedMediaTypeException.class,
+                () -> jsonPost("application/json; charset=ISO-8859-1", "{}").bodyAs(CreateFuelCategory.class));
+    }
+
+    @Test
+    @DisplayName("empty, blank or null bodies are 400")
+    void missingBody() {
+        for (String body : new String[] {"", "   \n", "null"}) {
+            BadRequestException e = assertThrows(BadRequestException.class,
+                    () -> jsonPost("application/json", body).bodyAs(CreateFuelCategory.class));
+
+            assertTrue(e.getMessage().startsWith("Request body"), e.getMessage());
+        }
+    }
+
+    @Test
+    @DisplayName("malformed JSON, unknown fields and wrong types are 400 with a safe message")
+    void badJson() {
+        assertEquals("Malformed JSON", assertThrows(BadRequestException.class,
+                () -> jsonPost("application/json", "{\"name\":").bodyAs(CreateFuelCategory.class)).getMessage());
+        assertEquals("Unknown field 'colour'", assertThrows(BadRequestException.class,
+                () -> jsonPost("application/json", "{\"colour\":\"red\"}").bodyAs(CreateFuelCategory.class)).getMessage());
+        assertEquals("Invalid value for field 'pricePerLitre'", assertThrows(BadRequestException.class,
+                () -> jsonPost("application/json", "{\"pricePerLitre\":\"cheap\"}").bodyAs(CreateFuelCategory.class)).getMessage());
     }
 }
