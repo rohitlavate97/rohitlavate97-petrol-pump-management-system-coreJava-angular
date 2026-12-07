@@ -1350,3 +1350,56 @@ trace, no suppression — so throwing it costs almost nothing.
 ### Idempotent logout
 Logout answers 204 whether or not a session existed and always clears the cookie — a client that
 retries or double-clicks gets the same result, and the response leaks nothing.
+
+---
+
+## Phase 7F — Passwords and background cleanup
+
+### Password change and reset end every session
+Whoever knew the old password may hold a session. After a change or reset, *all* refresh tokens
+of the user are revoked — including the caller's — and the cookie is cleared; the user logs in
+again with the new password. A test removes the revocation and fails.
+
+### Enumeration-safe "forgot password"
+The response is byte-for-byte the same for registered and unknown e-mails (a test compares the
+bodies, minus the timestamp). Unknown addresses are not audited either — storing arbitrary input
+e-mails would be collecting personal data about people who aren't users. A residual timing
+difference (a few ms of database work) remains and is documented; rate limiting (Phase 26) limits probing.
+
+### One-time tokens: check first, consume last
+Reset flow: look up the token (no side effect) → load the account → apply the password policy →
+hash → **then** consume with `UPDATE ... SET used_at = ? WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?`.
+A rejected password doesn't burn the link; two concurrent resets with one link: one wins.
+A newer request retires older links (only the newest works). The reset also clears a temporary
+lock-out: the owner just proved control of the e-mail address.
+
+### Pluggable delivery (open/closed principle)
+`PasswordResetNotifier` is a functional interface; `log` (development) and `disabled` (default)
+exist now, an e-mail implementation can be added without touching the flow. Configuration refuses
+`log` in production — a reset link in a log file is an account-takeover vector.
+
+### `ScheduledExecutorService` pitfalls
+- **A throwing periodic task is silently cancelled.** `scheduleWithFixedDelay` stops all future
+  runs after an exception — no log line, nothing. Every task is wrapped to catch, log and carry
+  on; a mutation (scheduling the raw task) makes the "runs again after failing" test time out.
+- **Fixed delay vs fixed rate:** `scheduleAtFixedRate` keeps the cadence and can queue runs back
+  to back after a slow one; `scheduleWithFixedDelay` waits the full interval after each run
+  completes — right for maintenance work.
+- **Lifecycle:** created by the context, started by the application after the HTTP server,
+  closed (graceful `shutdown`, then `shutdownNow` after 5 s) as a managed resource. Daemon thread
+  so it can never keep the JVM alive by itself.
+
+**Interview questions**
+1. What happens when a `Runnable` scheduled with `scheduleAtFixedRate` throws? *(Subsequent executions are suppressed; the `ScheduledFuture` completes exceptionally.)*
+2. `shutdown()` vs `shutdownNow()`? *(Stop accepting work and let running tasks finish vs also interrupt running tasks and drain the queue.)*
+3. Why not `Timer`? *(One thread, and an uncaught exception kills the whole `Timer`; `ScheduledExecutorService` is the modern replacement.)*
+
+### Deleting rows that reference each other
+Rotated refresh tokens point to their successors (`replaced_by_id`). Deleting expired rows first
+clears links *into* the rows being deleted, so the self-referencing foreign key can't block the
+delete; the PostgreSQL test deletes a rotation chain whose newest token is still valid.
+
+### Production guards keep catching tests
+Twice in Phase 7 a test that boots the application as `prod` failed after a new guard was added
+(BCrypt cost, then the https reset URL). That's the guards working; the test was given
+production-grade settings rather than the guard being weakened.
