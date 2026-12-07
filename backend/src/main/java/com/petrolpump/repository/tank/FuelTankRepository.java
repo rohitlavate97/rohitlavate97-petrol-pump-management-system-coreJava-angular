@@ -23,6 +23,6 @@ public interface FuelTankRepository extends CrudRepository<FuelTank, Long> {
     /** Active tanks whose stock is below their minimum threshold, in no particular order. */
     List<FuelTank> findActiveBelowThreshold();
 
-    /** Whether nozzles still draw from the tank (Phase 11A adds the check); blocks deletion. */
+    /** Whether nozzles still draw from the tank (Phase 11B adds the check); blocks deletion. */
     boolean isInUse(long id);
 }

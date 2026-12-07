@@ -125,7 +125,7 @@ public final class JdbcFuelTankRepository implements FuelTankRepository {
 
     @Override
     public boolean isInUse(long id) {
-        // Phase 11A: nozzles drawing from the tank.
+        // Phase 11B: nozzles drawing from the tank.
         return false;
     }
 
