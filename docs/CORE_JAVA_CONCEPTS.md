@@ -508,3 +508,80 @@ still needs real access control (Phases 7–8).
 ### Security response headers
 `nosniff`, `X-Frame-Options: DENY`, a deny-all CSP and `Cache-Control: no-store` are cheap
 defense-in-depth for an API. HSTS belongs on the TLS-terminating proxy.
+
+---
+
+## Phase 4A — JSON and DTOs
+
+### Jackson in one place
+All JSON goes through `util/JsonCodec`, which owns a single configured `ObjectMapper`.
+`ObjectMapper` is **thread-safe after configuration** and expensive to build (it caches
+serializers per type), so one instance is created at startup and shared by every request
+thread — never `new ObjectMapper()` per request. Keeping Jackson behind one class also means
+a library upgrade or a change of JSON library touches one file.
+
+Configuration choices and why:
+
+| Setting | Effect | Why |
+|---------|--------|-----|
+| `JavaTimeModule` + `WRITE_DATES_AS_TIMESTAMPS` off | `"2026-11-16"`, `"2026-11-16T10:00:00+05:30"` | Readable, unambiguous, matches the API contract |
+| `ADJUST_DATES_TO_CONTEXT_TIME_ZONE` off | Incoming offsets are kept | Otherwise `+05:30` would be silently converted to UTC |
+| `FAIL_ON_UNKNOWN_PROPERTIES` | `"pricePerLiter"` (typo) → 400 | Silent ignoring causes lost data that nobody notices |
+| `FAIL_ON_NULL_FOR_PRIMITIVES` | `null` into `int` → 400 | Otherwise it becomes `0` silently |
+| `ACCEPT_FLOAT_AS_INT` off | `1.5` into `int` → 400 | Otherwise truncated to `1` |
+| `FAIL_ON_TRAILING_TOKENS` | `{} {}` → 400 | The whole body must be one JSON value |
+| `USE_BIG_DECIMAL_FOR_FLOATS`, `WRITE_BIGDECIMAL_AS_PLAIN` | Exact decimals, `1000` not `1E+3` | Money and litres |
+
+**Interview questions**
+1. Is `ObjectMapper` thread-safe? *(Yes once configured; reconfiguring it while in use is not.)*
+2. Why might `FAIL_ON_UNKNOWN_PROPERTIES` be disabled in some systems? *(Forward compatibility with newer producers. We accept the trade-off because our API and client ship together.)*
+3. What is Jackson's default treatment of polymorphic types, and why is "default typing" dangerous? *(Off by default; enabling it for untrusted input led to deserialization gadget CVEs.)*
+
+### Records as DTOs (with Jackson)
+Jackson 2.12+ binds JSON to records through the canonical constructor and serializes their
+components. DTOs are therefore immutable, have value equality (handy in tests), and need no
+boilerplate. Prefer wrapper types (`Integer`, `BigDecimal`) for request fields: a missing
+field becomes `null`, which validation (Phase 4B) reports, instead of a silent `0`.
+
+### Generic records and type erasure
+`ApiResponse<T>` and `PageResponse<T>` are generic records. At runtime the type parameter is
+erased; Jackson serializes `data` by its **runtime** class, so no type information is needed
+for output. For *input*, erasure matters: `readValue(json, ApiResponse.class)` cannot know
+what `T` is — you need a `TypeReference<ApiResponse<FuelCategory>>() {}`, an anonymous
+subclass whose generic superclass keeps the type argument (super type token).
+
+**Interview questions**
+1. What is type erasure, and how do frameworks recover generic types at runtime? *(Signatures of fields, methods and superclasses keep them; `TypeReference` uses the superclass trick.)*
+2. Can you write `new T()` or `T.class` in Java? Why not?
+
+### PECS: `Function<? super T, ? extends R>`
+`PageResponse.map` accepts any function that can *consume* a `T` (so its parameter may be a
+supertype: **consumer super**) and *produces* some `R` (its result may be a subtype:
+**producer extends**). A mapper written for `Object` or returning a subclass of `R` still fits.
+The same rule explains `Collections.copy(List<? super T> dest, List<? extends T> src)`.
+
+### BigDecimal essentials
+- `new BigDecimal("105.50")` keeps scale 2; `equals` compares value **and** scale
+  (`105.5` ≠ `105.50`), `compareTo` compares value only. Use `compareTo` for business
+  comparisons and `equals` in tests that pin the representation.
+- Multiplication adds scales (`3 + 2 = 5`); division needs an explicit scale and
+  `RoundingMode`, or it throws for non-terminating results (`1 / 3`).
+- `double` cannot represent most decimal fractions: `0.1 + 0.2 == 0.30000000000000004`.
+  Some products happen to print cleanly (`12000.5 * 92.35` prints `1108246.175`), which is
+  exactly why the bug hides until a total is off by a paisa.
+
+### Validate before you compute
+`PageResponse.of` first computed `ceilDiv(totalItems, size)` and only then let the record's
+constructor validate `size`. With `size = 0`, the caller got `ArithmeticException: / by zero`
+instead of a clear `IllegalArgumentException`. Fail-fast checks belong before the first use.
+
+### Never echo library error messages
+Jackson's messages are precise but contain Java class names and internal hints
+(`Cannot deserialize value of type 'com.petrolpump...'`). `JsonCodec` builds its own message
+from the error kind and the JSON path (`items[0].quantity`), and keeps Jackson's exception as
+the cause for the logs.
+
+### Avoiding name clashes (again)
+Our JSON class is `JsonCodec`, not `JsonMapper`, because
+`com.fasterxml.jackson.databind.json.JsonMapper` is imported in the same file. Same lesson as
+`ServerRequest` vs `java.net.http.HttpRequest` in Phase 3A.
