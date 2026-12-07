@@ -1443,3 +1443,49 @@ permissions from the *current* database roles, so the UI is accurate immediately
 **Interview questions**
 1. RBAC vs ABAC? *(Role-based: rights via roles. Attribute-based: rules over user/resource/context attributes, e.g. "managers may approve leave in their own station".)*
 2. Why check permissions on the server if the UI hides buttons? *(Anyone can call the API directly; the UI is convenience, the server is the security boundary.)*
+
+---
+
+## Phase 8B — User administration
+
+### Business invariants under concurrency: the "last SUPER_ADMIN"
+"At least one active SUPER_ADMIN must remain" spans *several rows*: no single-row constraint can
+express it. Two SUPER_ADMINs demoting each other at the same moment would each count two, both
+succeed, and leave none (write skew — not prevented by READ COMMITTED or even REPEATABLE READ).
+The fix: every privileged change first takes `SELECT ... FROM roles WHERE code = 'SUPER_ADMIN' FOR UPDATE`.
+That row acts as a mutex; changes run one after another, and the second sees the first's result.
+The PostgreSQL test runs exactly that race and requires one success and one refusal.
+
+**Interview questions**
+1. What is write skew? *(Two transactions read overlapping data, each writes a different row based on what it read; together they violate an invariant neither violated alone.)*
+2. Ways to prevent it? *(Lock a shared row (`FOR UPDATE`), SERIALIZABLE isolation with retry, or a database constraint/trigger when expressible.)*
+
+### Least privilege in the rules, not just the routes
+Route permissions answer "may you manage users?"; the service answers "this user?". An ADMIN has
+`USER_MANAGE` but can't touch an account that is (or would become) ADMIN/SUPER_ADMIN; no one may
+change their own roles or status; removing rights revokes sessions so they take effect at once.
+Stale tokens are part of the threat model: a test uses a just-demoted user's still-valid token.
+
+### Bootstrapping the first administrator
+The only account that can't be created through the API is created from environment settings at
+startup: all four or none, policy-checked, never logged, never promoting an existing account,
+ignored once an active SUPER_ADMIN exists, and usable as break-glass recovery if every
+SUPER_ADMIN is locked or disabled.
+
+### Escaping user input in LIKE
+`?` parameters stop SQL injection, but inside a `LIKE` pattern `%` and `_` are still wildcards:
+searching `asha_` would also match `ashaXk`. Wildcards are escaped (`ESCAPE '\'`); the PostgreSQL
+test proves `_` matches literally. Mind the layers: one backslash in SQL is `"\\"` in Java.
+
+### `EnumSet.copyOf` gotcha
+`EnumSet.copyOf(Collection)` throws `IllegalArgumentException` for an *empty* collection that
+isn't an `EnumSet` (it can't infer the enum type). Use `EnumSet.noneOf(Type.class)` + `addAll`.
+
+### Test doubles: Mockito mocks vs proxies vs fakes
+- Mockito for interfaces of collaborators (services in controller tests) — which is one reason
+  services are interfaces: the stand-in mock library here mocks interfaces only, and it surfaced
+  that `UserAdminService` was the odd one out.
+- `java.lang.reflect.Proxy` for a tiny JDBC fake ("every query returns one row of 1s") so full
+  application lifecycle tests run the bootstrap check without a database. A proxy must return the
+  exact boxed type: `Integer 0` for a `short` method throws `ClassCastException`.
+- In-memory fakes for repositories, with the same uniqueness and counting rules as the database.
