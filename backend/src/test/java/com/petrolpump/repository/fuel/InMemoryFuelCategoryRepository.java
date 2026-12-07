@@ -9,10 +9,14 @@ import com.petrolpump.repository.InMemoryRepository;
 import java.time.Clock;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.function.LongPredicate;
 
 /** Test fake with the database's uniqueness rules (code; name ignoring case) and the same constraint names. */
 public class InMemoryFuelCategoryRepository extends InMemoryRepository<FuelCategory> implements FuelCategoryRepository {
+
+    private LongPredicate inUse = id -> false;
 
     public InMemoryFuelCategoryRepository(Clock clock) {
         super("FuelCategory", FuelCategory::new, Map.of(
@@ -20,6 +24,11 @@ public class InMemoryFuelCategoryRepository extends InMemoryRepository<FuelCateg
                 "name", InMemoryRepository.by(FuelCategory::name),
                 "pricePerLitre", InMemoryRepository.by(FuelCategory::pricePerLitre),
                 "createdAt", InMemoryRepository.by(FuelCategory::createdAt)), clock);
+    }
+
+    public InMemoryFuelCategoryRepository inUseWhen(LongPredicate inUse) {
+        this.inUse = Objects.requireNonNull(inUse, "inUse");
+        return this;
     }
 
     @Override
@@ -59,6 +68,6 @@ public class InMemoryFuelCategoryRepository extends InMemoryRepository<FuelCateg
 
     @Override
     public boolean isInUse(long id) {
-        return false;
+        return inUse.test(id);
     }
 }
