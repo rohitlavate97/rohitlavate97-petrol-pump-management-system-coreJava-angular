@@ -23,7 +23,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** The whole application (real context, PostgreSQL, Flyway, HTTP) registering a user. Opt-in. */
+/** The whole application (real context, PostgreSQL, Flyway, HTTP) registering and logging in. Opt-in. */
 @EnabledIfEnvironmentVariable(named = "PPMS_TEST_DB_URL", matches = "jdbc:postgresql://.+")
 class RegistrationPostgresTest {
 
@@ -85,5 +85,25 @@ class RegistrationPostgresTest {
                 "pg-reg-1", "asha.k"));
         String hash = jdbc.queryForObject("SELECT password_hash FROM users WHERE username = ?", (rs, row) -> rs.getString(1), "asha.k");
         assertTrue(hash.startsWith("$2a$04$"));
+    }
+
+    @Test
+    @DisplayName("a registered user can log in against PostgreSQL; the login is audited")
+    void registerThenLogin() throws Exception {
+        register("asha.k", "asha@example.in");
+
+        HttpResponse<String> login = HttpClient.newHttpClient().send(HttpRequest.newBuilder(
+                        URI.create("http://127.0.0.1:" + application.port() + "/api/v1/auth/login"))
+                .timeout(Duration.ofSeconds(10))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(
+                        "{\"identifier\":\"ASHA@EXAMPLE.IN\",\"password\":\"" + PASSWORD + "\"}"))
+                .build(), HttpResponse.BodyHandlers.ofString());
+
+        assertEquals(200, login.statusCode(), login.body());
+        assertTrue(login.body().contains("\"accessToken\":\""), login.body());
+        var jdbc = application.context().jdbcTemplate();
+        assertEquals(1L, jdbc.queryForLong("SELECT count(*) FROM audit_logs WHERE action = 'LOGIN_SUCCEEDED'"));
+        assertEquals(1L, jdbc.queryForLong("SELECT count(*) FROM users WHERE last_login_at IS NOT NULL"));
     }
 }
