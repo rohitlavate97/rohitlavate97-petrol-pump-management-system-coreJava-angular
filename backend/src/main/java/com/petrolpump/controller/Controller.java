@@ -51,6 +51,6 @@ public interface Controller {
         String requestId = request.attribute(ExceptionMapper.REQUEST_ID).orElse(null);
         InetSocketAddress remote = request.remoteAddress();
         String ip = remote == null || remote.getAddress() == null ? null : remote.getAddress().getHostAddress();
-        return new RequestMetadata(requestId, ip);
+        return new RequestMetadata(requestId, ip, request.header("User-Agent").orElse(null));
     }
 }
