@@ -2,9 +2,13 @@ package com.petrolpump;
 
 import com.petrolpump.config.ApplicationInfo;
 import com.petrolpump.config.ApplicationProperties;
+import com.petrolpump.config.CorsConfig;
 import com.petrolpump.config.ServerConfig;
 import com.petrolpump.controller.health.HealthHandler;
 import com.petrolpump.exception.ConfigurationException;
+import com.petrolpump.middleware.CorsMiddleware;
+import com.petrolpump.middleware.RequestContextMiddleware;
+import com.petrolpump.middleware.SecurityHeadersMiddleware;
 import com.petrolpump.server.HttpPipeline;
 import com.petrolpump.server.HttpServerApplication;
 import com.petrolpump.server.Router;
@@ -38,15 +42,30 @@ public final class PetrolPumpApplication {
     private final AtomicBoolean running = new AtomicBoolean(false);
     private volatile Instant startedAt;
 
-    public PetrolPumpApplication(ApplicationInfo applicationInfo, ServerConfig serverConfig) {
+    public PetrolPumpApplication(ApplicationInfo applicationInfo, ServerConfig serverConfig, CorsConfig corsConfig) {
         this.applicationInfo = Objects.requireNonNull(applicationInfo, "applicationInfo");
         this.serverConfig = Objects.requireNonNull(serverConfig, "serverConfig");
-        this.httpServer = new HttpServerApplication(serverConfig, HttpPipeline.builder(router(applicationInfo)).build());
+        this.httpServer = new HttpServerApplication(serverConfig, pipeline(applicationInfo, corsConfig));
     }
 
     /** Static factory: builds the application from resolved configuration. */
     public static PetrolPumpApplication fromProperties(ApplicationProperties properties) {
-        return new PetrolPumpApplication(ApplicationInfo.from(properties), ServerConfig.from(properties));
+        return new PetrolPumpApplication(
+                ApplicationInfo.from(properties), ServerConfig.from(properties), CorsConfig.from(properties));
+    }
+
+    /**
+     * Global middleware order matters - the first is the outermost:
+     * request context (id, MDC, access log) sees the final status of everything below it;
+     * security headers cover every response including CORS preflights and errors;
+     * CORS answers preflights before routing.
+     */
+    private static HttpPipeline pipeline(ApplicationInfo applicationInfo, CorsConfig corsConfig) {
+        return HttpPipeline.builder(router(applicationInfo))
+                .globalMiddleware(new RequestContextMiddleware())
+                .globalMiddleware(new SecurityHeadersMiddleware())
+                .globalMiddleware(new CorsMiddleware(corsConfig))
+                .build();
     }
 
     private static Router router(ApplicationInfo applicationInfo) {

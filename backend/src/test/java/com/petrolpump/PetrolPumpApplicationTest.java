@@ -2,6 +2,7 @@ package com.petrolpump;
 
 import com.petrolpump.config.ApplicationInfo;
 import com.petrolpump.config.ApplicationProperties;
+import com.petrolpump.config.CorsConfig;
 import com.petrolpump.config.ServerConfig;
 import com.petrolpump.enums.Environment;
 import com.petrolpump.enums.ExecutorType;
@@ -17,6 +18,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.Map;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -31,7 +33,9 @@ class PetrolPumpApplicationTest {
     private static PetrolPumpApplication newApplication(int port) {
         return new PetrolPumpApplication(
                 new ApplicationInfo("PPMS", "test", Environment.TEST),
-                new ServerConfig("127.0.0.1", port, ExecutorType.PLATFORM, 2, 10, 0, 0));
+                new ServerConfig("127.0.0.1", port, ExecutorType.PLATFORM, 2, 10, 0, 0),
+                new CorsConfig(Set.of("http://localhost:4200"), CorsConfig.DEFAULT_METHODS,
+                        CorsConfig.DEFAULT_ALLOWED_HEADERS, CorsConfig.DEFAULT_EXPOSED_HEADERS, true, 600));
     }
 
     @BeforeEach
@@ -56,6 +60,22 @@ class PetrolPumpApplicationTest {
         assertTrue(application.isRunning());
         assertEquals(200, response.statusCode());
         assertTrue(response.body().contains("\"application\":\"PPMS\""));
+    }
+
+    @Test
+    @DisplayName("the running application applies the global middleware")
+    void middlewareIsWired() throws Exception {
+        application.start();
+
+        HttpResponse<String> response = HttpClient.newHttpClient().send(
+                HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + application.port() + "/api/v1/health"))
+                        .header("Origin", "http://localhost:4200")
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+
+        assertTrue(response.headers().firstValue("X-Request-Id").isPresent());
+        assertEquals("nosniff", response.headers().firstValue("X-Content-Type-Options").orElse(""));
+        assertEquals("http://localhost:4200", response.headers().firstValue("Access-Control-Allow-Origin").orElse(""));
     }
 
     @Test
