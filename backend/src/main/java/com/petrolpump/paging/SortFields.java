@@ -37,10 +37,12 @@ public final class SortFields {
 
     private final Map<String, String> columnsByProperty;
     private final Sort defaultSort;
+    private final String tieBreakColumn;
 
-    private SortFields(Map<String, String> columnsByProperty, Sort defaultSort) {
+    private SortFields(Map<String, String> columnsByProperty, Sort defaultSort, String tieBreakColumn) {
         this.columnsByProperty = Collections.unmodifiableMap(new LinkedHashMap<>(columnsByProperty));
         this.defaultSort = defaultSort;
+        this.tieBreakColumn = tieBreakColumn;
     }
 
     public static Builder builder() {
@@ -67,6 +69,11 @@ public final class SortFields {
 
     public Sort defaultSort() {
         return defaultSort;
+    }
+
+    /** Unique column appended to every ORDER BY so equal sort values keep a stable order (default {@code id}). */
+    public String tieBreakColumn() {
+        return tieBreakColumn;
     }
 
     /**
@@ -98,6 +105,7 @@ public final class SortFields {
 
         private final Map<String, String> columns = new LinkedHashMap<>();
         private Sort defaultSort = Sort.unsorted();
+        private String tieBreakColumn = "id";
 
         private Builder() {
         }
@@ -118,6 +126,16 @@ public final class SortFields {
             return this;
         }
 
+        /** Overrides the {@code id} tie-break, e.g. {@code s.id} when the query joins tables. */
+        public Builder tieBreakColumn(String column) {
+            Objects.requireNonNull(column, "column");
+            if (!COLUMN.matcher(column).matches()) {
+                throw new IllegalArgumentException("Not a safe SQL column name: '" + column + "'");
+            }
+            this.tieBreakColumn = column;
+            return this;
+        }
+
         public Builder defaultSort(Sort sort) {
             this.defaultSort = Objects.requireNonNull(sort, "sort");
             return this;
@@ -130,7 +148,7 @@ public final class SortFields {
                     throw new IllegalArgumentException("Default sort property '" + order.property() + "' is not allowed");
                 }
             }
-            return new SortFields(columns, defaultSort);
+            return new SortFields(columns, defaultSort, tieBreakColumn);
         }
     }
 }
