@@ -1,5 +1,8 @@
 package com.petrolpump.dto;
 
+import com.petrolpump.paging.Page;
+import com.petrolpump.paging.PageRequest;
+import com.petrolpump.paging.Sort;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -49,5 +52,21 @@ class PageResponseTest {
         assertThrows(IllegalArgumentException.class, () -> PageResponse.of(List.of(), 0, 20, -1, List.of()));
         assertThrows(UnsupportedOperationException.class,
                 () -> PageResponse.of(new java.util.ArrayList<>(List.of(1)), 0, 1, 1, List.of()).items().clear());
+    }
+
+    @Test
+    @DisplayName("from(Page) carries content, paging data and the sort in API form")
+    void fromPage() {
+        Page<String> page = new Page<>(List.of("a", "b"),
+                new PageRequest(1, 2, Sort.by(Sort.Order.desc("saleTime"))), 5);
+
+        PageResponse<String> response = PageResponse.from(page);
+
+        assertEquals(List.of("a", "b"), response.items());
+        assertEquals(1, response.page());
+        assertEquals(2, response.size());
+        assertEquals(5L, response.totalItems());
+        assertEquals(3, response.totalPages());
+        assertEquals(List.of("saleTime,desc"), response.sort());
     }
 }

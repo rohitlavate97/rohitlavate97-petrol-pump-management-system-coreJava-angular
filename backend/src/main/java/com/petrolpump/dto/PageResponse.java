@@ -1,6 +1,7 @@
 package com.petrolpump.dto;
 
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
+import com.petrolpump.paging.Page;
 
 import java.util.List;
 import java.util.Objects;
@@ -32,6 +33,13 @@ public record PageResponse<T>(List<T> items, int page, int size, long totalItems
         if (totalItems < 0) {
             throw new IllegalArgumentException("totalItems must be >= 0");
         }
+    }
+
+    /** API view of a repository/service {@link Page}; sort orders are echoed as {@code field,dir}. */
+    public static <T> PageResponse<T> from(Page<T> page) {
+        Objects.requireNonNull(page, "page");
+        return new PageResponse<>(page.content(), page.request().page(), page.request().size(),
+                page.totalElements(), page.totalPages(), page.request().sort().toStrings());
     }
 
     /** Computes {@code totalPages} from the total and the page size. */
