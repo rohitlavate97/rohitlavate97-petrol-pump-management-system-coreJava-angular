@@ -2,6 +2,7 @@ package com.petrolpump.controller.auth;
 
 import com.petrolpump.config.RefreshTokenConfig;
 import com.petrolpump.dto.auth.RegisterRequest;
+import com.petrolpump.dto.user.CurrentUserResponse;
 import com.petrolpump.dto.user.UserResponse;
 import com.petrolpump.enums.RoleCode;
 import com.petrolpump.exception.ValidationException;
@@ -99,14 +100,15 @@ class AuthControllerTest {
         AuthenticatedUser principal = new AuthenticatedUser(7, "asha.k", Set.of(RoleCode.CUSTOMER));
         UserResponse profile = new UserResponse(7, "asha.k", "asha@example.in", "Asha Kulkarni", null, "ACTIVE",
                 List.of("CUSTOMER"), Instant.parse("2026-11-23T04:30:00Z"));
-        when(profiles.currentUser(principal)).thenReturn(profile);
+        CurrentUserResponse current = new CurrentUserResponse(profile, List.of());
+        when(profiles.currentUser(principal)).thenReturn(current);
         ServerRequest request = new ServerRequest(new FakeHttpExchange("GET", AuthController.ME), 1024);
         request.setAttribute(AuthenticationMiddleware.PRINCIPAL, principal);
 
         ServerResponse response = controller.me(request);
 
         assertEquals(200, response.status());
-        assertSame(profile, assertInstanceOf(ServerResponse.SuccessBody.class, response.body()).data());
+        assertSame(current, assertInstanceOf(ServerResponse.SuccessBody.class, response.body()).data());
         assertEquals("no-store", response.headers().get("Cache-Control"));
     }
 

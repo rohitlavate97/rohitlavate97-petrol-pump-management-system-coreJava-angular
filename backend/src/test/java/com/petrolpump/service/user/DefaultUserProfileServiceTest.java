@@ -40,8 +40,9 @@ class DefaultUserProfileServiceTest {
         stored.changeFullName("Asha K. Kulkarni");   // changed after the token was issued
         users.save(stored);
 
-        assertEquals("Asha K. Kulkarni", service.currentUser(principal).fullName());
-        assertEquals(List.of("EMPLOYEE"), service.currentUser(principal).roles());
+        assertEquals("Asha K. Kulkarni", service.currentUser(principal).user().fullName());
+        assertEquals(List.of("EMPLOYEE"), service.currentUser(principal).user().roles());
+        assertEquals(List.of(), service.currentUser(principal).permissions());
     }
 
     @Test
@@ -56,5 +57,15 @@ class DefaultUserProfileServiceTest {
         }
         users.deleteById(principal.userId());
         assertThrows(UnauthenticatedException.class, () -> service.currentUser(principal));
+    }
+
+    @Test
+    @DisplayName("permissions follow the account's current roles in the database, not the token's")
+    void permissionsFromCurrentRoles() {
+        User stored = users.findById(principal.userId()).orElseThrow();
+        stored.grant(RoleCode.ADMIN);   // promoted after the token was issued
+        users.save(stored);
+
+        assertEquals(List.of("USER_READ", "USER_MANAGE", "AUDIT_READ"), service.currentUser(principal).permissions());
     }
 }

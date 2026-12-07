@@ -19,6 +19,7 @@ import com.petrolpump.database.DatabaseFactory;
 import com.petrolpump.database.PostgresDatabaseFactory;
 import com.petrolpump.exception.ConfigurationException;
 import com.petrolpump.middleware.AuthenticationMiddleware;
+import com.petrolpump.middleware.AuthorizationMiddleware;
 import com.petrolpump.middleware.CorsMiddleware;
 import com.petrolpump.middleware.RequestContextMiddleware;
 import com.petrolpump.middleware.SecurityHeadersMiddleware;
@@ -229,6 +230,8 @@ public final class ApplicationContext implements AutoCloseable {
                 .globalMiddleware(new CorsMiddleware(corsConfig))
                 // After routing: every route not registered as public requires a valid access token.
                 .routeMiddleware(new AuthenticationMiddleware(jwtService))
+                // Then: routes that require a permission are refused (403) without it.
+                .routeMiddleware(new AuthorizationMiddleware())
                 .jsonCodec(jsonCodec)
                 .clock(clock)
                 .build();

@@ -1,11 +1,12 @@
 package com.petrolpump.service.user;
 
-import com.petrolpump.dto.user.UserResponse;
+import com.petrolpump.dto.user.CurrentUserResponse;
 import com.petrolpump.enums.UserStatus;
 import com.petrolpump.exception.UnauthenticatedException;
 import com.petrolpump.mapper.UserMapper;
 import com.petrolpump.repository.user.UserRepository;
 import com.petrolpump.security.AuthenticatedUser;
+import com.petrolpump.security.RolePermissions;
 
 import java.util.Objects;
 
@@ -24,10 +25,11 @@ public final class DefaultUserProfileService implements UserProfileService {
     }
 
     @Override
-    public UserResponse currentUser(AuthenticatedUser principal) {
+    public CurrentUserResponse currentUser(AuthenticatedUser principal) {
         return users.findById(principal.userId())
                 .filter(user -> user.status() == UserStatus.ACTIVE)
-                .map(UserMapper::toResponse)
+                .map(user -> new CurrentUserResponse(UserMapper.toResponse(user),
+                        RolePermissions.of(user.roles()).stream().map(Enum::name).toList()))
                 .orElseThrow(() -> new UnauthenticatedException("Account is no longer active"));
     }
 }

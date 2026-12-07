@@ -4,6 +4,7 @@ import com.petrolpump.constants.AppConstants;
 import com.petrolpump.controller.Controller;
 import com.petrolpump.dto.auth.LoginRequest;
 import com.petrolpump.dto.auth.RegisterRequest;
+import com.petrolpump.dto.user.CurrentUserResponse;
 import com.petrolpump.dto.user.UserResponse;
 import com.petrolpump.server.Router;
 import com.petrolpump.server.ServerRequest;
@@ -52,8 +53,8 @@ public final class AuthController implements Controller {
 
     /** {@code GET /api/v1/auth/me}: the caller's current profile (authenticated). */
     ServerResponse me(ServerRequest request) {
-        UserResponse user = userProfileService.currentUser(Controller.principalOf(request));
-        return ServerResponse.ok("Current user", user).withHeader("Cache-Control", "no-store");
+        CurrentUserResponse current = userProfileService.currentUser(Controller.principalOf(request));
+        return ServerResponse.ok("Current user", current).withHeader("Cache-Control", "no-store");
     }
 
     /**
