@@ -61,6 +61,8 @@ class ApplicationContextTest {
         assertTrue(context.passwordHasher().hash("tanker arrives every tuesday").startsWith("$2a$04$"));
         assertTrue(context.passwordPolicy().check("tanker arrives every tuesday", "asha", null).isEmpty());
         assertInstanceOf(JdbcUserRepository.class, context.userRepository());
+        assertInstanceOf(RouteMatch.Found.class,
+                context.router().resolve(HttpMethod.POST, RequestPath.segments("/api/v1/auth/register")));
     }
 
     @Test

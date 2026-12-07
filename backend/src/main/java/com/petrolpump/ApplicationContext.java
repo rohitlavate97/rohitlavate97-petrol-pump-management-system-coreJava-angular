@@ -7,17 +7,22 @@ import com.petrolpump.config.DatabaseConfig;
 import com.petrolpump.config.SecurityConfig;
 import com.petrolpump.config.ServerConfig;
 import com.petrolpump.controller.Controller;
+import com.petrolpump.controller.auth.AuthController;
 import com.petrolpump.controller.health.HealthController;
 import com.petrolpump.database.Database;
 import com.petrolpump.database.DatabaseFactory;
 import com.petrolpump.database.PostgresDatabaseFactory;
 import com.petrolpump.middleware.CorsMiddleware;
+import com.petrolpump.repository.audit.JdbcAuditLogger;
 import com.petrolpump.repository.jdbc.JdbcTemplate;
 import com.petrolpump.repository.jdbc.TransactionManager;
 import com.petrolpump.repository.user.JdbcUserRepository;
 import com.petrolpump.repository.user.UserRepository;
 import com.petrolpump.security.PasswordHasher;
 import com.petrolpump.security.PasswordPolicy;
+import com.petrolpump.service.audit.AuditLogger;
+import com.petrolpump.service.auth.DefaultRegistrationService;
+import com.petrolpump.service.auth.RegistrationService;
 import com.petrolpump.middleware.RequestContextMiddleware;
 import com.petrolpump.middleware.SecurityHeadersMiddleware;
 import com.petrolpump.server.HttpPipeline;
@@ -29,6 +34,7 @@ import com.petrolpump.service.health.DiskSpaceHealthIndicator;
 import com.petrolpump.service.health.HealthIndicator;
 import com.petrolpump.service.health.HealthService;
 import com.petrolpump.util.JsonCodec;
+import com.petrolpump.validation.auth.RegisterRequestValidator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -75,6 +81,8 @@ public final class ApplicationContext implements AutoCloseable {
     private final PasswordHasher passwordHasher;
     private final PasswordPolicy passwordPolicy;
     private final UserRepository userRepository;
+    private final AuditLogger auditLogger;
+    private final RegistrationService registrationService;
     private final Clock clock;
     private final JsonCodec jsonCodec;
     private final HealthService healthService;
@@ -119,10 +127,14 @@ public final class ApplicationContext implements AutoCloseable {
 
             // 3. Repositories and services.
             this.userRepository = new JdbcUserRepository(jdbcTemplate, transactionManager, clock);
+            this.auditLogger = new JdbcAuditLogger(jdbcTemplate, jsonCodec, clock);
+            this.registrationService = new DefaultRegistrationService(userRepository, passwordHasher, transactionManager, auditLogger);
             this.healthService = new DefaultHealthService(applicationInfo, clock, healthIndicators(database));
 
             // 4. Web layer.
-            this.controllers = List.of(new HealthController(healthService));
+            this.controllers = List.of(
+                    new HealthController(healthService),
+                    new AuthController(registrationService, RegisterRequestValidator.create(passwordPolicy)));
             this.router = buildRouter(controllers);
             this.pipeline = buildPipeline(router, corsConfig, jsonCodec, clock);
             this.httpServer = new HttpServerApplication(serverConfig, pipeline);
@@ -239,6 +251,14 @@ public final class ApplicationContext implements AutoCloseable {
 
     public UserRepository userRepository() {
         return userRepository;
+    }
+
+    public AuditLogger auditLogger() {
+        return auditLogger;
+    }
+
+    public RegistrationService registrationService() {
+        return registrationService;
     }
 
     public TransactionManager transactionManager() {
