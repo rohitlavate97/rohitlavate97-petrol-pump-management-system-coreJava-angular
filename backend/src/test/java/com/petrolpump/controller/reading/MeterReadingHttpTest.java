@@ -145,7 +145,8 @@ class MeterReadingHttpTest {
         assertTrue(behind.body().contains("\"code\":\"METER_BEHIND\""), behind.body());
         assertEquals(409, twice.statusCode());
         assertTrue(twice.body().contains("\"code\":\"READING_ALREADY_OPEN\""), twice.body());
-        assertEquals(404, send("POST", "/api/v1/nozzles/9/meter-readings", "{\"shiftId\":1,\"openingReading\":1}",
+        assertEquals(404, send("POST", "/api/v1/nozzles/9/meter-readings",
+                "{\"shiftId\":1,\"readingDate\":\"" + yesterday + "\",\"openingReading\":1}",
                 RoleCode.EMPLOYEE).statusCode());
     }
 }
