@@ -11,7 +11,8 @@ Legend: ✅ done · 🔄 in progress · ⏳ not started
 | 3B Middleware & error handling | ✅ | 191 tests passing |
 | 4A JSON & DTOs | ✅ | 218 tests in sandbox; Jackson behaviour to be confirmed by `mvn test` |
 | 4B Validation | ✅ | 259 tests passing |
-| 5 OOP backend architecture | ⏳ | Next |
+| 5A Application wiring | ✅ | 273 tests in sandbox; Mockito-based tests to be confirmed by `mvn test` |
+| 5B Domain & persistence abstractions | ⏳ | Next |
 | 6A – 28 | ⏳ | See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) |
 
 ## Phase 1A — Backend scaffold & configuration ✅
@@ -140,3 +141,20 @@ tests ran against an API-compatible stand-in there. `mvn clean test` with the re
 
 Acceptance criteria: all met (see DEVELOPMENT_PLAN.md). Validation is plain Java, so every
 test in this phase ran for real in the development sandbox.
+
+## Phase 5A — Application wiring ✅
+
+Phase 5 was split into 5A (wiring) and 5B (domain and persistence abstractions).
+
+| Commit | Functionality |
+|--------|---------------|
+| `build(backend): add Mockito for unit tests` | `pom.xml`, surefire `argLine` |
+| `feat(controller): add Controller abstraction for modular route registration` | `Controller` + 2 tests |
+| `feat(service): add health service composed of pluggable health indicators` | `HealthIndicator`, `DefaultHealthService`, disk-space indicator + 7 tests |
+| `refactor(controller): replace HealthHandler with HealthController backed by HealthService` | 200/503 health endpoint + 3 tests |
+| `feat(core): add ApplicationContext composition root` | `ApplicationContext`, lifecycle states + 11 tests |
+| `docs(java): add Phase 5A Core Java concepts` | `docs/CORE_JAVA_CONCEPTS.md` |
+| `docs: update plan, API docs, architecture, progress and changelog for Phase 5A` | This file and related docs |
+
+Verification note: Mockito is not reachable from the development sandbox; tests using it ran
+against an API-compatible stand-in there. `mvn clean test` is the authoritative run.

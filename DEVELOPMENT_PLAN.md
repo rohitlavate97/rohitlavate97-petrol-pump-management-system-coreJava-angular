@@ -18,7 +18,8 @@ phase starts; a phase may be split further if it turns out bigger than expected.
 | 3B | Middleware & error handling | Middleware chain, CORS, request logging, centralized exception handling, status codes | Chain of responsibility, custom exceptions, polymorphism |
 | 4A | JSON & DTOs | Jackson integration, request/response DTOs, generic `ApiResponse` envelope | Records, generics, wildcards |
 | 4B | Validation | Reusable validators, field errors, 400/422 responses | `Predicate`, `Function`, streams, collectors |
-| 5 | OOP backend architecture | Manual DI container, base entity/service/repository abstractions, mappers | SOLID, interfaces vs abstract classes, composition |
+| 5A | Application wiring | `ApplicationContext` composition root, `Controller` abstraction, service layer (health service + indicators), Mockito | SOLID, DI, composition, strategy pattern, test doubles |
+| 5B | Domain & persistence abstractions | `BaseEntity`, generic `CrudRepository`, in-memory repository, `PageRequest`/`Sort` with whitelists, mappers | Generics, equals/hashCode contracts, `ConcurrentHashMap`, interfaces vs abstract classes |
 | 6A | PostgreSQL setup | Docker Compose PostgreSQL, HikariCP pool, Flyway baseline migration, `DatabaseConfig` | Connection pooling, JDBC drivers |
 | 6B | JDBC foundation | JDBC template, row mappers, transaction manager, pagination/sorting helpers | `PreparedStatement`, `ResultSet`, commit/rollback, isolation levels, batch |
 | 7A | Users & passwords | Users/roles schema, registration, BCrypt hashing | Immutable value objects, `char[]` handling |
@@ -153,16 +154,25 @@ Explicitly excluded: Spring (any module), Hibernate/JPA, Lombok.
 - [x] Rejected values for sensitive fields (passwords, tokens) are never echoed
 - [x] Unit tests per rule and per validator; integration test of a 422 over HTTP
 
-## Phase 5 acceptance criteria (OOP backend architecture)
+Phase 5 was split into 5A and 5B before starting, to keep each delivery reviewable.
 
-- [ ] `ApplicationContext` composition root builds every component once, in dependency order, via constructor injection; `PetrolPumpApplication` only starts and stops it
-- [ ] Feature modules plug in through a `Controller` abstraction that registers its own routes
+## Phase 5A acceptance criteria (application wiring)
+
+- [x] `ApplicationContext` composition root builds every component once, in dependency order, via constructor injection; `PetrolPumpApplication` only starts and stops it
+- [x] Context owns closeable resources: closed in reverse order, idempotently, failures aggregated; a half-built context closes what it opened
+- [x] Feature modules plug in through a `Controller` abstraction that registers its own routes
+- [x] Service layer conventions demonstrated: `HealthService` interface + implementation, no HTTP types, injected `Clock`
+- [x] Pluggable `HealthIndicator`s (strategy); disk-space indicator; health returns 503 when a component is DOWN
+- [x] Mockito added; service and controller unit tests with mocks
+- [x] SOLID, composition over inheritance and test-double choices documented in the Core Java reference
+
+## Phase 5B acceptance criteria (domain & persistence abstractions)
+
 - [ ] `BaseEntity` (id, audit timestamps) with a documented `equals`/`hashCode` strategy for entities
 - [ ] Generic `CrudRepository<T, ID>` interface and a thread-safe in-memory implementation for tests
 - [ ] `PageRequest` / `Sort` parsed from `page`, `size`, `sort` query parameters with a per-resource sort-field whitelist (400 on unknown fields)
-- [ ] Service layer conventions: interfaces + implementations, no HTTP types, injected `Clock`
-- [ ] Mockito added; example service unit test with mocked repository
-- [ ] SOLID and composition-over-inheritance decisions documented in the Core Java reference
+- [ ] Entity ↔ DTO mapper convention with an example and tests
+- [ ] Unit tests including concurrent access to the in-memory repository
 
 ## Workflow per task
 

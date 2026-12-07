@@ -89,7 +89,7 @@ and the rules table above.
 
 ### Wiring without a framework
 
-There is no DI container. A composition root (`ApplicationContext`, Phase 5) creates
+There is no DI container. A composition root (`ApplicationContext`, Phase 5A) creates
 every object once at startup, in dependency order, passing collaborators through
 constructors:
 
@@ -358,7 +358,7 @@ petrol-pump-management-system/
 │       ├── main/
 │       │   ├── java/com/petrolpump/
 │       │   │   ├── PetrolPumpApplication.java          ✔ entry point
-│       │   │   ├── ApplicationContext.java             (5)  composition root
+│       │   │   ├── ApplicationContext.java             ✔ (5A) composition root
 │       │   │   ├── config/       ApplicationProperties ✔, ServerConfig ✔, ApplicationInfo ✔,
 │       │   │   │                 CorsConfig ✔ (3B), DatabaseConfig (6A), SecurityConfig (7B)
 │       │   │   ├── server/       HttpServerApplication ✔, ServerExecutors ✔, NamedThreadFactory ✔,
@@ -371,10 +371,10 @@ petrol-pump-management-system/
 │       │   │   │                 CorsMiddleware ✔ (3B),
 │       │   │   │                 AuthenticationMiddleware (7B), AuthorizationMiddleware (8),
 │       │   │   │                 RateLimitMiddleware (26)
-│       │   │   ├── controller/   health/ ✔, auth/, fuel/, tank/, dispenser/, purchase/, sale/,
+│       │   │   ├── controller/   Controller ✔, health/ ✔ (5A), auth/, fuel/, tank/, dispenser/, purchase/, sale/,
 │       │   │   │                 employee/, attendance/, leave/, feedback/, expense/,
 │       │   │   │                 dashboard/, report/
-│       │   │   ├── service/      same feature sub-packages (interfaces + implementations)
+│       │   │   ├── service/      health/ ✔ (5A); same feature sub-packages (interfaces + implementations)
 │       │   │   ├── repository/   same feature sub-packages + jdbc/ (JdbcTemplate, RowMapper,
 │       │   │   │                 TransactionManager, Page, Sort) (6B)
 │       │   │   ├── entity/       FuelCategory, FuelTank, Sale, Employee, ...

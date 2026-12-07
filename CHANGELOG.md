@@ -5,6 +5,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 
 ## [Unreleased]
 
+### Added — Phase 5A: application wiring
+- `ApplicationContext` composition root (constructor injection, dependency order, LIFO resource closing with aggregated failures).
+- `Controller` abstraction: modules register their own routes.
+- Health service layer: `HealthIndicator` strategy, `DefaultHealthService`, `DiskSpaceHealthIndicator`; `GET /api/v1/health` reports `components` and returns `503 SERVICE_UNAVAILABLE` when any is DOWN.
+- Mockito 5.14.2 for unit tests.
+- 14 new tests (273 total).
+
+### Changed
+- `PetrolPumpApplication` only manages the lifecycle (`NEW -> RUNNING -> STOPPED`, not restartable).
+- `HealthHandler` replaced by `HealthController` + `HealthService`.
+
 ### Added — Phase 4B: validation
 - `Rule<T>` functional interface with short-circuiting composition.
 - `Rules`: notNull, notBlank, length (code points), maxLength, matches, oneOf, min/max/between (any `Comparable`), positive, positiveOrZero, maxDecimalPlaces, notInFuture/notInPast (clock-based), notEmpty, maxSize.

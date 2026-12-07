@@ -129,6 +129,7 @@ internal details and stack traces are never returned.
 | `PAYLOAD_TOO_LARGE` | 413 | Request body over 1 MB |
 | `UNSUPPORTED_MEDIA_TYPE` | 415 | Body sent without `application/json` (UTF-8) content type |
 | `RATE_LIMITED` | 429 | Too many requests |
+| `SERVICE_UNAVAILABLE` | 503 | Health check failed for one or more components |
 | `NOT_IMPLEMENTED` | 501 | Unsupported HTTP method |
 | `CORS_REJECTED` | 403 | CORS preflight from a disallowed origin, method or header |
 
@@ -286,7 +287,7 @@ M = MANAGER, E = EMPLOYEE, C = CUSTOMER.
 
 | Method | Path | Description | Access |
 |--------|------|-------------|--------|
-| GET | `/health` | Liveness and version | Public |
+| GET | `/health` | Liveness, version and component health | Public |
 
 `GET /api/v1/health` → `200 OK`
 
@@ -299,14 +300,20 @@ M = MANAGER, E = EMPLOYEE, C = CUSTOMER.
     "application": "Petrol Pump Management System",
     "version": "0.1.0",
     "environment": "DEV",
-    "uptimeSeconds": 12
+    "uptimeSeconds": 12,
+    "components": [
+      { "name": "diskSpace", "status": "UP", "detail": "10208 MB free" }
+    ]
   },
   "timestamp": "2026-11-18T10:00:00+05:30"
 }
 ```
 
-Any other method → `405 METHOD_NOT_ALLOWED` with `Allow: GET`. The endpoint does not
-touch the database; a readiness check including the database is added in Phase 6A.
+`components` lists every health indicator (Phase 5A: disk space; Phase 6A adds the database);
+`detail` is omitted when an indicator gives none. If any component is DOWN the endpoint answers
+`503 SERVICE_UNAVAILABLE` with the failing component names in `message`, so load balancers and
+Docker health checks take the instance out of rotation. Any other method → `405` with
+`Allow: GET, HEAD`.
 
 ### Authentication — Phases 7A–7C
 
