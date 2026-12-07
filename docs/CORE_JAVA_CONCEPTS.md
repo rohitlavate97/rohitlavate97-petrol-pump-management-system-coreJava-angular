@@ -165,7 +165,7 @@ keys only.
 | Records, enums, immutability | 1A, 4A, 10C, 11A, 17 |
 | Multithreading, executors, `CompletableFuture`, locks, atomics | 1A, 2, 10C, 11B, 13C, 16B, 19 |
 | Date and Time API | 10C, 11A, 11C, 15A, 15B, 16A |
-| JDBC, transactions, isolation, batching, pooling | 6A, 6B, 10C, 12B, 13A |
+| JDBC, transactions, isolation, batching, pooling | 6A, 6B, 10C, 11C, 12B, 13A |
 
 ---
 
@@ -1753,3 +1753,40 @@ The migration test sorted file names as strings, and `"V10__"` sorts before `"V1
 (0x30) comes before `'_'` (0x5F). Flyway orders by *version number*; so must anything that reads
 migrations in order. `Comparator.comparingInt(version)` fixes it — the general lesson: never sort
 numbers as text.
+
+## Phase 11C — Meter readings
+
+### `BigDecimal` arithmetic that stays exact
+Dispensed litres are `closing.subtract(opening)` and the opening gap `opening.subtract(previous)`.
+Both operands carry scale 3, so `subtract` returns scale 3 with no rounding — `subtract`, `add`
+and `multiply` never round; only `divide` (and `setScale` with a rounding mode) can. Readings
+enter through `setScale(3, RoundingMode.UNNECESSARY)`, which throws instead of quietly rounding
+`1000.0005`. Comparisons use `compareTo` (`1000.0` and `1000.000` are `compareTo`-equal but not
+`equals`-equal), and "is there a gap?" is `signum() != 0`.
+
+**Interview questions**
+1. `new BigDecimal("1.10").equals(new BigDecimal("1.1"))`? *(false — scale differs; `compareTo` is 0.)*
+2. Why `new BigDecimal("0.1")` and not `new BigDecimal(0.1)`? *(The double 0.1 is
+   0.1000000000000000055…; the string is exact. `BigDecimal.valueOf(0.1)` goes through
+   `Double.toString`, which is also "0.1".)*
+
+### `LocalDate`, `LocalTime`, `ZonedDateTime` together
+A shift is two `LocalTime`s (06:00–14:00); a reading belongs to a *business day* (`LocalDate`);
+"now" is a `ZonedDateTime` in the business zone. `Shift.startsAt(day, zone)` combines them
+(`ZonedDateTime.of(date, time, zone)`), and a night shift (22:00–06:00) ends at
+`day.plusDays(1)`. At 01:30 on the 5th the running night shift is the *4th's*:
+`businessDateAt(now)` steps back a day when the shift crosses midnight and `now` is before its
+end. A start time that falls into a daylight-saving gap is moved forward by `ZonedDateTime.of`,
+so it always exists (tested with Europe/London). `minusMinutes(grace)` gives the earliest moment a
+shift may be recorded, so a future shift is refused with `isBefore`.
+
+### Generated columns
+`dispensed_litres` and `opening_gap_litres` are `GENERATED ALWAYS AS (...) STORED`: PostgreSQL
+computes them on every write, so reports and the partial index of gaps can't disagree with the
+readings. The INSERT and UPDATE statements never name them (writing one is an error); Java
+computes the same values for responses, and the PostgreSQL test checks they agree.
+
+### Partial unique indexes as business rules
+"At most one open reading per nozzle" is `UNIQUE (nozzle_id) WHERE closing_reading IS NULL`. The
+service checks under the nozzle's row lock (so concurrent opens queue and the second sees the
+first), and the index guarantees it for any writer — eight concurrent opens yield exactly one.
