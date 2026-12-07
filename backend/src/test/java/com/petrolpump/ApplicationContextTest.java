@@ -3,6 +3,7 @@ package com.petrolpump;
 import com.petrolpump.config.ApplicationProperties;
 import com.petrolpump.controller.health.HealthController;
 import com.petrolpump.database.DatabaseFactory;
+import com.petrolpump.enums.Permission;
 import com.petrolpump.repository.user.JdbcUserRepository;
 import com.petrolpump.scheduling.ScheduledTasks;
 import com.petrolpump.database.TestDatabases;
@@ -74,6 +75,8 @@ class ApplicationContextTest {
         assertTrue(routeOf(context, HttpMethod.POST, "/api/v1/auth/password/forgot").isPublic());
         assertTrue(routeOf(context, HttpMethod.POST, "/api/v1/auth/password/reset").isPublic());
         assertInstanceOf(ScheduledTasks.class, context.scheduledTasks());
+        assertEquals(Permission.USER_READ, routeOf(context, HttpMethod.GET, "/api/v1/users").permission());
+        assertEquals(Permission.USER_MANAGE, routeOf(context, HttpMethod.PUT, "/api/v1/users/1/roles").permission());
     }
 
     private static Route routeOf(ApplicationContext context, HttpMethod method, String path) {

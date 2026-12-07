@@ -33,7 +33,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-class UserAdminServiceTest {
+class DefaultUserAdminServiceTest {
 
     private static final Instant NOW = Instant.parse("2026-11-27T04:30:00Z");
     private static final RequestMetadata METADATA = new RequestMetadata("req-1", "203.0.113.9", "test");
@@ -41,7 +41,7 @@ class UserAdminServiceTest {
     private InMemoryUserRepository users;
     private InMemoryRefreshTokenRepository sessions;
     private RecordingAuditLogger audit;
-    private UserAdminService service;
+    private DefaultUserAdminService service;
     private User root;
     private User admin;
     private User employee;
@@ -52,7 +52,7 @@ class UserAdminServiceTest {
         users = new InMemoryUserRepository(clock);
         sessions = new InMemoryRefreshTokenRepository();
         audit = new RecordingAuditLogger();
-        service = new UserAdminService(users, sessions, TransactionOperations.passThrough(), audit, clock);
+        service = new DefaultUserAdminService(users, sessions, TransactionOperations.passThrough(), audit, clock);
         root = save("root", RoleCode.SUPER_ADMIN);
         admin = save("admin", RoleCode.ADMIN);
         employee = save("ravi", RoleCode.EMPLOYEE);

@@ -14,6 +14,7 @@ import com.petrolpump.controller.auth.PasswordController;
 import com.petrolpump.controller.auth.RefreshCookies;
 import com.petrolpump.controller.auth.SessionController;
 import com.petrolpump.controller.health.HealthController;
+import com.petrolpump.controller.user.UserAdminController;
 import com.petrolpump.database.Database;
 import com.petrolpump.database.DatabaseFactory;
 import com.petrolpump.database.PostgresDatabaseFactory;
@@ -52,7 +53,9 @@ import com.petrolpump.service.health.DefaultHealthService;
 import com.petrolpump.service.health.DiskSpaceHealthIndicator;
 import com.petrolpump.service.health.HealthIndicator;
 import com.petrolpump.service.health.HealthService;
+import com.petrolpump.service.user.DefaultUserAdminService;
 import com.petrolpump.service.user.DefaultUserProfileService;
+import com.petrolpump.service.user.UserAdminService;
 import com.petrolpump.service.user.UserProfileService;
 import com.petrolpump.util.JsonCodec;
 import com.petrolpump.validation.auth.RegisterRequestValidator;
@@ -110,6 +113,7 @@ public final class ApplicationContext implements AutoCloseable {
     private final JwtService jwtService;
     private final SessionService sessionService;
     private final PasswordService passwordService;
+    private final UserAdminService userAdminService;
     private final ScheduledTasks scheduledTasks;
     private final LoginService loginService;
     private final UserProfileService userProfileService;
@@ -174,6 +178,8 @@ public final class ApplicationContext implements AutoCloseable {
                     passwordPolicy, PasswordResetNotifier.from(passwordResetConfig), passwordResetConfig,
                     transactionManager, auditLogger, clock);
 
+            this.userAdminService = new DefaultUserAdminService(userRepository, refreshTokens, transactionManager, auditLogger, clock);
+
             // 4. Background tasks: created here, started by the application after the HTTP server.
             this.scheduledTasks = manage(new ScheduledTasks(List.of(new ScheduledTasks.Task("token-cleanup",
                     new TokenCleanupJob(refreshTokens, resetTokens, clock), tokenCleanupInterval(properties)))));
@@ -185,7 +191,8 @@ public final class ApplicationContext implements AutoCloseable {
                     new AuthController(registrationService, RegisterRequestValidator.create(passwordPolicy), loginService,
                             userProfileService, new RefreshCookies(refreshTokenConfig)),
                     new SessionController(sessionService, new RefreshCookies(refreshTokenConfig)),
-                    new PasswordController(passwordService, new RefreshCookies(refreshTokenConfig)));
+                    new PasswordController(passwordService, new RefreshCookies(refreshTokenConfig)),
+                    new UserAdminController(userAdminService));
             this.router = buildRouter(controllers);
             this.pipeline = buildPipeline(router, corsConfig, jwtService, jsonCodec, clock);
             this.httpServer = new HttpServerApplication(serverConfig, pipeline);
@@ -327,6 +334,10 @@ public final class ApplicationContext implements AutoCloseable {
 
     public JwtService jwtService() {
         return jwtService;
+    }
+
+    public UserAdminService userAdminService() {
+        return userAdminService;
     }
 
     public ScheduledTasks scheduledTasks() {
