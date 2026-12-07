@@ -423,7 +423,7 @@ unless noted as append-only. "Soft delete" means a nullable `deleted_at` column.
 | Table | Purpose | Key columns and constraints |
 |-------|---------|----------------------------|
 | `employees` | Staff records (an employee may have no login) | `employee_code` UK, `user_id` UK nullable, `first_name`, `last_name`, `phone`, `email`, `designation`, `date_of_joining`, `monthly_salary` NUMERIC(12,2) ≥ 0, `employment_status` ∈ {ACTIVE, ON_LEAVE, RESIGNED, TERMINATED}, `address`, `emergency_contact`; soft delete |
-| `customers` | Registered or walk-in customers | `phone` UK, `user_id` UK nullable, `name`, `email`, `vehicle_number` |
+| `customers` ✔ | Registered or walk-in customers | `phone` UK (Indian 10-digit regex), `user_id` partial UK nullable, `name` not blank, `email` lower-case, `vehicle_number` upper-case |
 
 ### Fuel and equipment
 
@@ -433,10 +433,10 @@ unless noted as append-only. "Soft delete" means a nullable `deleted_at` column.
 | `fuel_price_history` ✔ | Every price change | `fuel_category_id`, `old_price` (NULL for the initial price), `new_price`, `effective_from`, `changed_by`, `reason`; append-only; old ≠ new |
 | `fuel_tanks` ✔ | Underground storage tanks | `tank_number` upper-case, unique among live rows; `fuel_category_id`; `capacity_litres` NUMERIC(12,3) > 0; `current_stock_litres` CHECK (≥ 0 AND ≤ capacity); `min_threshold_litres` CHECK (≥ 0 AND < capacity); `status` ∈ {ACTIVE, MAINTENANCE, INACTIVE}; soft delete. No `opening_stock_litres` column: the OPENING ledger row holds it (10A decision) |
 | `tank_calibrations` ✔ | Dip-to-volume chart for each tank | `tank_id`, `dip_mm` NUMERIC(7,1) ≥ 0, `volume_litres` NUMERIC(12,3) ≥ 0, UK (`tank_id`, `dip_mm`); chart-level rules (strictly increasing, within capacity) enforced by the application on the whole chart |
-| `fuel_stock_transactions` ✔ | Append-only stock ledger | `tank_id`, `movement_type` ∈ {OPENING, PURCHASE, ADJUSTMENT_GAIN, ADJUSTMENT_LOSS} (widened in V8/V14; sales add SALE in 13A), `quantity_litres` signed, its sign fixed per type by `fuel_stock_transactions_sign_check` (OPENING ≥ 0, PURCHASE > 0, GAIN > 0, LOSS < 0), `balance_after_litres` ≥ 0, `reason` (≥ 3 characters after trimming for adjustments), `reference_type`, `reference_id` (paired CHECK `fuel_stock_transactions_reference_check`, partial index `fuel_stock_transactions_ref_idx`, added in V14), `created_by`, `created_at` (microseconds); index (`tank_id`, `created_at` DESC) serves the date-range listing. Column names differ from the first draft (`txn_type`, `quantity_change`) for unit clarity |
+| `fuel_stock_transactions` ✔ | Append-only stock ledger | `tank_id`, `movement_type` ∈ {OPENING, PURCHASE, SALE, SALE_REVERSAL, ADJUSTMENT_GAIN, ADJUSTMENT_LOSS} (widened in V8/V14/V15), `quantity_litres` signed, its sign fixed per type by `fuel_stock_transactions_sign_check` (OPENING ≥ 0, PURCHASE > 0, SALE < 0, SALE_REVERSAL > 0, GAIN > 0, LOSS < 0), `balance_after_litres` ≥ 0, `reason` (≥ 3 characters after trimming for adjustments), `reference_type`, `reference_id` (paired CHECK `fuel_stock_transactions_reference_check`, partial index `fuel_stock_transactions_ref_idx`, added in V14), `created_by`, `created_at` (microseconds); index (`tank_id`, `created_at` DESC) serves the date-range listing. Column names differ from the first draft (`txn_type`, `quantity_change`) for unit clarity |
 | `dispensers` ✔ | Physical dispensing machines | `code` upper-case, unique among live rows; `name` not blank; `make`; `serial_number` upper-case, unique among live rows when present; `installed_on` DATE; `status` ∈ {ACTIVE, MAINTENANCE, INACTIVE}; soft delete |
 | `fuel_nozzles` ✔ | Nozzles on a dispenser, each fed by one tank | `dispenser_id` FK, `nozzle_number` 1–99 unique per dispenser among live rows, `tank_id` FK (index among live rows; the fuel comes from the tank), `opening_meter_reading` ≥ 0 and `current_meter_reading` ≥ opening, NUMERIC(14,3); `status` ∈ {ACTIVE, MAINTENANCE, INACTIVE}; soft delete |
-| `nozzle_meter_readings` ✔ | Opening/closing totalizer readings per shift | `nozzle_id`, `shift_id`, `reading_date` (business day the shift starts), `previous_reading` (the meter before), `opening_reading` ≥ previous, `closing_reading` ≥ opening (NULL while open), generated `opening_gap_litres` and `dispensed_litres`, `opened_by/at`, `closed_by/at` (set together); UK (`nozzle_id`, `reading_date`, `shift_id`); at most one open reading per nozzle (partial unique index); partial index of gaps. `recorded_sales_litres` arrives with sales (13A) |
+| `nozzle_meter_readings` ✔ | Opening/closing totalizer readings per shift | `nozzle_id`, `shift_id`, `reading_date` (business day the shift starts), `previous_reading` (the meter before), `opening_reading` ≥ previous, `closing_reading` ≥ opening (NULL while open), generated `opening_gap_litres` and `dispensed_litres`, `opened_by/at`, `closed_by/at` (set together); UK (`nozzle_id`, `reading_date`, `shift_id`); at most one open reading per nozzle (partial unique index); partial index of gaps. Discrepancy queries join completed `sale_items`/`sales` by `(nozzle_id, reading_date, shift_id)` in 13A |
 | `nozzle_maintenance_logs` ✔ | Maintenance history | `nozzle_id`, `maintenance_type` ∈ {CALIBRATION, CLEANING, INSPECTION, PREVENTIVE, REPAIR, REPLACEMENT}, `description` not blank, `status` ∈ {IN_PROGRESS, COMPLETED, CANCELLED}, `started_at`, `completed_at`, `cancelled_at` (all times ≥ `started_at`), `cost` NUMERIC(12,2) ≥ 0, `performed_by`, `notes`, `started_by`, `completed_by`, `cancelled_by`; `nozzle_maintenance_logs_state_check` pairs status with completion/cancellation fields; partial unique index `nozzle_maintenance_logs_one_open` (`WHERE status = 'IN_PROGRESS'`); indexes on `(nozzle_id, started_at DESC)` and `(started_at DESC)` |
 
 ### Purchasing
@@ -452,9 +452,9 @@ unless noted as append-only. "Soft delete" means a nullable `deleted_at` column.
 
 | Table | Purpose | Key columns and constraints |
 |-------|---------|----------------------------|
-| `sales` | Sale header | `sale_number` UK, `idempotency_key` UK, `sale_time`, `customer_id` nullable, `attendant_employee_id`, `shift_id`, `total_amount` > 0, `status` ∈ {COMPLETED, CANCELLED}, `cancelled_at`, `cancelled_by`, `cancellation_reason`, `created_by` |
-| `sale_items` | Fuel dispensed per nozzle | `sale_id`, `nozzle_id`, `tank_id`, `fuel_category_id`, `quantity_litres` > 0, `unit_price` (snapshot at sale time), `line_amount` |
-| `payments` | One or more payments per sale | `sale_id`, `method` ∈ {CASH, UPI, CARD}, `amount` > 0, `reference_number` (UPI/card reference), `paid_at` |
+| `sales` ✔ | Sale header | `sale_number` upper-case UK (`sale_number_seq`), `idempotency_key` partial UK paired with `request_hash`, `sale_time`, `business_date`, `customer_id` nullable FK, `attendant_employee_id` nullable (FK added in V16), `shift_id` FK, `total_amount` > 0, `status` ∈ {COMPLETED, CANCELLED}, `cancelled_at`, `cancelled_by`, `cancellation_reason` (`sales_cancel_together`), `created_by` |
+| `sale_items` ✔ | Fuel dispensed per nozzle | `sale_id` FK (`ON DELETE CASCADE`), `line_number` ≥ 1, `nozzle_id` FK, `tank_id` FK, `fuel_category_id` FK, `quantity_litres` > 0, `unit_price` > 0 (snapshot at sale time), `line_amount` > 0; UK (`sale_id`, `line_number`) and UK (`sale_id`, `nozzle_id`) |
+| `payments` ✔ | One or more payments per sale | `sale_id` FK (`ON DELETE CASCADE`), `line_number` ≥ 1, `method` ∈ {CASH, UPI, CARD}, `amount` > 0, `reference_number` (mandatory for UPI/CARD), `paid_at`; UK (`sale_id`, `line_number`) |
 
 ### Workforce
 
@@ -637,7 +637,7 @@ versioned files; **applied migrations are never edited** — corrections are new
 | `V12__nozzle_maintenance.sql` ✔ | 11D | nozzle maintenance logs |
 | `V13__suppliers_and_purchase_orders.sql` ✔ | 12A | suppliers, purchase_orders, purchase_order_items, `purchase_order_number_seq`, supplier/PO permissions |
 | `V14__fuel_purchases.sql` ✔ | 12B | fuel_purchases, stock ledger reference link & `PURCHASE` movement type, `PURCHASE_RECEIVE` & `PURCHASE_PAYMENT_MANAGE` |
-| `V15__customers_and_sales.sql` | 13A–13C | customers, sales, sale_items, payments |
+| `V15__customers_and_sales.sql` ✔ | 13A–13C | customers, sales, sale_items, payments, `sale_number_seq`, ledger `SALE`/`SALE_REVERSAL`, sale permissions |
 | `V16__employees.sql` | 14 | employees |
 | `V17__attendance.sql` | 15A | attendance |
 | `V18__leave_management.sql` | 16A | leave_types, leave_balances, leave_requests |

@@ -34,7 +34,8 @@ Legend: ✅ done · 🔄 in progress · ⏳ not started
 | 11D Nozzle maintenance | ✅ | 828 unit tests + 67 PostgreSQL integration tests (opt-in) |
 | 12A Suppliers & purchase orders | ✅ | 852 unit tests + 71 PostgreSQL integration tests (opt-in) |
 | 12B Fuel purchases | ✅ | 867 unit tests + 74 PostgreSQL integration tests (opt-in) |
-| 13A – 28 | ⏳ | See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) |
+| 13A–13C Sales, payments & concurrency | ✅ | 885 unit tests + 78 PostgreSQL integration tests (opt-in) |
+| 14 – 28 | ⏳ | See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) |
 
 ## Phase 1A — Backend scaffold & configuration ✅
 
@@ -585,4 +586,20 @@ Acceptance criteria: all met (refined before starting; see DEVELOPMENT_PLAN.md).
 | `docs: update plan, API docs, database design, architecture, progress and changelog for Phase 12B` | This file and related docs |
 
 Acceptance criteria: all met (refined before starting; see DEVELOPMENT_PLAN.md). Local unit/controller/HTTP suite passed (867 executed, 0 failures); the 74 opt-in PostgreSQL tests (`PPMS_TEST_DB_URL` unset here) were compiled and skipped.
+
+## Phase 13A–13C — Sales, payments, receipts, cancellation & concurrency ✅
+
+| Commit | Functionality |
+|--------|---------------|
+| `feat(db): add customers, sales, sale_items and payments tables` | `V15`, `SaleStatus`, `PaymentMethod`, `StockMovementType.SALE`/`SALE_REVERSAL`, `SALE_RECORD`/`SALE_READ`/`SALE_READ_ALL`/`SALE_CANCEL` + 1 enum test |
+| `feat(sale): add Customer, Sale, SaleItem and Payment entities and repositories` | Entities, restorers, batch JDBC & fake repositories, `summarizeDaily`, `sumCompletedLitresByNozzleShift`, `FuelCategoryRepository.isInUse` + 4 entity/repo tests |
+| `feat(sale): add polymorphic payment strategies and POS receipt formatter` | `PaymentStrategy` hierarchy (`CASH`, `UPI`, `CARD`) in `EnumMap`, `PaymentMismatchException` (422), `SaleReceiptFormatter` (`StringBuilder`) + 3 unit tests |
+| `feat(sale): implement sales service, idempotency, cancellation and discrepancy reconciliation` | `DefaultSaleService` (ascending `FuelTank` → `FuelNozzle` locks, idempotency + `requestHash`, transient retries, cancellations, audit), `SaleValidators`, `SaleMapper`, `MeterReading` reconciliation + 5 unit tests |
+| `feat(api): expose sale, payment, receipt and summary endpoints` | `SaleController`, `ApplicationContext` wiring + 5 controller/HTTP/wiring tests |
+| `test(sale): verify sales, idempotency, cancellations and concurrent stock locks against PostgreSQL` | 4 opt-in tests: round trip & discrepancy join, V15 constraints & rollback, 12-thread `CompletableFuture` + `CountDownLatch` stock contention & reverse multi-tank locks, 8-thread concurrent `Idempotency-Key` race |
+| `test: align auth and stock-movement tests with Phase 13 permissions and SALE movement type` | Updated `EMPLOYEE` permission expectation and invalid-type check (`type=UNKNOWN`) |
+| `docs(java): add Phase 13 Core Java concepts` | `docs/CORE_JAVA_CONCEPTS.md` |
+| `docs: update plan, API docs, database design, architecture, progress and changelog for Phase 13` | This file and related docs |
+
+Acceptance criteria: all met (refined before starting; see DEVELOPMENT_PLAN.md). Local unit/controller/HTTP suite passed (885 executed, 0 failures); the 78 opt-in PostgreSQL tests (`PPMS_TEST_DB_URL` unset here) were compiled and skipped.
 

@@ -411,6 +411,20 @@ per fuel category under the `purchase_orders ... FOR UPDATE` lock (no mutable re
 - [x] `PATCH /fuel-purchases/{id}/payment-status` (`PURCHASE_PAYMENT_MANAGE`, `ADMIN`+) enforcing `PaymentStatus` transitions (`UNPAID → PARTIALLY_PAID | PAID`, `PARTIALLY_PAID → PAID`, settled `PAID` locked against downgrade) and recording audit events
 - [x] Unit, controller, HTTP and opt-in PostgreSQL tests (multi-table delivery & PO completion, V14 SQL constraints, transaction rollback when ledger write fails, concurrent deliveries serialized on tank capacity and PO limits)
 
+## Phase 13A–13C acceptance criteria (sales, payments, receipts, cancellation & concurrency)
+
+Refined before starting: permissions `SALE_RECORD` & `SALE_READ` go to `SUPER_ADMIN`, `ADMIN`,
+`MANAGER`, and `EMPLOYEE` (attendants scoped to own sales via `created_by`), while `SALE_READ_ALL`
+and `SALE_CANCEL` go to `SUPER_ADMIN`, `ADMIN`, and `MANAGER`; ledger `StockMovementType` widens
+with both `SALE` (< 0) and `SALE_REVERSAL` (> 0); `V15` adds nullable `sales.attendant_employee_id`
+whose FK arrives with `V16__employees.sql`.
+
+- [x] `V15` `customers`, `sales` (`sale_number_seq`, unique partial `idempotency_key` + `request_hash`, `business_date`, `shift_id`, `SaleStatus` ∈ {`COMPLETED`, `CANCELLED`}), `sale_items` (server-snapshotted `unit_price`, unique nozzle per sale), `payments` (`PaymentMethod` ∈ {`CASH`, `UPI`, `CARD`}), widened `fuel_stock_transactions` (`SALE`/`SALE_REVERSAL`), and `SALE_RECORD`/`SALE_READ`/`SALE_READ_ALL`/`SALE_CANCEL` permissions
+- [x] Transactional `POST /sales` locking `FuelTank`s then `FuelNozzle`s in ascending ID order (`TreeSet`), verifying dispenser/nozzle/tank/category status and stock (`409 INSUFFICIENT_STOCK`), computing totals from transaction-time prices (`FuelCategoryRepository.isInUse` blocks deleting sold categories), deducting tank stock, appending `SALE` ledger entries, and updating meter-reading discrepancy reconciliation (`recordedSalesLitres`, `salesVarianceLitres`)
+- [x] Polymorphic `PaymentStrategy` (`CashPaymentStrategy`, `UpiPaymentStrategy`, `CardPaymentStrategy` in `EnumMap`), split-payment verification (`422 PAYMENT_MISMATCH`), `StringBuilder`-formatted printable receipts (`GET /sales/{id}/receipt`), and SQL daily summary by fuel & tender (`GET /sales/daily-summary?date=`)
+- [x] Idempotent replay (`200 OK` on matching `(Idempotency-Key, requestHash)`, `409 IDEMPOTENCY_KEY_REUSE` on mismatch), bounded automatic retry on `TransientDataAccessException`, and one-way cancellation (`POST /sales/{id}/cancel`) reversing stock (`SALE_REVERSAL`) with audit logs
+- [x] Unit, controller, HTTP, and opt-in PostgreSQL tests including 12 concurrent `CompletableFuture` + `CountDownLatch` stock-contention threads, reverse multi-tank deadlock avoidance, and 8-thread concurrent `Idempotency-Key` race tests
+
 ## Workflow per task
 
 1. Implement one functionality with its tests.

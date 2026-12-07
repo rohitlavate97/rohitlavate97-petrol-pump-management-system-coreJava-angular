@@ -780,12 +780,26 @@ takes `{"paymentStatus": "PARTIALLY_PAID", "paidAmount": 200000.00, "paymentRefe
 
 | Method | Path | Description | Access |
 |--------|------|-------------|--------|
-| POST | `/sales` | Record sale with items and payments (`Idempotency-Key`) | SA, A, M, E |
-| GET | `/sales` | Sales history (paged, filters) | SA, A, M; E own |
-| GET | `/sales/{id}` | Sale details | SA, A, M; E own |
-| GET | `/sales/{id}/receipt` | Printable receipt | SA, A, M, E |
-| POST | `/sales/{id}/cancel` | Cancel with reason (reverses stock, audited) | SA, A, M |
-| GET | `/sales/daily-summary?date=` | Totals by fuel and payment method | SA, A, M |
+| POST | `/sales` ✅ | Record multi-nozzle sale with split payments (`Idempotency-Key` header optional) (13A–13C) | `SALE_RECORD` (SA, A, M, E) |
+| GET | `/sales` ✅ | Sales history (`customerId`, `shiftId`, `fuelCategoryId`, `status`, `from`, `to`, `q`; `businessDate` inclusive) (13A) | `SALE_READ` (SA, A, M, E own) |
+| GET | `/sales/daily-summary` ✅ | Totals by fuel category and payment method (`?date=`, default today) (13B) | `SALE_READ_ALL` (SA, A, M) |
+| GET | `/sales/{id}` ✅ | Sale details with items and payments (13A) | `SALE_READ` (SA, A, M; E own) |
+| GET | `/sales/{id}/receipt` ✅ | Structured receipt with formatted 44-column POS text (13B) | `SALE_READ` (SA, A, M; E own) |
+| POST | `/sales/{id}/cancel` ✅ | Cancel with reason (reverses stock with `SALE_REVERSAL`, audited) (13C) | `SALE_CANCEL` (SA, A, M) |
+
+Sales & payments (Phases 13A–13C). `POST /sales` takes
+`{"customerId": null, "customer": {"name": "Rohan", "phone": "9876543210", "email": "...", "vehicleNumber": "MH12AB1234"}, "shiftId": 1, "businessDate": "2026-12-08", "items": [{"nozzleId": 1, "quantityLitres": 10.000}], "payments": [{"method": "CASH", "amount": 500.00}, {"method": "UPI", "amount": 555.00, "referenceNumber": "UTR-1234"}]}`.
+Unit prices come exclusively from `fuel_categories` at transaction time and are locked into
+`sale_items`. Tank and nozzle rows lock in ascending ID order; returns 422 on invalid fields or
+`PAYMENT_MISMATCH` (`sum(payments) != totalAmount`), and 409 on `INSUFFICIENT_STOCK`,
+`NOZZLE_NOT_IN_SERVICE`, `FUEL_CATEGORY_INACTIVE`, or `IDEMPOTENCY_KEY_REUSE`. Repeating the same
+`Idempotency-Key` with an identical payload replays `200 OK` without dispensing twice; `TransientDataAccessException`
+deadlocks/serialization failures retry automatically up to 3 times. `POST /sales/{id}/cancel`
+requires `{"reason": "..."}` (3–500 chars), restores fuel via `SALE_REVERSAL` ledger entries (409
+`CAPACITY_EXCEEDED` if full, `INVALID_STATUS_TRANSITION` if already cancelled). Audited:
+`SALE_RECORDED`, `SALE_CANCELLED`. Also completes meter-reading discrepancy reconciliation
+(`recordedSalesLitres`, `salesVarianceLitres` on `/meter-readings` & `/meter-readings/discrepancies`)
+and prevents deleting fuel categories referenced by `sale_items`.
 
 ### Employees — Phase 14
 

@@ -5,6 +5,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 
 ## [Unreleased]
 
+### Added — Phases 13A–13C: sales, payments, receipts, cancellation & concurrency
+- `V15__customers_and_sales.sql`: `customers` (Indian mobile uniqueness, lower-case email, upper-case vehicle number), `sales` (`sale_number_seq`, partial unique `idempotency_key` paired with `request_hash`, `business_date`, `shift_id`, `SaleStatus` ∈ {`COMPLETED`, `CANCELLED`}), `sale_items` (transaction-time `unit_price`, unique nozzle per sale), `payments` (`PaymentMethod` ∈ {`CASH`, `UPI`, `CARD`}), and permissions `SALE_RECORD`, `SALE_READ` (SA, A, M, E), `SALE_READ_ALL`, `SALE_CANCEL` (SA, A, M).
+- Transactional POS sales (`POST /sales`) with ascending `FuelTank` → `FuelNozzle` pessimistic row locking (`INSUFFICIENT_STOCK`, `NOZZLE_NOT_IN_SERVICE`, `FUEL_CATEGORY_INACTIVE`), automatic `SALE` stock ledger movements, inline/existing customer lookup, `SALE_RECORDED` audit logs, and scoped search/view (`GET /sales`, `GET /sales/{id}`).
+- Polymorphic `PaymentStrategy` registry (`CASH`, `UPI`, `CARD`), split-payment exact-total checks (`422 PAYMENT_MISMATCH`), `StringBuilder`-formatted printable receipts (`GET /sales/{id}/receipt`), and SQL daily summaries (`GET /sales/daily-summary?date=`).
+- Idempotency replay (`200 OK` on identical `Idempotency-Key` + `requestHash`, `409 IDEMPOTENCY_KEY_REUSE` on mismatch), bounded automatic retries on `TransientDataAccessException`, and one-way sale cancellation (`POST /sales/{id}/cancel`) reversing tank stock (`SALE_REVERSAL`) with audit logging.
+- Meter-reading discrepancy reconciliation comparing shift `dispensed_litres` against completed sales (`recordedSalesLitres`, `salesVarianceLitres`) and delete protection for fuel categories referenced by `sale_items`.
+- 18 new unit/controller/HTTP tests (885 executed, 963 total) and 4 more opt-in PostgreSQL tests (78 total, including 12-thread `CompletableFuture` + `CountDownLatch` stock contention).
+
+### Changed
+- Widened `fuel_stock_transactions` with `SALE` (< 0) and `SALE_REVERSAL` (> 0) movement types in `StockMovementType` and SQL CHECK constraints.
+
 ### Added — Phase 12B: fuel purchases
 - `V14__fuel_purchases.sql`: `fuel_purchases` table (per-supplier unique upper-case `invoice_number`, 3-decimal quantity, 2-decimal price/tax/totals, `PaymentStatus` ∈ {`UNPAID`, `PARTIALLY_PAID`, `PAID`} with paid-amount consistency checks), `PURCHASE_RECEIVE` (SA, A, M) and `PURCHASE_PAYMENT_MANAGE` (SA, A).
 - Transactional delivery receiving under `/api/v1/fuel-purchases` (`POST /fuel-purchases`, `GET /fuel-purchases`, `GET /fuel-purchases/{id}`): locks `Supplier -> PurchaseOrder (optional) -> FuelTank`, validates tank capacity and remaining PO quantities, saves the invoice, increments tank stock, appends a linked `PURCHASE` ledger entry, and advances linked POs through `PARTIALLY_RECEIVED` → `RECEIVED`.
