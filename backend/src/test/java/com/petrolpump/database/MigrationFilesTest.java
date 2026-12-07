@@ -9,6 +9,7 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
@@ -29,12 +30,21 @@ class MigrationFilesTest {
 
     private static final Pattern NAME = Pattern.compile("V(\\d+)__[a-z0-9_]+\\.sql");
 
+    /**
+     * In version order, as Flyway applies them - not by file name, where "V10__" sorts before
+     * "V1__" ('0' < '_'). Files that don't match the naming rule go last (naming() reports them).
+     */
     private static List<Path> migrationFiles() throws IOException, URISyntaxException {
         URL folder = MigrationFilesTest.class.getClassLoader().getResource("db/migration");
         assertNotNull(folder, "db/migration must be on the classpath");
         try (Stream<Path> files = Files.list(Path.of(folder.toURI()))) {
-            return files.sorted().toList();
+            return files.sorted(Comparator.comparingInt(MigrationFilesTest::version).thenComparing(Comparator.naturalOrder())).toList();
         }
+    }
+
+    private static int version(Path file) {
+        Matcher matcher = NAME.matcher(file.getFileName().toString());
+        return matcher.matches() ? Integer.parseInt(matcher.group(1)) : Integer.MAX_VALUE;
     }
 
     @Test
@@ -72,6 +82,17 @@ class MigrationFilesTest {
             assertFalse(sql.isBlank(), file + " is empty");
             assertFalse(sql.toUpperCase(Locale.ROOT).contains("DROP DATABASE"), file + " drops a database");
             assertFalse(sql.toUpperCase(Locale.ROOT).contains("DROP SCHEMA"), file + " drops a schema");
+        }
+    }
+
+    @Test
+    @DisplayName("files are listed in version order, so V1 comes first even once V10 exists")
+    void versionOrder() throws Exception {
+        List<Path> files = migrationFiles();
+
+        assertTrue(files.get(0).getFileName().toString().startsWith("V1__"), files.toString());
+        for (int i = 1; i < files.size(); i++) {
+            assertTrue(version(files.get(i - 1)) < version(files.get(i)), files.toString());
         }
     }
 
