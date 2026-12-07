@@ -1145,3 +1145,50 @@ A commit was once made after a failing run because a shell chain tested `grep`'s
 which succeeds whenever any line matches — including failure lines. The commit was amended, the
 check now requires `failed: 0`, and every commit of the phase was re-run individually to prove
 none other was affected.
+
+---
+
+## Phase 7B — Registration
+
+### Service orchestration and transaction scope
+`DefaultRegistrationService.register` does, in order:
+1. normalize the identity, pre-check username and e-mail (friendly 409 in the common case);
+2. **hash the password outside the transaction** — BCrypt at cost 12 takes ~250 ms; doing it
+   inside would hold a pooled connection idle that long (10 concurrent sign-ups could starve a
+   10-connection pool);
+3. one short transaction: insert the user and role, write the audit row (both commit or neither).
+
+Rule of thumb: keep transactions short and free of slow CPU work, network calls and user think-time.
+
+### Check-then-act races and the database as the arbiter
+Two simultaneous registrations for `asha.k` can both pass `existsByUsername`. The unique index
+lets only one insert win; the loser's `DataIntegrityViolationException(UNIQUE, "users_username_key")`
+is translated into the same 409. The pre-check is a user-experience optimization; correctness
+comes from the constraint. (The same pattern as `ConcurrentHashMap.putIfAbsent` vs `if (!containsKey) put`.)
+A test simulates the race; a mutation of the constraint name makes it fail, and the PostgreSQL
+integration test pins the real index name.
+
+### Interfaces at the right boundary
+- `TransactionOperations` (interface segregation): services need `inTransaction`, not the
+  connection-provider methods of `TransactionManager`; tests use `passThrough()`.
+- `AuditLogger` lives in the service layer, `JdbcAuditLogger` in the repository layer
+  (dependency inversion: the policy owns the abstraction).
+- `RequestMetadata`: controllers pass request id and IP to services as a plain record, keeping
+  HTTP types out of the service layer.
+
+### Whole-object validation rules
+`Validator.objectRule(field, rule)` checks rules spanning several fields — the password policy
+needs the username and e-mail — and reports under one field without echoing values.
+
+### Secrets hygiene, end to end
+- `RegisterRequest.toString()` masks the password (record default would print it).
+- Validation errors for `password` carry `rejectedValue: null`.
+- `AuditEvent` refuses keys containing `password`, `secret`, `token` or `hash`.
+- The response DTO has no hash field; a test asserts the JSON contains neither the password nor
+  `$2a$`.
+
+### Account enumeration trade-off
+Saying "e-mail already registered" tells an attacker that an account exists. The usual
+mitigation — always answer "check your inbox" and e-mail the owner — needs an e-mail service,
+which this project doesn't have. The API therefore reports conflicts explicitly; rate limiting
+(Phase 26) limits probing. A documented, deliberate trade-off.
