@@ -126,6 +126,37 @@ class RegistrationPostgresTest {
         assertEquals(1L, jdbc.queryForLong("SELECT count(*) FROM users WHERE last_login_at IS NOT NULL"));
     }
 
+    @Test
+    @DisplayName("password change and forgot against PostgreSQL: sessions revoked, reset token stored")
+    void passwordFlows() throws Exception {
+        register("asha.k", "asha@example.in");
+        HttpResponse<String> login = postJson("/api/v1/auth/login",
+                "{\"identifier\":\"asha.k\",\"password\":\"" + PASSWORD + "\"}", null);
+        String token = login.body().replaceAll("(?s).*\"accessToken\":\"([^\"]+)\".*", "$1");
+        String cookie = login.headers().firstValue("Set-Cookie").orElseThrow().replaceAll("^ppms_refresh=([^;]*);.*$", "$1");
+
+        HttpResponse<String> change = postJson("/api/v1/auth/password/change",
+                "{\"currentPassword\":\"" + PASSWORD + "\",\"newPassword\":\"diesel price changes friday\"}", token);
+        HttpResponse<String> forgot = postJson("/api/v1/auth/password/forgot", "{\"email\":\"asha@example.in\"}", null);
+
+        assertEquals(204, change.statusCode(), change.body());
+        assertEquals(401, postWithCookie("/api/v1/auth/refresh", cookie).statusCode());
+        assertEquals(200, forgot.statusCode());
+        var jdbc = application.context().jdbcTemplate();
+        assertEquals(1L, jdbc.queryForLong("SELECT count(*) FROM password_reset_tokens WHERE used_at IS NULL"));
+        assertEquals(1L, jdbc.queryForLong("SELECT count(*) FROM audit_logs WHERE action = 'PASSWORD_CHANGED'"));
+    }
+
+    private HttpResponse<String> postJson(String path, String json, String bearer) throws Exception {
+        HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + application.port() + path))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(json));
+        if (bearer != null) {
+            builder.header("Authorization", "Bearer " + bearer);
+        }
+        return HttpClient.newHttpClient().send(builder.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
     private HttpResponse<String> postWithCookie(String path, String refreshToken) throws Exception {
         return HttpClient.newHttpClient().send(HttpRequest.newBuilder(
                         URI.create("http://127.0.0.1:" + application.port() + path))
