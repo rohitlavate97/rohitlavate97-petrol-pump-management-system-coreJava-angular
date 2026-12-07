@@ -4,6 +4,7 @@ import com.petrolpump.config.ApplicationInfo;
 import com.petrolpump.config.ApplicationProperties;
 import com.petrolpump.config.ServerConfig;
 import com.petrolpump.exception.ConfigurationException;
+import com.petrolpump.exception.DatabaseStartupException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -109,6 +110,9 @@ public final class PetrolPumpApplication {
             application.start();
         } catch (ConfigurationException e) {
             log.error("Startup aborted, invalid configuration: {}", e.getMessage());
+            System.exit(1);
+        } catch (DatabaseStartupException e) {
+            log.error("Startup aborted: {}", e.getMessage());
             System.exit(1);
         } catch (UncheckedIOException e) {
             log.error("Startup aborted, {}: {}", e.getMessage(), e.getCause().getMessage());

@@ -2,7 +2,10 @@ package com.petrolpump;
 
 import com.petrolpump.config.ApplicationProperties;
 import com.petrolpump.controller.health.HealthController;
+import com.petrolpump.database.DatabaseFactory;
+import com.petrolpump.database.TestDatabases;
 import com.petrolpump.exception.ConfigurationException;
+import com.petrolpump.exception.DatabaseStartupException;
 import com.petrolpump.server.HttpMethod;
 import com.petrolpump.server.RequestPath;
 import com.petrolpump.server.RouteMatch;
@@ -27,7 +30,12 @@ class ApplicationContextTest {
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-11-20T04:30:00Z"), ZoneOffset.UTC);
 
     private static ApplicationContext context() {
-        return new ApplicationContext(ApplicationProperties.of(PetrolPumpApplicationTest.testProperties(0)), CLOCK);
+        return context(TestDatabases.healthy());
+    }
+
+    private static ApplicationContext context(DatabaseFactory databaseFactory) {
+        return new ApplicationContext(ApplicationProperties.of(PetrolPumpApplicationTest.testProperties(0)), CLOCK,
+                databaseFactory);
     }
 
     @Test
@@ -42,7 +50,9 @@ class ApplicationContextTest {
         assertSame(context.router(), context.pipeline().router());
         assertSame(context.jsonCodec(), context.pipeline().jsonCodec());
         assertSame(CLOCK, context.pipeline().clock());
-        assertEquals("diskSpace", context.healthService().health().components().get(0).name());
+        assertEquals(List.of("database", "diskSpace"),
+                context.healthService().health().components().stream().map(c -> c.name()).toList());
+        assertEquals("jdbc:postgresql://localhost:5432/ppms_test", context.databaseConfig().url());
     }
 
     @Test
@@ -58,7 +68,32 @@ class ApplicationContextTest {
     @DisplayName("invalid configuration fails while building the context")
     void invalidConfiguration() {
         assertThrows(ConfigurationException.class,
-                () -> new ApplicationContext(ApplicationProperties.of(Map.of("app.name", "PPMS")), CLOCK));
+                () -> new ApplicationContext(ApplicationProperties.of(Map.of("app.name", "PPMS")), CLOCK,
+                        TestDatabases.healthy()));
+    }
+
+    @Test
+    @DisplayName("the database is closed with the context, after resources created later")
+    void closesDatabase() {
+        TestDatabases.Healthy databases = TestDatabases.healthy();
+        ApplicationContext context = context(databases);
+        List<String> order = new ArrayList<>();
+        context.manage(() -> order.add("later resource, closes first"));
+
+        context.close();
+
+        assertEquals(1, databases.closes());
+        assertEquals(List.of("later resource, closes first"), order);
+    }
+
+    @Test
+    @DisplayName("a database that cannot start aborts context creation")
+    void databaseStartupFailure() {
+        DatabaseFactory broken = config -> {
+            throw new DatabaseStartupException("Cannot connect", new RuntimeException("refused"));
+        };
+
+        assertThrows(DatabaseStartupException.class, () -> context(broken));
     }
 
     @Test

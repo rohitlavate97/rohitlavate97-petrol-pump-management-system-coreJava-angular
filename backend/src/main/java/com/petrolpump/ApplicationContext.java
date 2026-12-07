@@ -3,15 +3,20 @@ package com.petrolpump;
 import com.petrolpump.config.ApplicationInfo;
 import com.petrolpump.config.ApplicationProperties;
 import com.petrolpump.config.CorsConfig;
+import com.petrolpump.config.DatabaseConfig;
 import com.petrolpump.config.ServerConfig;
 import com.petrolpump.controller.Controller;
 import com.petrolpump.controller.health.HealthController;
+import com.petrolpump.database.Database;
+import com.petrolpump.database.DatabaseFactory;
+import com.petrolpump.database.PostgresDatabaseFactory;
 import com.petrolpump.middleware.CorsMiddleware;
 import com.petrolpump.middleware.RequestContextMiddleware;
 import com.petrolpump.middleware.SecurityHeadersMiddleware;
 import com.petrolpump.server.HttpPipeline;
 import com.petrolpump.server.HttpServerApplication;
 import com.petrolpump.server.Router;
+import com.petrolpump.service.health.DatabaseHealthIndicator;
 import com.petrolpump.service.health.DefaultHealthService;
 import com.petrolpump.service.health.DiskSpaceHealthIndicator;
 import com.petrolpump.service.health.HealthIndicator;
@@ -37,7 +42,7 @@ import java.util.Objects;
  * one-line change here.
  *
  * <pre>
- *  configuration ──> infrastructure (clock, JSON) ──> services ──> controllers
+ *  configuration ──> infrastructure (clock, JSON, database) ──> services ──> controllers
  *        └────────────────────────────────────────────> router ──> pipeline ──> HTTP server
  * </pre>
  *
@@ -55,6 +60,8 @@ public final class ApplicationContext implements AutoCloseable {
     private final ApplicationInfo applicationInfo;
     private final ServerConfig serverConfig;
     private final CorsConfig corsConfig;
+    private final DatabaseConfig databaseConfig;
+    private final Database database;
     private final Clock clock;
     private final JsonCodec jsonCodec;
     private final HealthService healthService;
@@ -64,28 +71,34 @@ public final class ApplicationContext implements AutoCloseable {
     private final HttpServerApplication httpServer;
 
     public ApplicationContext(ApplicationProperties properties) {
-        this(properties, Clock.systemDefaultZone());
+        this(properties, Clock.systemDefaultZone(), new PostgresDatabaseFactory());
     }
 
     /**
-     * @param clock the application's single time source (tests pass a fixed clock)
-     * @throws com.petrolpump.exception.ConfigurationException on invalid configuration; any
-     *         resource opened before the failure is closed first
+     * @param clock           the application's single time source (tests pass a fixed clock)
+     * @param databaseFactory how the database is opened (tests pass one that needs no PostgreSQL)
+     * @throws com.petrolpump.exception.ConfigurationException on invalid configuration
+     * @throws com.petrolpump.exception.DatabaseStartupException if the database is unusable;
+     *         in both cases any resource opened before the failure is closed first
      */
-    public ApplicationContext(ApplicationProperties properties, Clock clock) {
+    public ApplicationContext(ApplicationProperties properties, Clock clock, DatabaseFactory databaseFactory) {
         Objects.requireNonNull(properties, "properties");
+        Objects.requireNonNull(databaseFactory, "databaseFactory");
         try {
             // 1. Configuration: typed, validated, immutable.
             this.applicationInfo = ApplicationInfo.from(properties);
             this.serverConfig = ServerConfig.from(properties);
             this.corsConfig = CorsConfig.from(properties);
+            this.databaseConfig = DatabaseConfig.from(properties);
 
             // 2. Infrastructure shared by everything below.
             this.clock = Objects.requireNonNull(clock, "clock");
             this.jsonCodec = JsonCodec.defaultCodec();
+            // The pool is the first closeable resource: closed last, after everything using it.
+            this.database = manage(databaseFactory.open(databaseConfig));
 
-            // 3. Services (Phase 6A adds: DataSource -> repositories -> services).
-            this.healthService = new DefaultHealthService(applicationInfo, clock, healthIndicators());
+            // 3. Repositories and services (Phase 6B onwards: repositories over database.dataSource()).
+            this.healthService = new DefaultHealthService(applicationInfo, clock, healthIndicators(database));
 
             // 4. Web layer.
             this.controllers = List.of(new HealthController(healthService));
@@ -100,8 +113,10 @@ public final class ApplicationContext implements AutoCloseable {
         log.debug("Application context ready: {} controllers, {} routes", controllers.size(), router.routes().size());
     }
 
-    private static List<HealthIndicator> healthIndicators() {
-        return List.of(new DiskSpaceHealthIndicator(Path.of("."), DiskSpaceHealthIndicator.DEFAULT_THRESHOLD_BYTES));
+    private static List<HealthIndicator> healthIndicators(Database database) {
+        return List.of(
+                new DatabaseHealthIndicator(database.dataSource()),
+                new DiskSpaceHealthIndicator(Path.of("."), DiskSpaceHealthIndicator.DEFAULT_THRESHOLD_BYTES));
     }
 
     private static Router buildRouter(List<Controller> controllers) {
@@ -179,6 +194,14 @@ public final class ApplicationContext implements AutoCloseable {
 
     public CorsConfig corsConfig() {
         return corsConfig;
+    }
+
+    public DatabaseConfig databaseConfig() {
+        return databaseConfig;
+    }
+
+    public Database database() {
+        return database;
     }
 
     public Clock clock() {

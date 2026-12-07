@@ -1,6 +1,7 @@
 package com.petrolpump;
 
 import com.petrolpump.config.ApplicationProperties;
+import com.petrolpump.database.TestDatabases;
 import com.petrolpump.enums.Environment;
 import com.petrolpump.exception.ConfigurationException;
 import org.junit.jupiter.api.AfterEach;
@@ -13,6 +14,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.Clock;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -32,11 +34,16 @@ class PetrolPumpApplicationTest {
                 "server.host", "127.0.0.1", "server.port", Integer.toString(port),
                 "server.thread-pool-size", "2", "server.queue-capacity", "10", "server.shutdown-grace-seconds", "0",
                 "cors.allowed-origins", "http://localhost:4200"));
+        properties.putAll(Map.of(
+                "db.url", "jdbc:postgresql://localhost:5432/ppms_test",
+                "db.username", "ppms",
+                "db.password", "test-password"));
         return properties;
     }
 
     private static PetrolPumpApplication newApplication(int port) {
-        return PetrolPumpApplication.fromProperties(ApplicationProperties.of(testProperties(port)));
+        return new PetrolPumpApplication(new ApplicationContext(
+                ApplicationProperties.of(testProperties(port)), Clock.systemUTC(), TestDatabases.healthy()));
     }
 
     @BeforeEach
@@ -68,6 +75,8 @@ class PetrolPumpApplicationTest {
         assertEquals(200, response.statusCode(), response.body());
         assertTrue(response.body().contains("\"application\":\"PPMS\""));
         assertTrue(response.body().contains("\"name\":\"diskSpace\""));
+        assertTrue(response.body().contains("{\"name\":\"database\",\"status\":\"UP\",\"detail\":\"Connection valid\"}"),
+                response.body());
         assertTrue(response.headers().firstValue("X-Request-Id").isPresent());
         assertEquals("nosniff", response.headers().firstValue("X-Content-Type-Options").orElse(""));
         assertEquals("http://localhost:4200", response.headers().firstValue("Access-Control-Allow-Origin").orElse(""));
@@ -111,7 +120,8 @@ class PetrolPumpApplicationTest {
         Map<String, String> properties = testProperties(9090);
         properties.put("app.environment", "prod");
 
-        PetrolPumpApplication app = PetrolPumpApplication.fromProperties(ApplicationProperties.of(properties));
+        PetrolPumpApplication app = new PetrolPumpApplication(
+                new ApplicationContext(ApplicationProperties.of(properties), Clock.systemUTC(), TestDatabases.healthy()));
 
         assertEquals(Environment.PROD, app.applicationInfo().environment());
         assertEquals(9090, app.serverConfig().port());
