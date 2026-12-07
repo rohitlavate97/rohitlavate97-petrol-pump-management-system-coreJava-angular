@@ -14,6 +14,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -46,7 +47,7 @@ class HealthHandlerTest {
         assertEquals(200, response.status());
         ServerResponse.SuccessBody body = assertInstanceOf(ServerResponse.SuccessBody.class, response.body());
         assertEquals("Service is healthy", body.message());
-        assertEquals(new HealthResponse("UP", "PPMS", "0.1.0", "TEST", 90), body.data());
+        assertEquals(new HealthResponse("UP", "PPMS", "0.1.0", "TEST", 90, List.of()), body.data());
     }
 
     @Test

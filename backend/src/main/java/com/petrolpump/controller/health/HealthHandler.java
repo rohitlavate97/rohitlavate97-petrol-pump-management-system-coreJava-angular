@@ -10,6 +10,7 @@ import com.petrolpump.server.RequestHandler;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -43,6 +44,7 @@ public final class HealthHandler implements RequestHandler {
                 applicationInfo.name(),
                 applicationInfo.version(),
                 applicationInfo.environment().name(),
-                Duration.between(startedAt, clock.instant()).toSeconds()));
+                Duration.between(startedAt, clock.instant()).toSeconds(),
+                List.of()));
     }
 }

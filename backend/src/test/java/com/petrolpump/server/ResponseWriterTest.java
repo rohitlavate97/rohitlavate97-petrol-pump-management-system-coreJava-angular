@@ -31,12 +31,12 @@ class ResponseWriterTest {
     @DisplayName("health response JSON is byte-for-byte the documented contract")
     void healthContract() throws IOException {
         FakeHttpExchange exchange = write("GET", ServerResponse.ok("Service is healthy",
-                new HealthResponse("UP", "Petrol Pump Management System", "0.1.0", "DEV", 12)));
+                new HealthResponse("UP", "Petrol Pump Management System", "0.1.0", "DEV", 12, java.util.List.of())));
 
         assertEquals(200, exchange.getResponseCode());
         assertEquals("{\"success\":true,\"message\":\"Service is healthy\",\"data\":{\"status\":\"UP\","
                 + "\"application\":\"Petrol Pump Management System\",\"version\":\"0.1.0\",\"environment\":\"DEV\","
-                + "\"uptimeSeconds\":12},\"timestamp\":\"2026-11-16T10:00:00+05:30\"}", exchange.responseBodyAsString());
+                + "\"uptimeSeconds\":12,\"components\":[]},\"timestamp\":\"2026-11-16T10:00:00+05:30\"}", exchange.responseBodyAsString());
         assertEquals("application/json; charset=UTF-8", exchange.getResponseHeaders().getFirst("Content-Type"));
         assertEquals((long) exchange.responseBodyAsString().getBytes(java.nio.charset.StandardCharsets.UTF_8).length,
                 exchange.declaredLength());
