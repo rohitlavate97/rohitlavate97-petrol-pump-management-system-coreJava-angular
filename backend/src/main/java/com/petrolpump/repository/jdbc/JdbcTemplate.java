@@ -1,12 +1,16 @@
 package com.petrolpump.repository.jdbc;
 
 import com.petrolpump.exception.DataAccessException;
+import com.petrolpump.paging.Page;
+import com.petrolpump.paging.PageRequest;
+import com.petrolpump.paging.SortFields;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -108,6 +112,37 @@ public final class JdbcTemplate {
                 return keys.getLong(1);
             }
         });
+    }
+
+    /**
+     * One page of a query plus the total count.
+     *
+     * <pre>{@code
+     * Page<Sale> page = jdbc.queryPage(
+     *         "SELECT s.* FROM sales s WHERE s.status = ?",
+     *         "SELECT count(*) FROM sales s WHERE s.status = ?",
+     *         SALE_MAPPER, request, SALE_SORT_FIELDS, "COMPLETED");
+     * }</pre>
+     *
+     * <p>The COUNT query is skipped when the page itself proves the total: a page shorter than the
+     * requested size is the last one, so {@code total = offset + rows}. Content and count are two
+     * statements; run the call inside a REPEATABLE READ transaction when they must reflect exactly
+     * the same snapshot.
+     *
+     * @param selectSql base SELECT without ORDER BY / LIMIT / OFFSET
+     * @param countSql  matching {@code SELECT count(*)} with the same filter and parameters
+     */
+    public <T> Page<T> queryPage(String selectSql, String countSql, RowMapper<T> mapper,
+                                 PageRequest request, SortFields sortFields, Object... params) {
+        Objects.requireNonNull(request, "request");
+        Object[] pagedParams = Arrays.copyOf(params, params.length + 2);
+        pagedParams[params.length] = request.size();
+        pagedParams[params.length + 1] = request.offset();
+
+        List<T> content = query(PageSql.paged(selectSql, request.sort(), sortFields), mapper, pagedParams);
+        boolean lastPageReached = content.size() < request.size() && (!content.isEmpty() || request.page() == 0);
+        long total = lastPageReached ? request.offset() + content.size() : queryForLong(countSql, params);
+        return new Page<>(content, request, total);
     }
 
     /**
