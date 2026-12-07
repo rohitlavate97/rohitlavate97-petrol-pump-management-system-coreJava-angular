@@ -31,12 +31,13 @@ class RolePermissionsTest {
         }
         assertTrue(RolePermissions.of(RoleCode.CUSTOMER).isEmpty());
         assertEquals(Set.of(Permission.FUEL_READ, Permission.DISPENSER_READ, Permission.METER_READING_RECORD,
-                Permission.METER_READING_READ), RolePermissions.of(RoleCode.EMPLOYEE));
+                Permission.METER_READING_READ, Permission.SALE_RECORD, Permission.SALE_READ), RolePermissions.of(RoleCode.EMPLOYEE));
         assertEquals(Set.of(Permission.USER_READ, Permission.FUEL_READ, Permission.FUEL_PRICE_HISTORY_READ, Permission.TANK_READ,
                 Permission.TANK_CALIBRATE, Permission.STOCK_ADJUST, Permission.DISPENSER_READ, Permission.DISPENSER_STATUS,
                 Permission.METER_READING_RECORD, Permission.METER_READING_READ, Permission.METER_READING_REVIEW,
                 Permission.SUPPLIER_READ, Permission.SUPPLIER_MANAGE, Permission.PURCHASE_READ,
-                Permission.PURCHASE_ORDER_MANAGE, Permission.PURCHASE_RECEIVE),
+                Permission.PURCHASE_ORDER_MANAGE, Permission.PURCHASE_RECEIVE,
+                Permission.SALE_RECORD, Permission.SALE_READ, Permission.SALE_READ_ALL, Permission.SALE_CANCEL),
                 RolePermissions.of(RoleCode.MANAGER));
         assertFalse(RolePermissions.of(RoleCode.MANAGER).contains(Permission.TANK_MANAGE), "managers don't create or delete tanks");
         assertFalse(RolePermissions.of(RoleCode.EMPLOYEE).contains(Permission.TANK_READ), "employees have no tank access");
@@ -44,6 +45,8 @@ class RolePermissionsTest {
         assertFalse(RolePermissions.of(RoleCode.MANAGER).contains(Permission.DISPENSER_MANAGE), "managers don't create or delete equipment");
         assertFalse(RolePermissions.of(RoleCode.EMPLOYEE).contains(Permission.METER_READING_REVIEW), "attendants don't correct readings");
         assertFalse(RolePermissions.of(RoleCode.EMPLOYEE).contains(Permission.SUPPLIER_READ), "employees have no supplier access");
+        assertFalse(RolePermissions.of(RoleCode.EMPLOYEE).contains(Permission.SALE_CANCEL), "attendants cannot cancel sales");
+        assertFalse(RolePermissions.of(RoleCode.EMPLOYEE).contains(Permission.SALE_READ_ALL), "attendants see only own sales");
         assertFalse(RolePermissions.of(RoleCode.MANAGER).contains(Permission.PURCHASE_PAYMENT_MANAGE), "only admins mark supplier payments");
         assertFalse(RolePermissions.of(RoleCode.MANAGER).contains(Permission.FUEL_MANAGE), "managers don't re-price");
     }
@@ -55,7 +58,8 @@ class RolePermissionsTest {
                 Permission.TANK_CALIBRATE, Permission.STOCK_ADJUST, Permission.DISPENSER_READ, Permission.DISPENSER_STATUS,
                 Permission.METER_READING_RECORD, Permission.METER_READING_READ, Permission.METER_READING_REVIEW,
                 Permission.SUPPLIER_READ, Permission.SUPPLIER_MANAGE, Permission.PURCHASE_READ,
-                Permission.PURCHASE_ORDER_MANAGE, Permission.PURCHASE_RECEIVE),
+                Permission.PURCHASE_ORDER_MANAGE, Permission.PURCHASE_RECEIVE,
+                Permission.SALE_RECORD, Permission.SALE_READ, Permission.SALE_READ_ALL, Permission.SALE_CANCEL),
                 RolePermissions.of(List.of(RoleCode.MANAGER, RoleCode.EMPLOYEE)));
         assertTrue(RolePermissions.of(List.of()).isEmpty());
     }

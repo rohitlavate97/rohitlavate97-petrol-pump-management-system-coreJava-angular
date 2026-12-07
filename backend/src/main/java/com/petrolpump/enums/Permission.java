@@ -60,5 +60,15 @@ public enum Permission {
     /** Receive fuel deliveries into tanks and record purchase invoices (Phase 12B, V14). */
     PURCHASE_RECEIVE,
     /** Update supplier payment status on fuel purchases (Phase 12B, V14). */
-    PURCHASE_PAYMENT_MANAGE
+    PURCHASE_PAYMENT_MANAGE,
+
+    // ---- Sales and payments (Phase 13A-13C, V15)
+    /** Record fuel sales and split payments. */
+    SALE_RECORD,
+    /** View own fuel sales and printable receipts. */
+    SALE_READ,
+    /** View all fuel sales, customer purchase histories and daily summaries. */
+    SALE_READ_ALL,
+    /** Cancel completed fuel sales and reverse tank stock. */
+    SALE_CANCEL
 }

@@ -32,20 +32,22 @@ public final class RolePermissions {
                 Permission.METER_READING_RECORD, Permission.METER_READING_READ, Permission.METER_READING_REVIEW,
                 Permission.SUPPLIER_READ, Permission.SUPPLIER_MANAGE,
                 Permission.PURCHASE_READ, Permission.PURCHASE_ORDER_MANAGE,
-                Permission.PURCHASE_RECEIVE, Permission.PURCHASE_PAYMENT_MANAGE));
+                Permission.PURCHASE_RECEIVE, Permission.PURCHASE_PAYMENT_MANAGE,
+                Permission.SALE_RECORD, Permission.SALE_READ, Permission.SALE_READ_ALL, Permission.SALE_CANCEL));
         // Managers dip the tanks daily, maintain the charts and book the differences they find,
-        // take faulty equipment out of service, and manage suppliers, orders and fuel deliveries.
+        // take faulty equipment out of service, and manage suppliers, orders, fuel deliveries and sales.
         grants.put(RoleCode.MANAGER, EnumSet.of(Permission.USER_READ,
                 Permission.FUEL_READ, Permission.FUEL_PRICE_HISTORY_READ, Permission.TANK_READ, Permission.TANK_CALIBRATE,
                 Permission.STOCK_ADJUST, Permission.DISPENSER_READ, Permission.DISPENSER_STATUS,
                 Permission.METER_READING_RECORD, Permission.METER_READING_READ, Permission.METER_READING_REVIEW,
                 Permission.SUPPLIER_READ, Permission.SUPPLIER_MANAGE,
-                Permission.PURCHASE_READ, Permission.PURCHASE_ORDER_MANAGE, Permission.PURCHASE_RECEIVE));
-        // Employees need current prices at the pump.
-        // Attendants read the nozzle meters each shift, so they see the nozzles too - but correcting a
-        // reading is a manager's review.
+                Permission.PURCHASE_READ, Permission.PURCHASE_ORDER_MANAGE, Permission.PURCHASE_RECEIVE,
+                Permission.SALE_RECORD, Permission.SALE_READ, Permission.SALE_READ_ALL, Permission.SALE_CANCEL));
+        // Employees need current prices at the pump, record shift meter readings and sell fuel.
+        // Correcting a reading, viewing other attendants' sales and cancelling sales stay restricted.
         grants.put(RoleCode.EMPLOYEE, EnumSet.of(Permission.FUEL_READ, Permission.DISPENSER_READ,
-                Permission.METER_READING_RECORD, Permission.METER_READING_READ));
+                Permission.METER_READING_RECORD, Permission.METER_READING_READ,
+                Permission.SALE_RECORD, Permission.SALE_READ));
         grants.put(RoleCode.CUSTOMER, EnumSet.noneOf(Permission.class));
         // Every role must be mapped explicitly - a missing entry would silently grant nothing.
         if (grants.size() != RoleCode.values().length) {

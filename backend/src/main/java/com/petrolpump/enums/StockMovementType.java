@@ -22,6 +22,20 @@ public enum StockMovementType {
             return signedQuantity.signum() > 0;
         }
     },
+    /** Fuel dispensed in a customer sale (Phase 13A); negative. */
+    SALE {
+        @Override
+        public boolean allowsSignOf(BigDecimal signedQuantity) {
+            return signedQuantity.signum() < 0;
+        }
+    },
+    /** Stock returned to tank when a sale is cancelled (Phase 13C); positive. */
+    SALE_REVERSAL {
+        @Override
+        public boolean allowsSignOf(BigDecimal signedQuantity) {
+            return signedQuantity.signum() > 0;
+        }
+    },
     /** More fuel measured than the books show (temperature expansion, meter drift); positive. */
     ADJUSTMENT_GAIN {
         @Override

@@ -25,6 +25,14 @@ class StockMovementTypeTest {
         assertFalse(StockMovementType.PURCHASE.allowsSignOf(NONE));
         assertFalse(StockMovementType.PURCHASE.allowsSignOf(OUT));
 
+        assertTrue(StockMovementType.SALE.allowsSignOf(OUT));
+        assertFalse(StockMovementType.SALE.allowsSignOf(NONE));
+        assertFalse(StockMovementType.SALE.allowsSignOf(IN));
+
+        assertTrue(StockMovementType.SALE_REVERSAL.allowsSignOf(IN));
+        assertFalse(StockMovementType.SALE_REVERSAL.allowsSignOf(NONE));
+        assertFalse(StockMovementType.SALE_REVERSAL.allowsSignOf(OUT));
+
         assertTrue(StockMovementType.ADJUSTMENT_GAIN.allowsSignOf(IN));
         assertFalse(StockMovementType.ADJUSTMENT_GAIN.allowsSignOf(NONE));
         assertFalse(StockMovementType.ADJUSTMENT_GAIN.allowsSignOf(OUT));
@@ -39,6 +47,8 @@ class StockMovementTypeTest {
     void adjustments() {
         assertFalse(StockMovementType.OPENING.isAdjustment());
         assertFalse(StockMovementType.PURCHASE.isAdjustment());
+        assertFalse(StockMovementType.SALE.isAdjustment());
+        assertFalse(StockMovementType.SALE_REVERSAL.isAdjustment());
         assertTrue(StockMovementType.ADJUSTMENT_GAIN.isAdjustment());
         assertTrue(StockMovementType.ADJUSTMENT_LOSS.isAdjustment());
     }
