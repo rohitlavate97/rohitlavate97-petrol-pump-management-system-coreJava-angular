@@ -157,15 +157,15 @@ keys only.
 | Area | Phases |
 |------|--------|
 | OOP, SOLID, interfaces, abstract classes, composition | 1A, 3B, 5, 13B |
-| Collections (`HashMap`, `TreeMap`, `Deque`, `PriorityQueue`, `ConcurrentHashMap`) | 3A, 7C, 10A, 10B, 10C |
+| Collections (`HashMap`, `TreeMap`, `Deque`, `PriorityQueue`, `ConcurrentHashMap`) | 3A, 7C, 10A, 10B, 10C, 13B |
 | Lambdas, functional interfaces, streams, collectors | 3A, 4B, 14, 18, 20A |
 | Generics, wildcards, bounded types | 3A, 4A, 6B |
 | Exceptions, try-with-resources, I/O, NIO | 1A, 2, 3B, 20B |
 | Reflection and annotations | 8 |
-| Records, enums, immutability | 1A, 4A, 10C, 11A, 11D, 12A, 12B, 17 |
-| Multithreading, executors, `CompletableFuture`, locks, atomics | 1A, 2, 10C, 11B, 11D, 12B, 13C, 16B, 19 |
-| Date and Time API | 10C, 11A, 11C, 11D, 15A, 15B, 16A |
-| JDBC, transactions, isolation, batching, pooling | 6A, 6B, 10C, 11C, 11D, 12A, 12B, 13A |
+| Records, enums, immutability | 1A, 4A, 10C, 11A, 11D, 12A, 12B, 13A, 17 |
+| Multithreading, executors, `CompletableFuture`, locks, atomics | 1A, 2, 10C, 11B, 11D, 12B, 13A, 13C, 16B, 19 |
+| Date and Time API | 10C, 11A, 11C, 11D, 13A, 15A, 15B, 16A |
+| JDBC, transactions, isolation, batching, pooling | 6A, 6B, 10C, 11C, 11D, 12A, 12B, 13A, 13C |
 
 ---
 
@@ -1890,3 +1890,45 @@ Every domain state guard (`applyPayment`, `updatePayment`) is paired with Postgr
 constraints (`fuel_purchases_amount_sum_check`, `fuel_purchases_payment_consistency_check`), while
 timestamps (`receivedAt`, `paidAt`) truncate to microseconds (`ChronoUnit.MICROS`) to match
 PostgreSQL `TIMESTAMPTZ` precision.
+
+## Phase 13A–13C — Sales, payments & concurrency
+
+### Ascending multi-tank row locking and meter-reading reconciliation (Phase 13A)
+A multi-nozzle POS sale can draw from several nozzles across multiple underground tanks in one
+request:
+1. Resolve each requested nozzle's `tankId`, deduplicate into sorted `TreeSet<Long>` collections, and
+   lock **`FuelTank` rows in ascending ID order first**, then **`FuelNozzle` rows in ascending ID
+   order**. Keeping tank locks strictly before nozzle locks matches `NozzleService`, while
+   ascending tank/nozzle order eliminates AB-BA cycle deadlocks when concurrent sales list
+   nozzles in opposite orders.
+2. Re-verify `lockedNozzle.tankId()` matches the locked tank (retrying via
+   `TransientDataAccessException` if a nozzle was moved concurrently before the lock landed),
+   snapshot `category.pricePerLitre()` at transaction time, deduct stock, and append signed
+   `StockMovementType.SALE` ledger entries (`referenceType = "SALE"`).
+3. `MeterReadingService.discrepancies` joins closed `(nozzle_id, reading_date, shift_id)` shift
+   totals with completed POS sales (`recordedSalesLitres` and `dispensed - recordedSales`),
+   catching unbilled fuel flow alongside opening gaps.
+
+### Polymorphic payment strategies, `EnumMap` and `StringBuilder` receipts (Phase 13B)
+Each tender (`CASH`, `UPI`, `CARD`) implements `PaymentStrategy` (`CashPaymentStrategy`,
+`UpiPaymentStrategy`, `CardPaymentStrategy`) registered in a complete `EnumMap<PaymentMethod,
+PaymentStrategy>` (`PaymentStrategies`). `EnumMap` validates completeness against `PaymentMethod`
+enum constants and provides O(1) array-backed lookup for per-method reference validation (`UPI`/`CARD`
+mandatory UTR/RRN) and receipt formatting. Split payments are summed at scale 2 (`422
+PAYMENT_MISMATCH` on any discrepancy), and `SaleReceiptFormatter` uses a single `StringBuilder` to
+assemble 44-column thermal POS receipts cleanly.
+
+### Idempotency keys, transient retries and `CompletableFuture` stock contention (Phase 13C)
+`DefaultSaleService` guards duplicate HTTP retries using an optional `Idempotency-Key` header paired
+with a canonical SHA-256 `requestHash` (`MessageDigest` + `HexFormat`):
+- Matching `(idempotency_key, request_hash)` replays the original `SaleResponse` with `200 OK`
+  without re-dispensing fuel; mismatched payloads trigger `409 IDEMPOTENCY_KEY_REUSE`.
+- Catching `DataIntegrityViolationException` on `sales_idempotency_key` **outside**
+  `TransactionOperations.inTransaction` ensures PostgreSQL rolls back the conflicted transaction
+  before a fresh `SELECT` reads the concurrent winner.
+- Transactional execution wraps `TransientDataAccessException` (deadlock `40P01`, serialization
+  failure `40001`) in bounded retries (`DEFAULT_MAX_RETRIES = 3`).
+- `POST /sales/{id}/cancel` acquires `FuelTank` locks in ascending ID order before the `Sale` lock,
+  enforces `SaleStatus.COMPLETED -> CANCELLED`, restores stock, and records `SALE_REVERSAL` ledger
+  rows. `SalePostgresTest` validates stock integrity using 12 `CompletableFuture` threads racing behind
+  one `CountDownLatch` (`5` winners, `7` `INSUFFICIENT_STOCK`, `0.000` L remaining).
