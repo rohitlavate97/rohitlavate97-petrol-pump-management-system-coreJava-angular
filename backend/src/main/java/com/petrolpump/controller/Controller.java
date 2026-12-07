@@ -1,6 +1,11 @@
 package com.petrolpump.controller;
 
+import com.petrolpump.server.ExceptionMapper;
 import com.petrolpump.server.Router;
+import com.petrolpump.server.ServerRequest;
+import com.petrolpump.service.RequestMetadata;
+
+import java.net.InetSocketAddress;
 
 /**
  * A feature's HTTP entry point. Each controller registers its own routes, so adding a module
@@ -24,4 +29,15 @@ import com.petrolpump.server.Router;
 public interface Controller {
 
     void registerRoutes(Router.Builder routes);
+
+    /**
+     * Request id and client address for audit records, so services receive them without depending
+     * on HTTP types.
+     */
+    static RequestMetadata metadataOf(ServerRequest request) {
+        String requestId = request.attribute(ExceptionMapper.REQUEST_ID).orElse(null);
+        InetSocketAddress remote = request.remoteAddress();
+        String ip = remote == null || remote.getAddress() == null ? null : remote.getAddress().getHostAddress();
+        return new RequestMetadata(requestId, ip);
+    }
 }
