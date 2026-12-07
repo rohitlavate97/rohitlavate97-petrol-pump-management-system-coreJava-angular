@@ -23,8 +23,9 @@ Legend: ✅ done · 🔄 in progress · ⏳ not started
 | 7E Sessions | ✅ | 514 unit tests + 26 PostgreSQL integration tests (opt-in) |
 | 7F Passwords & cleanup | ✅ | 540 unit tests + 30 PostgreSQL integration tests (opt-in) |
 | 8A Permissions & authorization | ✅ | 557 unit tests + 31 PostgreSQL integration tests (opt-in) |
-| 8B User administration | ⏳ | Next |
-| 9 – 28 | ⏳ | See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) |
+| 8B User administration | ✅ | 585 unit tests + 33 PostgreSQL integration tests (opt-in) |
+| 9 Fuel categories | ⏳ | Next |
+| 10A – 28 | ⏳ | See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) |
 
 ## Phase 1A — Backend scaffold & configuration ✅
 
@@ -379,3 +380,20 @@ Phase 8 was split before starting: 8A (permissions & authorization) and 8B (user
 | `docs: update plan, API docs, database design, architecture, progress and changelog for Phase 8A` | This file and related docs |
 
 Acceptance criteria: all met.
+
+## Phase 8B — User administration ✅
+
+| Commit | Functionality |
+|--------|---------------|
+| `feat(repository): add user search, active-role counts and role locks` | `search`, `countActiveWithRole`, `lockRole`, LIKE escaping + 4 tests |
+| `feat(user): add user administration service` | Roles/status rules, last-SUPER_ADMIN guard + 9 tests (mutation-checked) |
+| `feat(user): add user administration endpoints` | `UserAdminController`, validators, `UserAdminService` interface + 5 tests |
+| `feat(bootstrap): create the first SUPER_ADMIN at startup` | `AdminBootstrap`, `BootstrapAdminConfig`, proxy JDBC test fake + 7 tests |
+| `test(user): add user administration end-to-end tests` | 3 HTTP tests |
+| `test(user): add opt-in PostgreSQL user administration tests` | 2 opt-in tests incl. concurrent mutual demotion |
+| `docs(java): add Phase 8B Core Java concepts` | `docs/CORE_JAVA_CONCEPTS.md` |
+| `docs: update API docs, README, architecture, plan, progress and changelog for Phase 8B` | This file and related docs |
+
+Acceptance criteria: all met. `POST /users`, `GET /roles` and `GET /permissions` from the original
+catalogue were outside 8B's criteria and are now tracked under *Deferred items* in the plan.
+**Phase 8 (authorization) is complete.**

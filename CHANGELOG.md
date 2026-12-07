@@ -5,6 +5,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 
 ## [Unreleased]
 
+### Added — Phase 8B: user administration
+- `GET /api/v1/users` (search by role, status, term; paged), `GET /api/v1/users/{id}`, `PUT /api/v1/users/{id}/roles`, `PATCH /api/v1/users/{id}/status`.
+- Rules: no self-modification, privileged accounts need `PRIVILEGED_ROLE_ASSIGN`, the last active SUPER_ADMIN is protected under a row lock, revoked rights end sessions immediately; all changes audited.
+- First SUPER_ADMIN bootstrap from `PPMS_BOOTSTRAP_ADMIN_*` (also break-glass recovery).
+- 28 new unit tests (585 total) and 2 more opt-in PostgreSQL tests (33 total).
+
+### Changed
+- `TestDatabases.healthy()` is now a proxy-based JDBC fake (one row of ones per query).
+- `POST /users`, `GET /roles`, `GET /permissions` moved out of Phase 8 (see Deferred items).
+
 ### Added — Phase 8A: permissions & authorization
 - `Permission` (`USER_READ`, `USER_MANAGE`, `PRIVILEGED_ROLE_ASSIGN`, `AUDIT_READ`) and `RolePermissions`; `V4__seed_permissions.sql` mirroring the mapping (sync-tested).
 - Per-route permissions (`Router.Builder.get(path, permission, handler)` etc.) and `AuthorizationMiddleware` (`403 ACCESS_DENIED`).

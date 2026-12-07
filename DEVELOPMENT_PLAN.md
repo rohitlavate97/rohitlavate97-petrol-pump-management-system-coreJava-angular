@@ -30,7 +30,7 @@ phase starts; a phase may be split further if it turns out bigger than expected.
 | 7E | Sessions | Refresh tokens (hashed, HttpOnly cookie), rotation with reuse detection, refresh and logout | Opaque tokens, conditional updates, cookies vs XSS/CSRF |
 | 7F | Passwords & cleanup | Password change, forgot/reset with one-time tokens, scheduled cleanup of expired tokens | `ScheduledExecutorService`, one-time tokens, enumeration-safe flows |
 | 8A | Permissions & authorization | `Permission`, role mapping (V4 seed kept in sync), per-route permissions, authorization middleware, permissions in `/auth/me` | `EnumMap`/`EnumSet`, 401 vs 403, fail-closed ordering |
-| 8B | User administration | First SUPER_ADMIN bootstrap, user list/search/view, role changes, lock/unlock/disable with self-protection rules | Paging, business invariants, optimistic checks |
+| 8B | User administration | First SUPER_ADMIN bootstrap, user list/search/view, role changes, lock/unlock/disable with self-protection rules | Paging, write skew and row locks, least privilege |
 | 9 | Fuel categories | CRUD, activation, soft delete, price history | `BigDecimal`, `Comparator` |
 | 10A | Fuel tanks | Tank CRUD, capacity, thresholds, calibration info | Validation, `TreeMap` (calibration charts) |
 | 10B | Stock movements | Stock ledger, adjustments, low-stock alerts | Transactions, `PriorityQueue` |
@@ -279,13 +279,28 @@ Phase 8 was split before starting: 8A (permissions & authorization) and 8B (user
 
 ## Phase 8B acceptance criteria (user administration)
 
-- [ ] First SUPER_ADMIN created safely at startup from `PPMS_BOOTSTRAP_ADMIN_*` settings only when no SUPER_ADMIN exists (password policy applied; ignored afterwards; never logged)
-- [ ] `GET /api/v1/users` (USER_READ): paged, sortable, filterable by role, status and a search term (username, e-mail, name)
-- [ ] `GET /api/v1/users/{id}` (USER_READ)
-- [ ] `PUT /api/v1/users/{id}/roles` (USER_MANAGE): ADMIN/SUPER_ADMIN changes need PRIVILEGED_ROLE_ASSIGN; at least one role
-- [ ] `PATCH /api/v1/users/{id}/status` (USER_MANAGE): ACTIVE/LOCKED/DISABLED; locking or disabling revokes the user's sessions
-- [ ] Self-protection: no one changes their own roles or status; the last active SUPER_ADMIN can't be demoted, locked or disabled (checked under a lock against races)
-- [ ] Every change audited with before/after; unit, HTTP and opt-in PostgreSQL tests
+- [x] First SUPER_ADMIN created safely at startup from `PPMS_BOOTSTRAP_ADMIN_*` settings only when no SUPER_ADMIN exists (password policy applied; ignored afterwards; never logged)
+- [x] `GET /api/v1/users` (USER_READ): paged, sortable, filterable by role, status and a search term (username, e-mail, name)
+- [x] `GET /api/v1/users/{id}` (USER_READ)
+- [x] `PUT /api/v1/users/{id}/roles` (USER_MANAGE): ADMIN/SUPER_ADMIN changes need PRIVILEGED_ROLE_ASSIGN; at least one role
+- [x] `PATCH /api/v1/users/{id}/status` (USER_MANAGE): ACTIVE/LOCKED/DISABLED; locking or disabling revokes the user's sessions
+- [x] Self-protection: no one changes their own roles or status; the last active SUPER_ADMIN can't be demoted, locked or disabled (checked under a lock against races)
+- [x] Every change audited with before/after; unit, HTTP and opt-in PostgreSQL tests
+
+## Deferred items (tracked)
+
+| Item | Originally | Now |
+|------|-----------|-----|
+| `POST /users` (create staff user) | Phase 8 catalogue | Phase 14 — onboarding an employee creates the staff account |
+| `GET /roles`, `GET /permissions` | Phase 8 catalogue | Phase 23 — with the admin screens that display them |
+| JDBC executor benchmark numbers | Phase 6C | First run on a machine with PostgreSQL |
+
+## Phase 9 acceptance criteria (fuel categories) — to be refined before starting
+
+- [ ] `V5` fuel_categories (code, name, unit, price per litre, active, soft delete) and price history; permissions `FUEL_READ` / `FUEL_MANAGE` seeded with the role mapping (sync test)
+- [ ] CRUD endpoints with validation, activation/deactivation, soft delete blocked while referenced
+- [ ] Price changes recorded in history (who, when, old → new) atomically with the update
+- [ ] Unit, HTTP and opt-in PostgreSQL tests
 
 ## Workflow per task
 

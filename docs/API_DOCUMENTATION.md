@@ -503,15 +503,47 @@ Client contract:
 
 ### Users and roles — Phase 8
 
-| Method | Path | Description | Access |
+| Method | Path | Description | Permission (roles) |
 |--------|------|-------------|--------|
-| GET | `/users` | List users (filter by role, status) | SA, A |
-| POST | `/users` | Create staff user | SA, A |
-| GET | `/users/{id}` | User details | SA, A |
-| PATCH | `/users/{id}/status` | Activate, lock, disable | SA, A |
-| PUT | `/users/{id}/roles` | Replace role assignments | SA |
-| GET | `/roles` | Roles with permissions | SA, A |
-| GET | `/permissions` | All permissions | SA |
+| GET | `/users` ✅ | List users: `role`, `status`, `q` filters, paging, sorting (8B) | `USER_READ` (SA, A, M) |
+| GET | `/users/{id}` ✅ | User details (8B) | `USER_READ` (SA, A, M) |
+| PUT | `/users/{id}/roles` ✅ | Replace role assignments (8B) | `USER_MANAGE` (SA, A); ADMIN/SUPER_ADMIN accounts: SA only |
+| PATCH | `/users/{id}/status` ✅ | Activate, lock, disable (8B) | `USER_MANAGE` (SA, A); ADMIN/SUPER_ADMIN accounts: SA only |
+| POST | `/users` | Create staff user — **moved to Phase 14** (employee onboarding creates the staff account) | — |
+| GET | `/roles`, `/permissions` | Role and permission listings — **deferred** to the admin screens that need them (Phase 23) | — |
+
+#### User administration (Phase 8B)
+
+`GET /api/v1/users?role=EMPLOYEE&status=ACTIVE&q=sharma&page=0&size=20&sort=username,asc`
+- `role` / `status`: enum names, case-insensitive; unknown values → `400` naming the allowed values.
+- `q`: case-insensitive substring of username, e-mail or full name (≤ 100 characters; `%` and `_` match literally).
+- `sort`: `username`, `email`, `fullName`, `createdAt`. Response: the standard page envelope (`items`, `page`, `size`, `totalItems`, `totalPages`, `sort`).
+
+`PUT /api/v1/users/{id}/roles` — `{"roles": ["EMPLOYEE", "MANAGER"]}`: the complete new set (1–5 known,
+distinct role names), so repeating the call changes nothing. `200` with the updated user.
+
+`PATCH /api/v1/users/{id}/status` — `{"status": "LOCKED"}` (`ACTIVE`, `LOCKED`, `DISABLED`). `200` with the updated user.
+
+Rules (both endpoints):
+
+| Situation | Response |
+|-----------|----------|
+| Changing your own roles or status | `409 SELF_MODIFICATION` |
+| Target is or would become ADMIN/SUPER_ADMIN and you lack `PRIVILEGED_ROLE_ASSIGN` | `403 ACCESS_DENIED` |
+| Demoting, locking or disabling the last active SUPER_ADMIN | `409 LAST_SUPER_ADMIN` (race-safe) |
+| A role removed, or the account locked/disabled | The user's sessions are revoked at once |
+| Re-activating | Also lifts a temporary login lock-out |
+| Unknown or deleted user | `404 RESOURCE_NOT_FOUND` |
+
+Every change is audited (`USER_ROLES_CHANGED`, `USER_STATUS_CHANGED`) with before/after values.
+
+#### First SUPER_ADMIN (Phase 8B)
+
+Set all four of `PPMS_BOOTSTRAP_ADMIN_USERNAME`, `_EMAIL`, `_PASSWORD`, `_FULL_NAME` and start the
+application: if no active SUPER_ADMIN exists, one is created (password policy applies; an existing
+username/e-mail stops startup instead of being promoted). Remove the settings afterwards — they are
+ignored while an active SUPER_ADMIN exists. If every SUPER_ADMIN is locked or disabled, the same
+settings create a new one (break-glass recovery).
 
 ### Fuel categories — Phase 9
 

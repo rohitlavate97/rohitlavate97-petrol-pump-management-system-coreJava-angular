@@ -77,6 +77,13 @@ $env:PPMS_JWT_SECRET = [Convert]::ToBase64String((1..32 | ForEach-Object { Get-R
 mvn exec:java
 ```
 
+Create the first administrator by adding, before the first start:
+
+```bash
+export PPMS_BOOTSTRAP_ADMIN_USERNAME=owner PPMS_BOOTSTRAP_ADMIN_EMAIL=owner@example.in \
+       PPMS_BOOTSTRAP_ADMIN_PASSWORD='choose a long passphrase' PPMS_BOOTSTRAP_ADMIN_FULL_NAME='Station Owner'
+```
+
 Try the authentication flow:
 
 ```bash
@@ -162,6 +169,7 @@ Resolution order (later wins): properties file → `PPMS_*` environment variable
 | `security.password-reset.token-ttl-minutes` | `PPMS_SECURITY_PASSWORD_RESET_TOKEN_TTL_MINUTES` | `30` | Reset link lifetime (5–120) |
 | `security.password-reset.url` | `PPMS_SECURITY_PASSWORD_RESET_URL` | `http://localhost:4200/reset-password` | Frontend reset page (https in prod) |
 | `security.password-reset.notifier` | `PPMS_SECURITY_PASSWORD_RESET_NOTIFIER` | `disabled` | `disabled` or `log` (dev only: reset links in the log) |
+| `bootstrap.admin.username`, `.email`, `.password`, `.full-name` | `PPMS_BOOTSTRAP_ADMIN_USERNAME`, `_EMAIL`, `_PASSWORD`, `_FULL_NAME` | *(empty)* | First SUPER_ADMIN, created at startup while no active one exists; all four or none; remove afterwards |
 | `maintenance.token-cleanup-interval-minutes` | `PPMS_MAINTENANCE_TOKEN_CLEANUP_INTERVAL_MINUTES` | `60` | How often expired tokens are deleted |
 | `cors.allowed-origins` | `PPMS_CORS_ALLOWED_ORIGINS` | `http://localhost:4200` | Comma-separated browser origins allowed to call the API |
 | `cors.allow-credentials` | `PPMS_CORS_ALLOW_CREDENTIALS` | `true` | Allow cookies cross-origin (`*` origin then forbidden) |
