@@ -26,8 +26,9 @@ Legend: ✅ done · 🔄 in progress · ⏳ not started
 | 8B User administration | ✅ | 585 unit tests + 33 PostgreSQL integration tests (opt-in) |
 | 9 Fuel categories | ✅ | 609 unit tests + 35 PostgreSQL integration tests (opt-in) |
 | 10A Fuel tanks | ✅ | 639 unit tests + 38 PostgreSQL integration tests (opt-in) |
-| 10B Tank calibration | ⏳ | Next |
-| 10C – 28 | ⏳ | See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) |
+| 10B Tank calibration | ✅ | 658 unit tests + 40 PostgreSQL integration tests (opt-in) |
+| 10C Stock movements | ⏳ | Next |
+| 11A – 28 | ⏳ | See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) |
 
 ## Phase 1A — Backend scaffold & configuration ✅
 
@@ -437,3 +438,19 @@ Phase 10 was split before starting: 10A (tanks), 10B (calibration), 10C (stock m
 Acceptance criteria: all met. Verification note: the sandbox was reset before this phase; the
 project was restored from `ppms-phase-9.zip` and the verification harness rebuilt from the build
 transcript, reproducing the Phase 9 result exactly (609 passed, 35 skipped) before any change.
+
+## Phase 10B — Tank calibration ✅
+
+| Commit | Functionality |
+|--------|---------------|
+| `feat(db): add tank calibration charts and the calibration permission (V7)` | Schema, `TANK_CALIBRATE` |
+| `feat(entity): add the calibration chart value object` | `CalibrationPoint`, `CalibrationChart` (TreeMap, interpolation) + 6 tests |
+| `feat(repository): add tank calibration repository` | JDBC (batch insert) + fake + 1 test |
+| `feat(tank): add tank calibration service` | Service, DTOs, validators + 5 tests |
+| `feat(tank): add tank calibration endpoints` | Controller, `QueryParams.requiredDecimalParam`, wiring + 4 tests |
+| `test(tank): add tank calibration end-to-end tests` | 3 HTTP tests |
+| `test(tank): add opt-in PostgreSQL calibration tests` | 2 opt-in tests incl. 8 concurrent replaces |
+| `docs(java): add Phase 10B Core Java concepts` | `docs/CORE_JAVA_CONCEPTS.md` |
+| `docs: update plan, API docs, database design, progress and changelog for Phase 10B` | This file and related docs |
+
+Acceptance criteria: all met.

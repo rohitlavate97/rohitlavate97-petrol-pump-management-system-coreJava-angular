@@ -429,7 +429,7 @@ unless noted as append-only. "Soft delete" means a nullable `deleted_at` column.
 | `fuel_categories` ✔ | Configurable fuel types | `code` upper-case, unique among live rows; `name` unique ignoring case (`lower(name)` index) among live rows; `description`, `price_per_litre` NUMERIC(10,2) > 0, `active`; soft delete |
 | `fuel_price_history` ✔ | Every price change | `fuel_category_id`, `old_price` (NULL for the initial price), `new_price`, `effective_from`, `changed_by`, `reason`; append-only; old ≠ new |
 | `fuel_tanks` ✔ | Underground storage tanks | `tank_number` upper-case, unique among live rows; `fuel_category_id`; `capacity_litres` NUMERIC(12,3) > 0; `current_stock_litres` CHECK (≥ 0 AND ≤ capacity); `min_threshold_litres` CHECK (≥ 0 AND < capacity); `status` ∈ {ACTIVE, MAINTENANCE, INACTIVE}; soft delete. No `opening_stock_litres` column: the OPENING ledger row holds it (10A decision) |
-| `tank_calibrations` | Dip-to-volume chart for each tank | `tank_id`, `dip_mm`, `volume_litres`, UK (`tank_id`, `dip_mm`) |
+| `tank_calibrations` ✔ | Dip-to-volume chart for each tank | `tank_id`, `dip_mm` NUMERIC(7,1) ≥ 0, `volume_litres` NUMERIC(12,3) ≥ 0, UK (`tank_id`, `dip_mm`); chart-level rules (strictly increasing, within capacity) enforced by the application on the whole chart |
 | `fuel_stock_transactions` ✔ | Append-only stock ledger | `tank_id`, `movement_type` (10A: OPENING; widened by 10C/12B/13A), `quantity_litres` (signed; 0 allowed only for an empty OPENING), `balance_after_litres` ≥ 0, `reason`, `created_by`, `created_at`. `reference_type`/`reference_id` are added by the phases whose rows they reference (12B purchases, 13A sales). Column names differ from the first draft (`txn_type`, `quantity_change`) for unit clarity |
 | `dispensers` | Physical dispensing machines | `code` UK, `name`, `make`, `serial_number` UK, `installed_on`, `status` |
 | `fuel_nozzles` | Nozzles on a dispenser, each fed by one tank | `dispenser_id`, `nozzle_number`, `tank_id`, `current_meter_reading` NUMERIC(14,3), `status` ∈ {ACTIVE, INACTIVE, MAINTENANCE}, UK (`dispenser_id`, `nozzle_number`) |
@@ -626,7 +626,7 @@ versioned files; **applied migrations are never edited** — corrections are new
 | `V4__seed_permissions.sql` ✔ | 8A | Identity/admin permissions and their role mapping, mirroring `RolePermissions` (sync-tested); modules add their own permissions in their migrations |
 | `V5__fuel_categories.sql` ✔ | 9 | fuel_categories, fuel_price_history, fuel permissions |
 | `V6__fuel_tanks.sql` ✔ | 10A | fuel_tanks, fuel_stock_transactions (OPENING movements), tank permissions |
-| `V7__tank_calibrations.sql` | 10B | tank_calibrations (dip-to-volume charts) and the calibration permission |
+| `V7__tank_calibrations.sql` ✔ | 10B | tank_calibrations (dip-to-volume charts) and the calibration permission |
 | `V8__dispensers_and_nozzles.sql` | 11A–11B | shifts, dispensers, fuel_nozzles, meter readings, maintenance logs |
 | `V9__suppliers_and_purchases.sql` | 12A–12B | suppliers, purchase_orders, items, fuel_purchases |
 | `V10__customers_and_sales.sql` | 13A–13C | customers, sales, sale_items, payments |

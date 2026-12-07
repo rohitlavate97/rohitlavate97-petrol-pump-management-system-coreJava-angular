@@ -574,10 +574,21 @@ price changes also record who, when, old → new and the reason in the price his
 | PUT | `/fuel-tanks/{id}` ✅ | Update number, fuel (only while empty), capacity, threshold | `TANK_MANAGE` |
 | PATCH | `/fuel-tanks/{id}/status` ✅ | `ACTIVE`, `MAINTENANCE`, `INACTIVE` (added in 10A) | `TANK_MANAGE` |
 | DELETE | `/fuel-tanks/{id}` ✅ | Soft delete if empty and unused | `TANK_MANAGE` |
-| GET / PUT | `/fuel-tanks/{id}/calibration` | Read / replace calibration chart | SA, A, M |
+| GET | `/fuel-tanks/{id}/calibration` ✅ | Read the chart (10B) | `TANK_READ` (SA, A, M) |
+| PUT | `/fuel-tanks/{id}/calibration` ✅ | Replace the whole chart (10B) | `TANK_CALIBRATE` (SA, A, M) |
+| GET | `/fuel-tanks/{id}/calibration/volume?dipMm=` ✅ | Convert a dip reading to litres (10B) | `TANK_READ` |
 | POST | `/fuel-tanks/{id}/adjustments` | Stock adjustment with reason | SA, A, M |
 | GET | `/fuel-tanks/{id}/stock-movements` | Ledger (paged, date range) | SA, A, M |
 | GET | `/fuel-tanks/low-stock` | Tanks below threshold | SA, A, M |
+
+Calibration (Phase 10B): `PUT` takes `{"points": [{"dipMm": 0, "volumeLitres": 0}, ...]}` —
+the complete chart, 2–2000 points in any order (returned sorted). Dips have at most one decimal,
+volumes three; no duplicate dips; volumes strictly increase with the dip; the largest volume may
+not exceed the tank's capacity. Point errors name the point (`points[3].dipMm`); chart-level
+errors are reported on `points`. A replace is atomic and serialized per tank. `volume?dipMm=1500.5`
+answers `{"dipMm": 1500.5, "volumeLitres": 14505.500, "interpolated": true}` — linear
+interpolation between the surrounding rows, rounded to millilitres; a dip outside the chart is
+422 on `dipMm`; a tank without a chart is 409 `CALIBRATION_MISSING`.
 
 Fuel tank rules (Phase 10A): `tankNumber` 1–20 upper-case letters, digits, `_` or `-`, unique;
 quantities in litres with up to three decimals; `0 ≤ minThresholdLitres < capacityLitres`;

@@ -315,10 +315,17 @@ Phase 10 was split before starting: 10A (tanks), 10B (calibration), 10C (stock m
 
 ## Phase 10B acceptance criteria (tank calibration)
 
-- [ ] `V7` tank_calibrations (tank, dip in mm, volume in litres; unique per tank and dip; volume increasing with dip) and a `TANK_CALIBRATE` permission (SA, A, M)
-- [ ] `GET /fuel-tanks/{id}/calibration` and `PUT /fuel-tanks/{id}/calibration` (replace the whole chart atomically; strictly increasing dips and volumes; last volume ≤ capacity)
-- [ ] Dip-to-volume conversion with linear interpolation between chart points (`TreeMap.floorEntry`/`ceilingEntry`); dips outside the chart are refused
-- [ ] Unit, HTTP and opt-in PostgreSQL tests
+- [x] `V7` tank_calibrations (tank, dip in mm, volume in litres; unique per tank and dip; volume increasing with dip) and a `TANK_CALIBRATE` permission (SA, A, M)
+- [x] `GET /fuel-tanks/{id}/calibration` and `PUT /fuel-tanks/{id}/calibration` (replace the whole chart atomically; strictly increasing dips and volumes; last volume ≤ capacity)
+- [x] Dip-to-volume conversion with linear interpolation between chart points (`TreeMap.floorEntry`/`ceilingEntry`); dips outside the chart are refused
+- [x] Unit, HTTP and opt-in PostgreSQL tests
+
+## Phase 10C acceptance criteria (stock movements) — to be refined before starting
+
+- [ ] Stock adjustments (gain/loss with a mandatory reason) applied under the tank row lock and written to the ledger in the same transaction; a `STOCK_ADJUST` permission (SA, A, M); the ledger's movement types widened in a new migration
+- [ ] `GET /fuel-tanks/{id}/stock-movements` with a date range, paged, newest first
+- [ ] `GET /fuel-tanks/low-stock`: tanks below their threshold, most urgent first
+- [ ] Concurrent adjustments never lose an update (PostgreSQL test); unit and HTTP tests
 
 ## Workflow per task
 

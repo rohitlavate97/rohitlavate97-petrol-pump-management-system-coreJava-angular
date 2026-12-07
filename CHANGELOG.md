@@ -5,6 +5,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 
 ## [Unreleased]
 
+### Added — Phase 10B: tank calibration
+- `V7__tank_calibrations.sql` and `TANK_CALIBRATE` (SA, A, M).
+- `GET/PUT /api/v1/fuel-tanks/{id}/calibration` (atomic, serialized replace) and `GET .../calibration/volume?dipMm=` (linear interpolation).
+- `CalibrationChart` value object on a `TreeMap`.
+- 19 new unit tests (658 total) and 2 more opt-in PostgreSQL tests (40 total).
+
+### Changed
+- Managers and admins gain `TANK_CALIBRATE`.
+
 ### Added — Phase 10A: fuel tanks
 - `V6__fuel_tanks.sql`: fuel tanks with CHECK invariants (stock within capacity, threshold below capacity), the append-only stock ledger, `TANK_READ` / `TANK_MANAGE`.
 - `/api/v1/fuel-tanks`: list/search, create (opening stock → ledger), get, update, status, soft delete.
