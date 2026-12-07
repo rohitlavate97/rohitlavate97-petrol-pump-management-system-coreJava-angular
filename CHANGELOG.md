@@ -5,6 +5,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 
 ## [Unreleased]
 
+### Added — Phase 11D: nozzle maintenance
+- `V12__nozzle_maintenance.sql`: `nozzle_maintenance_logs` with `MaintenanceType` (`CALIBRATION`, `CLEANING`, `INSPECTION`, `PREVENTIVE`, `REPAIR`, `REPLACEMENT`), one-way `MaintenanceStatus` (`IN_PROGRESS` → `COMPLETED` | `CANCELLED`), `cost NUMERIC(12,2) >= 0`, and partial unique index `nozzle_maintenance_logs_one_open`.
+- Nozzle maintenance lifecycle under `DISPENSER_STATUS` and `DISPENSER_READ`: `POST /nozzles/{id}/maintenance` (takes nozzle out of service; refused on `READING_OPEN` or `MAINTENANCE_ALREADY_OPEN`), `POST /nozzle-maintenance/{id}/complete` (computes `Duration` and returns nozzle to `ACTIVE` by default), and `POST /nozzle-maintenance/{id}/cancel`.
+- Per-nozzle and cross-nozzle history (`GET /nozzles/{id}/maintenance`, `GET /nozzle-maintenance`) and aggregated duration/cost summaries (`GET /nozzles/{id}/maintenance/summary`, `GET /nozzle-maintenance/summary`).
+- 23 new unit/controller/HTTP tests (828 executed, 895 total) and 4 more opt-in PostgreSQL tests (67 total).
+
+### Changed
+- Nozzles with an `IN_PROGRESS` maintenance log cannot be deleted or have their status changed behind maintenance's back (409 `MAINTENANCE_OPEN`); tank re-plumbing stays allowed.
+
 ### Added — Phase 11C: meter readings
 - `V11__meter_readings.sql`: shifts (Morning, Evening, Night) and nozzle meter readings with generated opening-gap and dispensed columns; `METER_READING_RECORD`, `_READ` (all staff) and `_REVIEW` (SA, A, M).
 - Open and close a shift's reading per nozzle (`POST /nozzles/{id}/meter-readings`, `POST /meter-readings/{id}/close`); the nozzle's totalizer follows; dispensed quantity exact.

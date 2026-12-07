@@ -650,7 +650,14 @@ tank is 409 `RESOURCE_IN_USE`. Responses include `fuelCategoryCode`, `fuelCatego
 | POST | `/meter-readings/{id}/close` ✅ | Close with the closing reading (11C) | `METER_READING_RECORD` |
 | PATCH | `/meter-readings/{id}` ✅ | Correct the nozzle's latest reading, with a reason (11C) | `METER_READING_REVIEW` (SA, A, M) |
 | GET | `/meter-readings/discrepancies` ✅ | Readings with an opening gap; `from`, `to`; recorded-sales mismatches join in 13A (11C) | `METER_READING_REVIEW` |
-| GET / POST | `/nozzles/{id}/maintenance` | Maintenance records (11D) | SA, A, M |
+| POST | `/nozzles/{id}/maintenance` ✅ | Start nozzle maintenance; moves nozzle to `MAINTENANCE` (11D) | `DISPENSER_STATUS` (SA, A, M) |
+| GET | `/nozzles/{id}/maintenance` ✅ | A nozzle's maintenance logs; `from`, `to`, `type`, `status` (11D) | `DISPENSER_READ` (SA, A, M, E) |
+| GET | `/nozzles/{id}/maintenance/summary` ✅ | Completed duration and cost totals for one nozzle; `from`, `to` (11D) | `DISPENSER_READ` |
+| GET | `/nozzle-maintenance` ✅ | Search across nozzles; `nozzleId`, `dispenserId`, `from`, `to`, `type`, `status` (11D) | `DISPENSER_READ` |
+| GET | `/nozzle-maintenance/summary` ✅ | Duration and cost totals per nozzle; `dispenserId`, `from`, `to` (11D) | `DISPENSER_READ` |
+| GET | `/nozzle-maintenance/{id}` ✅ | One maintenance log (11D) | `DISPENSER_READ` |
+| POST | `/nozzle-maintenance/{id}/complete` ✅ | Complete maintenance with cost and optional return to `ACTIVE` (11D) | `DISPENSER_STATUS` (SA, A, M) |
+| POST | `/nozzle-maintenance/{id}/cancel` ✅ | Cancel an open maintenance log with a reason (11D) | `DISPENSER_STATUS` (SA, A, M) |
 
 Dispensers (Phase 11A). `POST` takes
 `{"code": "D1", "name": "Front island", "make": "Tokheim", "serialNumber": "TK-100", "installedOn": "2024-05-01"}`.
@@ -691,6 +698,26 @@ characters) — only the nozzle's latest reading (`READING_NOT_LATEST`), no clos
 (`READING_NOT_CLOSED`); the meter follows, also backwards. While a reading is open, the nozzle
 can't be removed or moved to another tank (409 `READING_OPEN`). Audited: `METER_READING_OPENED`,
 `_CLOSED`, `_CORRECTED` (before, after, reason).
+
+Nozzle maintenance (Phase 11D). Starting work (`POST /nozzles/{id}/maintenance`) takes
+`{"maintenanceType": "REPAIR", "description": "Replace swivel seal", "startedAt": "...", "performedBy": "Ramesh"}`
+(`maintenanceType` ∈ `CALIBRATION`, `CLEANING`, `INSPECTION`, `PREVENTIVE`, `REPAIR`,
+`REPLACEMENT`; `startedAt` optional, default now, not in the future; `performedBy` optional,
+≤ 100 chars). Starting moves the nozzle to `MAINTENANCE` (refused with 409 `READING_OPEN` if a
+shift reading is open, or 409 `MAINTENANCE_ALREADY_OPEN` if another log is `IN_PROGRESS`). While a
+log is `IN_PROGRESS`, `DELETE /nozzles/{id}` and `PATCH /nozzles/{id}/status` return 409
+`MAINTENANCE_OPEN` (re-plumbing via `PUT /nozzles/{id}` stays allowed). Completing
+(`POST /nozzle-maintenance/{id}/complete`) accepts
+`{"cost": 850.50, "completedAt": "...", "performedBy": "...", "notes": "...", "returnToService": true}`
+(`cost` optional, default `0.00`, ≥ 0 with up to 2 decimals; `completedAt` optional, default now,
+not before `startedAt` -> 409 `INVALID_COMPLETION_TIME`; `returnToService` optional, default
+`true`, returns the nozzle to `ACTIVE` or leaves it in `MAINTENANCE` when `false`). Cancelling
+(`POST /nozzle-maintenance/{id}/cancel`) requires `{"reason": "...", "returnToService": true}` and
+excludes the aborted log from duration/cost totals. Responses include `duration` (ISO-8601
+`Duration`) and `durationMinutes`; summaries return `completedCount`, `inProgressCount`,
+`cancelledCount`, `totalDuration`, `totalDurationMinutes` and `totalCost`. Date filters `from`/`to`
+are inclusive calendar days in the station's business time zone (`startedAt`). Audited:
+`NOZZLE_MAINTENANCE_STARTED`, `_COMPLETED`, `_CANCELLED`.
 
 Errors: unknown dispenser 404; unknown tank 422 on `tankId`; 409 `DISPENSER_INACTIVE` (fitting to
 an inactive dispenser — one under maintenance is fine), `TANK_INACTIVE` (drawing from an

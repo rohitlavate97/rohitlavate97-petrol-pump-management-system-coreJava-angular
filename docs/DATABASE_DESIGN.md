@@ -175,8 +175,11 @@ erDiagram
         bigint id PK
         bigint nozzle_id FK
         varchar maintenance_type
+        varchar status
         timestamptz started_at
         timestamptz completed_at
+        timestamptz cancelled_at
+        numeric cost
     }
     shifts {
         bigint id PK
@@ -434,7 +437,7 @@ unless noted as append-only. "Soft delete" means a nullable `deleted_at` column.
 | `dispensers` ✔ | Physical dispensing machines | `code` upper-case, unique among live rows; `name` not blank; `make`; `serial_number` upper-case, unique among live rows when present; `installed_on` DATE; `status` ∈ {ACTIVE, MAINTENANCE, INACTIVE}; soft delete |
 | `fuel_nozzles` ✔ | Nozzles on a dispenser, each fed by one tank | `dispenser_id` FK, `nozzle_number` 1–99 unique per dispenser among live rows, `tank_id` FK (index among live rows; the fuel comes from the tank), `opening_meter_reading` ≥ 0 and `current_meter_reading` ≥ opening, NUMERIC(14,3); `status` ∈ {ACTIVE, MAINTENANCE, INACTIVE}; soft delete |
 | `nozzle_meter_readings` ✔ | Opening/closing totalizer readings per shift | `nozzle_id`, `shift_id`, `reading_date` (business day the shift starts), `previous_reading` (the meter before), `opening_reading` ≥ previous, `closing_reading` ≥ opening (NULL while open), generated `opening_gap_litres` and `dispensed_litres`, `opened_by/at`, `closed_by/at` (set together); UK (`nozzle_id`, `reading_date`, `shift_id`); at most one open reading per nozzle (partial unique index); partial index of gaps. `recorded_sales_litres` arrives with sales (13A) |
-| `nozzle_maintenance_logs` | Maintenance history | `nozzle_id`, `maintenance_type`, `description`, `started_at`, `completed_at`, `cost` NUMERIC(12,2), `performed_by` |
+| `nozzle_maintenance_logs` ✔ | Maintenance history | `nozzle_id`, `maintenance_type` ∈ {CALIBRATION, CLEANING, INSPECTION, PREVENTIVE, REPAIR, REPLACEMENT}, `description` not blank, `status` ∈ {IN_PROGRESS, COMPLETED, CANCELLED}, `started_at`, `completed_at`, `cancelled_at` (all times ≥ `started_at`), `cost` NUMERIC(12,2) ≥ 0, `performed_by`, `notes`, `started_by`, `completed_by`, `cancelled_by`; `nozzle_maintenance_logs_state_check` pairs status with completion/cancellation fields; partial unique index `nozzle_maintenance_logs_one_open` (`WHERE status = 'IN_PROGRESS'`); indexes on `(nozzle_id, started_at DESC)` and `(started_at DESC)` |
 
 ### Purchasing
 
@@ -631,7 +634,7 @@ versioned files; **applied migrations are never edited** — corrections are new
 | `V9__dispensers.sql` ✔ | 11A | dispensers and the dispenser permissions |
 | `V10__fuel_nozzles.sql` ✔ | 11B | fuel_nozzles (nozzle → dispenser and tank) |
 | `V11__meter_readings.sql` ✔ | 11C | shifts (seeded), nozzle meter readings and the meter reading permissions |
-| `V12__nozzle_maintenance.sql` | 11D | nozzle maintenance logs |
+| `V12__nozzle_maintenance.sql` ✔ | 11D | nozzle maintenance logs |
 | `V13__suppliers_and_purchases.sql` | 12A–12B | suppliers, purchase_orders, items, fuel_purchases |
 | `V14__customers_and_sales.sql` | 13A–13C | customers, sales, sale_items, payments |
 | `V15__employees.sql` | 14 | employees |

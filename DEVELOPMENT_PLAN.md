@@ -374,12 +374,17 @@ readings with nothing recorded); readings are corrected, never deleted.
 - [x] Lists by nozzle, shift, days and status; discrepancy report of opening gaps (sales mismatches join in 13A)
 - [x] Unit, controller and HTTP tests; opt-in PostgreSQL tests (generated columns, constraints, concurrent opens)
 
-## Phase 11D acceptance criteria (nozzle maintenance) — to be refined before starting
+## Phase 11D acceptance criteria (nozzle maintenance)
 
-- [ ] `V12` nozzle maintenance logs: type, description, started/completed times, cost (NUMERIC(12,2)), who did it
-- [ ] Starting maintenance takes the nozzle out of service (refused while a meter reading is open); completing it may return it to service
-- [ ] Maintenance history per nozzle and across nozzles by date range; durations and costs per nozzle
-- [ ] Unit, HTTP and opt-in PostgreSQL tests
+Refined before starting: `MaintenanceStatus` (`IN_PROGRESS` → `COMPLETED` | `CANCELLED`) enforces
+one-way transitions; at most one `IN_PROGRESS` log per nozzle (partial unique index); reuses
+`DISPENSER_READ` (reads) and `DISPENSER_STATUS` (start/complete/cancel).
+
+- [x] `V12` nozzle maintenance logs: type (`CALIBRATION`/`CLEANING`/`INSPECTION`/`PREVENTIVE`/`REPAIR`/`REPLACEMENT`), description, status, started/completed/cancelled times, cost (`NUMERIC(12,2)` ≥ 0), performer (`performed_by`), actor user ids (`started_by`/`completed_by`/`cancelled_by`), partial unique index `nozzle_maintenance_logs_one_open`
+- [x] Starting maintenance takes the nozzle to `MAINTENANCE` (refused while a meter reading is open: 409 `READING_OPEN`, or maintenance is already open: 409 `MAINTENANCE_ALREADY_OPEN`); completing or cancelling may return it to `ACTIVE` (`returnToService`, default `true`)
+- [x] Open maintenance guards the nozzle (`DELETE /nozzles/{id}` and `PATCH /nozzles/{id}/status` return 409 `MAINTENANCE_OPEN` while `IN_PROGRESS`; tank re-plumbing remains allowed)
+- [x] Maintenance history per nozzle (`GET /nozzles/{id}/maintenance`) and across nozzles (`GET /nozzle-maintenance`) by date range, dispenser, type and status; duration (`Duration`) and cost summaries per nozzle (`GET /nozzles/{id}/maintenance/summary`) and across nozzles (`GET /nozzle-maintenance/summary`)
+- [x] Unit, controller, HTTP and opt-in PostgreSQL tests (constraints, concurrent starts, SQL duration/cost aggregates, reading/nozzle guards)
 
 ## Workflow per task
 

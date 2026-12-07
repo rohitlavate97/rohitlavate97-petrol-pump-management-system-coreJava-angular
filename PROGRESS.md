@@ -539,3 +539,18 @@ Split again before starting: maintenance records became Phase 11D (see DEVELOPME
 Acceptance criteria: all met (refined before starting). The 63 PostgreSQL tests are opt-in and
 were not run here.
 
+## Phase 11D — Nozzle maintenance ✅
+
+| Commit | Functionality |
+|--------|---------------|
+| `feat(db): add nozzle_maintenance_logs table` | `V12`, `MaintenanceType`, `MaintenanceStatus` state machine + 3 enum/migration tests |
+| `feat(maintenance): add NozzleMaintenanceLog entity and its repositories` | Entity, restorer, summary record, JDBC + in-memory repositories + 6 entity/repository tests |
+| `feat(maintenance): manage nozzle maintenance lifecycle and summaries` | Service, DTOs, clock-aware validators, business-zone date summaries + 7 validator/service tests |
+| `feat(nozzle): guard nozzles with open maintenance` | `hasOpenMaintenance`, `MAINTENANCE_OPEN` on nozzle delete/status + 1 service test |
+| `feat(api): expose nozzle maintenance endpoints` | `NozzleMaintenanceController`, `ApplicationContext` wiring + 6 controller/HTTP/wiring tests |
+| `test(maintenance): verify nozzle maintenance against PostgreSQL` | 4 opt-in tests: SQL summaries vs Java, V12 checks, concurrent starts, nozzle/reading guards |
+| `docs(java): add Phase 11D Core Java concepts` | `docs/CORE_JAVA_CONCEPTS.md` |
+| `docs: update plan, API docs, database design, architecture, progress and changelog for Phase 11D` | This file and related docs |
+
+Acceptance criteria: all met (refined before starting; see DEVELOPMENT_PLAN.md). Local unit/controller/HTTP suite passed (828 executed, 0 failures); the 67 opt-in PostgreSQL tests (`PPMS_TEST_DB_URL` unset here) were compiled and skipped.
+
