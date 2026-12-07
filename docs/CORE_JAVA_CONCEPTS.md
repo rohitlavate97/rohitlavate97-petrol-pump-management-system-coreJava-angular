@@ -1000,3 +1000,84 @@ passes when the protected behaviour is broken gives false confidence (see 6A).
 If `@BeforeEach` fails (database down), `@AfterEach` still runs. A teardown that dereferences
 fields set up by `@BeforeEach` must be null-safe — otherwise a `NullPointerException` buries the
 real cause.
+
+---
+
+## Phase 6C — Transactions and paged queries
+
+### ThreadLocal as transaction context
+A JDBC transaction belongs to one `Connection`. `TransactionManager` stores the transaction's
+connection in a `ThreadLocal`, so every repository call on that thread — through `JdbcTemplate`
+→ `ConnectionProvider.acquire()` — gets the *same* connection without passing it through every
+method signature. This is exactly how Spring's `@Transactional` works under the hood
+(`TransactionSynchronizationManager`).
+
+Rules that make it safe:
+- `current.remove()` in `finally` — pooled threads are reused; a leftover connection would leak
+  into the next, unrelated request (a mutation test removes the line and a test fails).
+- Thread confinement: another thread doesn't see the transaction (a test proves it); async work
+  inside a transaction runs outside it.
+- "Release" inside a transaction is a no-op; the real release happens after commit/rollback.
+
+**Interview questions**
+1. How does Spring know which connection belongs to the current transaction? *(Thread-bound resources in a ThreadLocal.)*
+2. Why does `@Transactional` not work on a method called from the same class, or on an `@Async` method? *(Proxy bypassed; different thread.)*
+
+### Commit/rollback mechanics
+```text
+borrow connection → setAutoCommit(false) [+ isolation] → work → commit   (or rollback on any exception)
+                  → restore auto-commit and isolation → release
+```
+- **Restore before release:** the pool hands the connection to the next borrower; it must not
+  inherit `autoCommit = false` or a stricter isolation level.
+- Catch `RuntimeException | Error` (multi-catch): an `OutOfMemoryError` mid-transaction must
+  still roll back.
+- Rollback failures become suppressed exceptions of the original failure.
+- A bug found in review: "don't roll back twice" was first inferred from the exception type;
+  it failed when an outer failure followed a swallowed nested one. An explicit `finished` flag
+  replaced the guess, and a dedicated test (verified by re-introducing the bug) protects it.
+
+### Nested transactions and rollback-only
+Nested `inTransaction` calls join the outer transaction (Spring's `REQUIRED` propagation). If an
+inner call fails, the transaction is marked **rollback-only**: even when the caller catches the
+exception and continues, the outer call rolls back and throws, instead of committing half of a
+business operation.
+
+### Isolation levels (PostgreSQL)
+
+| Level | Guarantees | Use here |
+|-------|------------|----------|
+| READ COMMITTED (default) | Each statement sees data committed before it started | Most operations; row locks for read-modify-write |
+| REPEATABLE READ | One snapshot for the whole transaction | Consistent reports, page + count |
+| SERIALIZABLE | As if transactions ran one at a time; may fail with 40001 → retry | Rarely; complex invariants |
+
+Isolation can't be raised once a transaction has started, so nested calls asking for more throw.
+The integration test shows REPEATABLE READ keeping its snapshot while another thread commits,
+and READ COMMITTED seeing the new row.
+
+### Lost updates and `SELECT ... FOR UPDATE`
+Read-modify-write without a lock: two transactions read stock 100, both write 99 — one litre
+disappears. `SELECT ... FOR UPDATE` locks the row until commit; the second transaction waits and
+then reads 99. The integration test runs 10 concurrent decrements and requires exactly 90 — the
+mechanism the sales module (13A/13C) relies on.
+
+### Overload ambiguity with lambdas
+`inTransaction(Supplier<T>)` + `inTransaction(Runnable)` looks convenient, but a lambda like
+`() -> repository.save(x)` is both value-compatible (Supplier) and void-compatible (Runnable,
+discarding the result) → "reference to inTransaction is ambiguous". The void variant is therefore
+named `runInTransaction`. (Same reason `ExecutorService` has `submit(Callable)` and
+`submit(Runnable)` but callers sometimes need casts.)
+
+### Paging SQL
+- `ORDER BY` columns only from the `SortFields` whitelist; `LIMIT ? OFFSET ?` bound as parameters.
+- Explicit `NULLS LAST/FIRST` so the in-memory fake (5B) and PostgreSQL order identically.
+- A unique tie-break column (`id`) at the end — otherwise equal values may swap between pages.
+- COUNT skipped when a short page proves it's the last (`total = offset + rows`).
+- Deep `OFFSET` is O(offset): PostgreSQL still reads and discards the skipped rows. Fine for
+  admin screens; keyset ("seek") pagination (`WHERE (sale_time, id) < (?, ?)`) is the fix for
+  very large tables.
+
+### Throughput is bounded by the scarcest resource
+With JDBC in the picture, throughput ≈ connection-pool size ÷ query time, whether request
+handlers run on platform or virtual threads (see `docs/EXECUTOR_COMPARISON.md`). Choosing a
+thread model doesn't create database capacity.
