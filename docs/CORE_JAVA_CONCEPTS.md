@@ -1253,3 +1253,45 @@ is cheap, a secret in an append-only log is not.
 ### Schema evolution
 Adding `locked_until` meant a new migration (`V3__login_lockout.sql`) — applied migrations are
 never edited — and renumbering the *planned* later migrations in the design document.
+
+---
+
+## Phase 7D — Authentication middleware
+
+### Secure by default (fail closed)
+`Router.Builder.get/post/put/patch/delete` register **authenticated** routes; a route is public
+only if registered with `publicGet`/`publicPost`. Forgetting the marker then produces a 401 —
+an annoyance caught in testing — instead of an unprotected endpoint — a data leak found by an
+attacker. The same principle as "deny by default" in firewalls.
+
+### Route metadata drives middleware
+`Route` carries `RouteAccess`; the authentication middleware runs **after routing** (route
+middleware) so it can read the matched route. Phase 8 adds the required permission the same way.
+The record keeps a 3-argument convenience constructor defaulting to `AUTHENTICATED`, so existing
+code stayed source-compatible.
+
+### The principal as a typed request attribute
+The verified `AuthenticatedUser` is stored under `AttributeKey<AuthenticatedUser>`;
+`Controller.principalOf(request)` reads it. Reading it on a route that isn't authenticated is a
+programming error, so it throws `IllegalStateException` (500) rather than returning `null`
+or an empty `Optional` that a handler might mishandle.
+
+### Stateless tokens vs current account state
+JWT verification needs no database — fast, but a token stays valid until it expires even if the
+account is disabled. Endpoints where that matters re-check the database (`/auth/me` rejects
+disabled or deleted accounts); short token lifetimes (15 minutes) and revocable refresh tokens
+(7E) bound the window everywhere else.
+
+**Interview questions**
+1. How do you revoke a JWT before it expires? *(You can't by itself: keep lifetimes short, check state on sensitive operations, or keep a deny-list of `jti`s — which reintroduces server state.)*
+2. Where does authentication belong in a request pipeline relative to routing and CORS? *(CORS preflights must succeed without credentials; authentication needs the route to know whether it is public.)*
+
+### Parsing the Authorization header
+`Authorization: Bearer <token>` (RFC 6750). The scheme is case-insensitive (RFC 7235), so
+`bearer` is accepted; anything else — `Basic`, a missing token, embedded spaces — is a 401. Every
+401 carries `WWW-Authenticate: Bearer`, which tells clients how to authenticate.
+
+### Errors must stay readable cross-origin
+A browser only exposes a cross-origin response to JavaScript if it carries CORS headers. Because
+CORS runs as global middleware *outside* the exception boundary, even 401s carry them, and the
+Angular app can show "please log in" instead of an opaque network error. A test pins this.
