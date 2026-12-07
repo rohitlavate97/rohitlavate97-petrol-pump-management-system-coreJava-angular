@@ -17,6 +17,7 @@ import com.petrolpump.controller.auth.SessionController;
 import com.petrolpump.controller.dispenser.DispenserController;
 import com.petrolpump.controller.fuel.FuelCategoryController;
 import com.petrolpump.controller.health.HealthController;
+import com.petrolpump.controller.maintenance.NozzleMaintenanceController;
 import com.petrolpump.controller.nozzle.NozzleController;
 import com.petrolpump.controller.reading.MeterReadingController;
 import com.petrolpump.controller.tank.FuelTankController;
@@ -40,6 +41,7 @@ import com.petrolpump.repository.fuel.JdbcFuelCategoryRepository;
 import com.petrolpump.repository.fuel.JdbcFuelPriceHistoryRepository;
 import com.petrolpump.repository.jdbc.JdbcTemplate;
 import com.petrolpump.repository.jdbc.TransactionManager;
+import com.petrolpump.repository.maintenance.JdbcNozzleMaintenanceRepository;
 import com.petrolpump.repository.nozzle.JdbcFuelNozzleRepository;
 import com.petrolpump.repository.reading.JdbcMeterReadingRepository;
 import com.petrolpump.repository.reading.JdbcShiftRepository;
@@ -75,6 +77,8 @@ import com.petrolpump.service.health.DefaultHealthService;
 import com.petrolpump.service.health.DiskSpaceHealthIndicator;
 import com.petrolpump.service.health.HealthIndicator;
 import com.petrolpump.service.health.HealthService;
+import com.petrolpump.service.maintenance.DefaultNozzleMaintenanceService;
+import com.petrolpump.service.maintenance.NozzleMaintenanceService;
 import com.petrolpump.service.nozzle.DefaultNozzleService;
 import com.petrolpump.service.nozzle.NozzleService;
 import com.petrolpump.service.reading.DefaultMeterReadingService;
@@ -92,6 +96,7 @@ import com.petrolpump.service.user.UserProfileService;
 import com.petrolpump.util.JsonCodec;
 import com.petrolpump.validation.auth.RegisterRequestValidator;
 import com.petrolpump.validation.dispenser.DispenserValidators;
+import com.petrolpump.validation.maintenance.NozzleMaintenanceValidators;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -155,6 +160,7 @@ public final class ApplicationContext implements AutoCloseable {
     private final DispenserService dispenserService;
     private final NozzleService nozzleService;
     private final MeterReadingService meterReadingService;
+    private final NozzleMaintenanceService nozzleMaintenanceService;
     private final ScheduledTasks scheduledTasks;
     private final LoginService loginService;
     private final UserProfileService userProfileService;
@@ -239,6 +245,9 @@ public final class ApplicationContext implements AutoCloseable {
                     auditLogger);
             this.meterReadingService = new DefaultMeterReadingService(new JdbcMeterReadingRepository(jdbcTemplate, clock),
                     new JdbcShiftRepository(jdbcTemplate), nozzles, dispensers, fuelTanks, transactionManager, auditLogger, clock);
+            this.nozzleMaintenanceService = new DefaultNozzleMaintenanceService(
+                    new JdbcNozzleMaintenanceRepository(jdbcTemplate, clock), nozzles, dispensers, transactionManager,
+                    auditLogger, clock);
             this.adminBootstrap = new AdminBootstrap(BootstrapAdminConfig.from(properties), userRepository, passwordHasher,
                     passwordPolicy, transactionManager, auditLogger);
 
@@ -261,7 +270,8 @@ public final class ApplicationContext implements AutoCloseable {
                     new StockMovementController(stockMovementService),
                     new DispenserController(dispenserService, new DispenserValidators(clock)),
                     new NozzleController(nozzleService),
-                    new MeterReadingController(meterReadingService));
+                    new MeterReadingController(meterReadingService),
+                    new NozzleMaintenanceController(nozzleMaintenanceService, new NozzleMaintenanceValidators(clock)));
             this.router = buildRouter(controllers);
             this.pipeline = buildPipeline(router, corsConfig, jwtService, jsonCodec, clock);
             this.httpServer = new HttpServerApplication(serverConfig, pipeline);
@@ -431,6 +441,10 @@ public final class ApplicationContext implements AutoCloseable {
 
     public MeterReadingService meterReadingService() {
         return meterReadingService;
+    }
+
+    public NozzleMaintenanceService nozzleMaintenanceService() {
+        return nozzleMaintenanceService;
     }
 
     public AdminBootstrap adminBootstrap() {
