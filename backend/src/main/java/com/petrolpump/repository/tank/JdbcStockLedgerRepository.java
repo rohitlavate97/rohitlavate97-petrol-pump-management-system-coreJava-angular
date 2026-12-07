@@ -18,12 +18,13 @@ import java.util.Optional;
 /** JDBC implementation of {@link StockLedgerRepository}. */
 public final class JdbcStockLedgerRepository implements StockLedgerRepository {
 
-    private static final String COLUMNS =
-            "id, tank_id, movement_type, quantity_litres, balance_after_litres, reason, created_by, created_at";
+    private static final String COLUMNS = "id, tank_id, movement_type, quantity_litres, balance_after_litres, reason, "
+            + "reference_type, reference_id, created_by, created_at";
 
     static final RowMapper<StockMovement> ROW = (rs, row) -> new StockMovement(
             rs.getLong("id"), rs.getLong("tank_id"), Columns.enumValue(rs, "movement_type", StockMovementType.class),
             Columns.decimal(rs, "quantity_litres"), Columns.decimal(rs, "balance_after_litres"), rs.getString("reason"),
+            rs.getString("reference_type"), Columns.longOrNull(rs, "reference_id"),
             Columns.longOrNull(rs, "created_by"), Columns.instant(rs, "created_at"));
 
     private final JdbcTemplate jdbc;
@@ -34,11 +35,12 @@ public final class JdbcStockLedgerRepository implements StockLedgerRepository {
 
     @Override
     public long append(long tankId, StockMovementType type, BigDecimal signedQuantity, BigDecimal balanceAfter, String reason,
-                       Long createdBy, Instant at) {
+                       String referenceType, Long referenceId, Long createdBy, Instant at) {
         return jdbc.insertAndReturnId("""
                 INSERT INTO fuel_stock_transactions (tank_id, movement_type, quantity_litres, balance_after_litres, reason,
-                                                     created_by, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?)""", tankId, type, signedQuantity, balanceAfter, reason, createdBy, at);
+                                                     reference_type, reference_id, created_by, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                tankId, type, signedQuantity, balanceAfter, reason, referenceType, referenceId, createdBy, at);
     }
 
     /** Served by the index on (tank_id, created_at DESC) - a range scan, also for the newest-first default. */

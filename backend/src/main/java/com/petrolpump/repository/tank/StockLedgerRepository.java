@@ -25,12 +25,19 @@ public interface StockLedgerRepository {
             .build();
 
     /**
-     * Appends a movement. Call in the same transaction that changed the tank's stock.
+     * Appends a movement linked to a source record (purchase, sale, etc.). Call in the same
+     * transaction that changed the tank's stock.
      *
      * @return the new row's id
      */
     long append(long tankId, StockMovementType type, BigDecimal signedQuantity, BigDecimal balanceAfter, String reason,
-                Long createdBy, Instant at);
+                String referenceType, Long referenceId, Long createdBy, Instant at);
+
+    /** Convenience overload without a source reference (opening stock, manual dip adjustments). */
+    default long append(long tankId, StockMovementType type, BigDecimal signedQuantity, BigDecimal balanceAfter,
+                        String reason, Long createdBy, Instant at) {
+        return append(tankId, type, signedQuantity, balanceAfter, reason, null, null, createdBy, at);
+    }
 
     /**
      * A tank's movements, optionally within {@code [from, to)} and of one type.

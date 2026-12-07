@@ -12,6 +12,7 @@ public final class StockMovementMapper {
 
     public static StockMovementResponse toResponse(StockMovement movement) {
         return new StockMovementResponse(movement.id(), movement.tankId(), movement.type().name(), movement.quantityLitres(),
-                movement.balanceAfterLitres(), movement.reason(), movement.createdBy(), movement.createdAt());
+                movement.balanceAfterLitres(), movement.reason(), movement.referenceType(), movement.referenceId(),
+                movement.createdBy(), movement.createdAt());
     }
 }

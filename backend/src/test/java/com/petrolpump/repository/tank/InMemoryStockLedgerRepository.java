@@ -20,9 +20,10 @@ public final class InMemoryStockLedgerRepository implements StockLedgerRepositor
 
     @Override
     public synchronized long append(long tankId, StockMovementType type, BigDecimal signedQuantity, BigDecimal balanceAfter,
-                                    String reason, Long createdBy, Instant at) {
+                                    String reason, String referenceType, Long referenceId, Long createdBy, Instant at) {
         long id = rows.size() + 1L;
-        rows.add(new StockMovement(id, tankId, type, signedQuantity, balanceAfter, reason, createdBy, at));
+        rows.add(new StockMovement(id, tankId, type, signedQuantity, balanceAfter, reason, referenceType, referenceId,
+                createdBy, at));
         return id;
     }
 

@@ -198,7 +198,7 @@ class StockMovementPostgresTest {
         StockLedgerRepository failing = new StockLedgerRepository() {
             @Override
             public long append(long tank, StockMovementType type, BigDecimal quantity, BigDecimal balance, String reason,
-                               Long createdBy, Instant at) {
+                               String referenceType, Long referenceId, Long createdBy, Instant at) {
                 throw new IllegalStateException("ledger unavailable");
             }
 
