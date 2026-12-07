@@ -116,6 +116,12 @@ public final class User extends BaseEntity {
         this.failedLoginAttempts = 0;
     }
 
+    /** Lifts a temporary lock-out and forgets failed attempts (after a successful password reset). */
+    public void clearLockout() {
+        this.failedLoginAttempts = 0;
+        this.lockedUntil = null;
+    }
+
     /** Whether a temporary lock-out is in force at {@code now}. */
     public boolean isTemporarilyLocked(Instant now) {
         return lockedUntil != null && now.isBefore(lockedUntil);
