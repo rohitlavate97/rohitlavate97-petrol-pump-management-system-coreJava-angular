@@ -10,22 +10,22 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-class HttpResponseTest {
+class ServerResponseTest {
 
     @Test
     @DisplayName("factories set status and body kind")
     void factories() {
-        assertEquals(200, HttpResponse.ok("ok", "{}").status());
-        assertTrue(HttpResponse.ok("ok", "{}").body() instanceof HttpResponse.SuccessBody);
-        assertEquals(204, HttpResponse.noContent().status());
-        assertTrue(HttpResponse.noContent().body() instanceof HttpResponse.EmptyBody);
-        assertEquals(new HttpResponse.ErrorBody("X", "m"), HttpResponse.error(409, "X", "m").body());
+        assertEquals(200, ServerResponse.ok("ok", "{}").status());
+        assertTrue(ServerResponse.ok("ok", "{}").body() instanceof ServerResponse.SuccessBody);
+        assertEquals(204, ServerResponse.noContent().status());
+        assertTrue(ServerResponse.noContent().body() instanceof ServerResponse.EmptyBody);
+        assertEquals(new ServerResponse.ErrorBody("X", "m"), ServerResponse.error(409, "X", "m").body());
     }
 
     @Test
     @DisplayName("created sets the Location header")
     void created() {
-        HttpResponse response = HttpResponse.created("done", "{\"id\":7}", "/api/v1/things/7");
+        ServerResponse response = ServerResponse.created("done", "{\"id\":7}", "/api/v1/things/7");
 
         assertEquals(201, response.status());
         assertEquals("/api/v1/things/7", response.headers().get("Location"));
@@ -34,8 +34,8 @@ class HttpResponseTest {
     @Test
     @DisplayName("withHeader returns a new instance and leaves the original unchanged")
     void withHeader() {
-        HttpResponse original = HttpResponse.error(405, "METHOD_NOT_ALLOWED", "no");
-        HttpResponse withAllow = original.withHeader("Allow", "GET, HEAD");
+        ServerResponse original = ServerResponse.error(405, "METHOD_NOT_ALLOWED", "no");
+        ServerResponse withAllow = original.withHeader("Allow", "GET, HEAD");
 
         assertEquals("GET, HEAD", withAllow.headers().get("Allow"));
         assertTrue(original.headers().isEmpty());
@@ -45,7 +45,7 @@ class HttpResponseTest {
     @DisplayName("headers are defensively copied and unmodifiable")
     void immutableHeaders() {
         Map<String, String> headers = new HashMap<>(Map.of("A", "1"));
-        HttpResponse response = new HttpResponse(200, headers, new HttpResponse.EmptyBody());
+        ServerResponse response = new ServerResponse(200, headers, new ServerResponse.EmptyBody());
         headers.put("B", "2");
 
         assertEquals(1, response.headers().size());
@@ -55,8 +55,8 @@ class HttpResponseTest {
     @Test
     @DisplayName("invalid combinations are rejected")
     void invalid() {
-        assertThrows(IllegalArgumentException.class, () -> new HttpResponse(99, Map.of(), new HttpResponse.EmptyBody()));
+        assertThrows(IllegalArgumentException.class, () -> new ServerResponse(99, Map.of(), new ServerResponse.EmptyBody()));
         assertThrows(IllegalArgumentException.class,
-                () -> new HttpResponse(204, Map.of(), new HttpResponse.SuccessBody("x", null)));
+                () -> new ServerResponse(204, Map.of(), new ServerResponse.SuccessBody("x", null)));
     }
 }

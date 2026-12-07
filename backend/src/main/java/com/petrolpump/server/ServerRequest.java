@@ -18,11 +18,14 @@ import java.util.Optional;
  *
  * <p>Handlers work with this class instead of {@link HttpExchange}: they cannot write to
  * the connection directly, so status, headers and body always flow through one place
- * ({@link HttpResponse}) and the envelope format stays consistent.
+ * ({@link ServerResponse}) and the envelope format stays consistent.
  *
  * <p>One instance per request, used by one thread: not thread-safe and not meant to be.
+ *
+ * <p>Named {@code ServerRequest} rather than {@code HttpRequest} to avoid clashing with
+ * {@code java.net.http.HttpRequest}, which tests import alongside it.
  */
-public final class HttpRequest {
+public final class ServerRequest {
 
     private final HttpExchange exchange;
     private final HttpMethod method;
@@ -31,7 +34,7 @@ public final class HttpRequest {
     private final int maxBodyBytes;
     private byte[] body;   // read lazily, at most once
 
-    public HttpRequest(HttpExchange exchange, HttpMethod method, Map<String, String> pathParams, int maxBodyBytes) {
+    public ServerRequest(HttpExchange exchange, HttpMethod method, Map<String, String> pathParams, int maxBodyBytes) {
         this.exchange = Objects.requireNonNull(exchange, "exchange");
         this.method = Objects.requireNonNull(method, "method");
         this.pathParams = Map.copyOf(pathParams);

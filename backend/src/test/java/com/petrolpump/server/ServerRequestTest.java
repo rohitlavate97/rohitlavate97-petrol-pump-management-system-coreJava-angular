@@ -12,16 +12,16 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-class HttpRequestTest {
+class ServerRequestTest {
 
-    private static HttpRequest request(FakeHttpExchange exchange, Map<String, String> params, int maxBody) {
-        return new HttpRequest(exchange, HttpMethod.valueOf(exchange.getRequestMethod()), params, maxBody);
+    private static ServerRequest request(FakeHttpExchange exchange, Map<String, String> params, int maxBody) {
+        return new ServerRequest(exchange, HttpMethod.valueOf(exchange.getRequestMethod()), params, maxBody);
     }
 
     @Test
     @DisplayName("exposes method, decoded path and query parameters")
     void basics() {
-        HttpRequest request = request(new FakeHttpExchange("GET", "/api/v1/sales?page=2&q=high%20speed"), Map.of(), 100);
+        ServerRequest request = request(new FakeHttpExchange("GET", "/api/v1/sales?page=2&q=high%20speed"), Map.of(), 100);
 
         assertEquals(HttpMethod.GET, request.method());
         assertEquals("/api/v1/sales", request.path());
@@ -32,7 +32,7 @@ class HttpRequestTest {
     @Test
     @DisplayName("path parameters and positive ids")
     void pathParams() {
-        HttpRequest request = request(new FakeHttpExchange("GET", "/x"), Map.of("id", "42", "bad", "abc", "zero", "0"), 100);
+        ServerRequest request = request(new FakeHttpExchange("GET", "/x"), Map.of("id", "42", "bad", "abc", "zero", "0"), 100);
 
         assertEquals("42", request.pathParam("id"));
         assertEquals(42L, request.pathParamAsId("id"));
@@ -44,7 +44,7 @@ class HttpRequestTest {
     @Test
     @DisplayName("header lookup is case-insensitive")
     void headers() {
-        HttpRequest request = request(new FakeHttpExchange("GET", "/x").withRequestHeader("X-Request-Id", "abc"), Map.of(), 100);
+        ServerRequest request = request(new FakeHttpExchange("GET", "/x").withRequestHeader("X-Request-Id", "abc"), Map.of(), 100);
 
         assertEquals(Optional.of("abc"), request.header("x-request-id"));
         assertEquals(Optional.empty(), request.header("Authorization"));
@@ -53,7 +53,7 @@ class HttpRequestTest {
     @Test
     @DisplayName("reads the body as UTF-8 once and caches it")
     void body() {
-        HttpRequest request = request(new FakeHttpExchange("POST", "/x", "{\"price\":\"₹105.50\"}"), Map.of(), 100);
+        ServerRequest request = request(new FakeHttpExchange("POST", "/x", "{\"price\":\"₹105.50\"}"), Map.of(), 100);
 
         assertEquals("{\"price\":\"₹105.50\"}", request.bodyAsString());
         assertSame(request.bodyBytes(), request.bodyBytes());

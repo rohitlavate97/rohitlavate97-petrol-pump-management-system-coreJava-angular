@@ -14,11 +14,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class RouterTest {
 
-    private static final RequestHandler LIST = request -> HttpResponse.ok("list", "[]");
-    private static final RequestHandler GET_ONE = request -> HttpResponse.ok("one", "{}");
-    private static final RequestHandler LOW_STOCK = request -> HttpResponse.ok("low", "[]");
-    private static final RequestHandler CREATE = request -> HttpResponse.created("created", "{}", "/x/1");
-    private static final RequestHandler DELETE = request -> HttpResponse.noContent();
+    private static final RequestHandler LIST = request -> ServerResponse.ok("list", "[]");
+    private static final RequestHandler GET_ONE = request -> ServerResponse.ok("one", "{}");
+    private static final RequestHandler LOW_STOCK = request -> ServerResponse.ok("low", "[]");
+    private static final RequestHandler CREATE = request -> ServerResponse.created("created", "{}", "/x/1");
+    private static final RequestHandler DELETE = request -> ServerResponse.noContent();
 
     private final Router router = Router.builder()
             .get("/api/v1/fuel-tanks", LIST)

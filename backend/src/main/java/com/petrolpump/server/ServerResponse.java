@@ -19,7 +19,7 @@ import java.util.Objects;
  * @param headers extra response headers (Content-Type is set by the writer)
  * @param body    what to put in the body
  */
-public record HttpResponse(int status, Map<String, String> headers, ResponseBody body) {
+public record ServerResponse(int status, Map<String, String> headers, ResponseBody body) {
 
     public sealed interface ResponseBody permits SuccessBody, ErrorBody, EmptyBody {
     }
@@ -38,7 +38,7 @@ public record HttpResponse(int status, Map<String, String> headers, ResponseBody
     public record EmptyBody() implements ResponseBody {
     }
 
-    public HttpResponse {
+    public ServerResponse {
         if (status < 100 || status > 599) {
             throw new IllegalArgumentException("Invalid HTTP status " + status);
         }
@@ -49,26 +49,26 @@ public record HttpResponse(int status, Map<String, String> headers, ResponseBody
         }
     }
 
-    public static HttpResponse ok(String message, String dataJson) {
-        return new HttpResponse(200, Map.of(), new SuccessBody(message, dataJson));
+    public static ServerResponse ok(String message, String dataJson) {
+        return new ServerResponse(200, Map.of(), new SuccessBody(message, dataJson));
     }
 
-    public static HttpResponse created(String message, String dataJson, String location) {
-        return new HttpResponse(201, Map.of("Location", location), new SuccessBody(message, dataJson));
+    public static ServerResponse created(String message, String dataJson, String location) {
+        return new ServerResponse(201, Map.of("Location", location), new SuccessBody(message, dataJson));
     }
 
-    public static HttpResponse noContent() {
-        return new HttpResponse(204, Map.of(), new EmptyBody());
+    public static ServerResponse noContent() {
+        return new ServerResponse(204, Map.of(), new EmptyBody());
     }
 
-    public static HttpResponse error(int status, String code, String message) {
-        return new HttpResponse(status, Map.of(), new ErrorBody(code, message));
+    public static ServerResponse error(int status, String code, String message) {
+        return new ServerResponse(status, Map.of(), new ErrorBody(code, message));
     }
 
     /** Returns a copy with one more header ("wither" style - the record stays immutable). */
-    public HttpResponse withHeader(String name, String value) {
+    public ServerResponse withHeader(String name, String value) {
         Map<String, String> merged = new LinkedHashMap<>(headers);
         merged.put(Objects.requireNonNull(name, "name"), Objects.requireNonNull(value, "value"));
-        return new HttpResponse(status, merged, body);
+        return new ServerResponse(status, merged, body);
     }
 }
