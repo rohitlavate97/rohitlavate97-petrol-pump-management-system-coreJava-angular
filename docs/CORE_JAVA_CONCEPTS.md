@@ -162,10 +162,10 @@ keys only.
 | Generics, wildcards, bounded types | 3A, 4A, 6B |
 | Exceptions, try-with-resources, I/O, NIO | 1A, 2, 3B, 20B |
 | Reflection and annotations | 8 |
-| Records, enums, immutability | 1A, 4A, 10C, 11A, 11D, 17 |
+| Records, enums, immutability | 1A, 4A, 10C, 11A, 11D, 12A, 17 |
 | Multithreading, executors, `CompletableFuture`, locks, atomics | 1A, 2, 10C, 11B, 11D, 13C, 16B, 19 |
 | Date and Time API | 10C, 11A, 11C, 11D, 15A, 15B, 16A |
-| JDBC, transactions, isolation, batching, pooling | 6A, 6B, 10C, 11C, 11D, 12B, 13A |
+| JDBC, transactions, isolation, batching, pooling | 6A, 6B, 10C, 11C, 11D, 12A, 12B, 13A |
 
 ---
 
@@ -1827,3 +1827,31 @@ Across Phases 11B–11D, every service locking a nozzle acquires `fuel_nozzles .
 *before* any reading or maintenance row (`Nozzle → MeterReading / NozzleMaintenanceLog`), so
 starting maintenance, opening a shift reading, changing nozzle status and deleting a nozzle
 serialize cleanly without deadlocks.
+
+## Phase 12A — Suppliers & purchase orders
+
+### One-to-many persistence without N+1 queries
+A `PurchaseOrder` owns an immutable `List<PurchaseOrderItem>` whose lines share one transaction:
+1. **Batch writes (`jdbc.batchUpdate`):** creating or replacing a draft inserts the parent header via
+   `insertAndReturnId` and sends all `purchase_order_items` rows in a single JDBC batch round trip
+   instead of one `INSERT` per item.
+2. **Batch reads (`IN (...)`):** `JdbcPurchaseOrderRepository.search` fetches one page of header
+   rows first, then loads all child items for those order IDs in one `WHERE purchase_order_id IN (?, ...)`
+   query and groups them into a `Map<Long, List<PurchaseOrderItem>>`. Similarly,
+   `SupplierRepository.findByIdsIncludingDeleted` resolves supplier names for the whole page in one
+   query (even for suppliers soft-deleted after older orders closed).
+
+### `BigDecimal` line-item arithmetic and header totals
+Each `PurchaseOrderItem` validates input precision with `RoundingMode.UNNECESSARY` (quantities to 3
+decimals, prices and tax rates to 2 decimals) and computes `taxableAmount = qty * price` and
+`taxAmount = taxableAmount * taxRate / 100` using `RoundingMode.HALF_UP` at scale 2. Setting
+`lineTotal = taxableAmount.add(taxAmount)` and summing line totals onto the header guarantees that
+`line_total = taxable_amount + tax_amount` and `total_amount = taxable_amount + tax_amount` hold
+identically in Java and PostgreSQL `CHECK` constraints.
+
+### Lock order across parent/child aggregates and nested validation
+`DefaultPurchaseOrderService` acquires row locks in a strict order — `Supplier` first, then
+`PurchaseOrder` — so registering a PO and soft-deleting a supplier serialize cleanly on the supplier
+row without deadlocks. `PurchaseOrderValidators` reuses `Validator.each("items", ..., ITEM)` to
+collect per-element errors such as `items[0].quantityLitres` alongside top-level cross-field
+`objectRule` checks (`expectedDeliveryDate >= orderDate`, mandatory cancellation `reason`).
