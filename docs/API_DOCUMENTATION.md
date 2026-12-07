@@ -568,15 +568,24 @@ price changes also record who, when, old → new and the reason in the price his
 
 | Method | Path | Description | Access |
 |--------|------|-------------|--------|
-| GET | `/fuel-tanks` | List with current stock | SA, A, M |
-| POST | `/fuel-tanks` | Create with opening stock | SA, A |
-| GET | `/fuel-tanks/{id}` | Details | SA, A, M |
-| PUT | `/fuel-tanks/{id}` | Update capacity, threshold | SA, A |
-| DELETE | `/fuel-tanks/{id}` | Soft delete if empty and unused | SA, A |
+| GET | `/fuel-tanks` ✅ | List with current stock, fill %, low-stock flag; filters `status`, `fuelCategoryId`, `q` | `TANK_READ` (SA, A, M) |
+| POST | `/fuel-tanks` ✅ | Create with opening stock (recorded as the first ledger movement) | `TANK_MANAGE` (SA, A) |
+| GET | `/fuel-tanks/{id}` ✅ | Details | `TANK_READ` |
+| PUT | `/fuel-tanks/{id}` ✅ | Update number, fuel (only while empty), capacity, threshold | `TANK_MANAGE` |
+| PATCH | `/fuel-tanks/{id}/status` ✅ | `ACTIVE`, `MAINTENANCE`, `INACTIVE` (added in 10A) | `TANK_MANAGE` |
+| DELETE | `/fuel-tanks/{id}` ✅ | Soft delete if empty and unused | `TANK_MANAGE` |
 | GET / PUT | `/fuel-tanks/{id}/calibration` | Read / replace calibration chart | SA, A, M |
 | POST | `/fuel-tanks/{id}/adjustments` | Stock adjustment with reason | SA, A, M |
 | GET | `/fuel-tanks/{id}/stock-movements` | Ledger (paged, date range) | SA, A, M |
 | GET | `/fuel-tanks/low-stock` | Tanks below threshold | SA, A, M |
+
+Fuel tank rules (Phase 10A): `tankNumber` 1–20 upper-case letters, digits, `_` or `-`, unique;
+quantities in litres with up to three decimals; `0 ≤ minThresholdLitres < capacityLitres`;
+`openingStockLitres` (default 0) `≤ capacityLitres`. A missing or inactive `fuelCategoryId` is a
+422 on that field. Conflicts with the current stock are 409: `CAPACITY_BELOW_STOCK`,
+`TANK_NOT_EMPTY` (change of fuel or delete while fuel remains). Deleting a fuel category held by a
+tank is 409 `RESOURCE_IN_USE`. Responses include `fuelCategoryCode`, `fuelCategoryName`,
+`fillPercent` (one decimal) and `lowStock` (stock strictly below the threshold).
 
 ### Dispensers, nozzles and meter readings — Phases 11A–11B
 

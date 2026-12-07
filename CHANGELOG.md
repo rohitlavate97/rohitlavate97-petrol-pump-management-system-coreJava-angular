@@ -5,6 +5,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 
 ## [Unreleased]
 
+### Added — Phase 10A: fuel tanks
+- `V6__fuel_tanks.sql`: fuel tanks with CHECK invariants (stock within capacity, threshold below capacity), the append-only stock ledger, `TANK_READ` / `TANK_MANAGE`.
+- `/api/v1/fuel-tanks`: list/search, create (opening stock → ledger), get, update, status, soft delete.
+- Fuel categories count as in use while live tanks hold them.
+- `QueryParams` shared query-parameter parsing.
+- 30 new unit tests (639 total) and 3 more opt-in PostgreSQL tests (38 total).
+
+### Changed
+- Roadmap: Phase 10 split into 10A, 10B, 10C (53 sub-phases); planned migrations from V7 renumbered.
+- Managers and admins gain tank permissions.
+
 ### Added — Phase 9: fuel categories
 - `V5__fuel_categories.sql`: fuel categories, append-only price history, `FUEL_READ` / `FUEL_MANAGE` / `FUEL_PRICE_HISTORY_READ`.
 - `/api/v1/fuel-categories`: list/search, create, get, update, status, price (history, race-safe), price history, soft delete.

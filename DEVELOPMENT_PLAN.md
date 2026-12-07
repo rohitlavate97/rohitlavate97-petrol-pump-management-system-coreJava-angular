@@ -32,8 +32,9 @@ phase starts; a phase may be split further if it turns out bigger than expected.
 | 8A | Permissions & authorization | `Permission`, role mapping (V4 seed kept in sync), per-route permissions, authorization middleware, permissions in `/auth/me` | `EnumMap`/`EnumSet`, 401 vs 403, fail-closed ordering |
 | 8B | User administration | First SUPER_ADMIN bootstrap, user list/search/view, role changes, lock/unlock/disable with self-protection rules | Paging, write skew and row locks, least privilege |
 | 9 | Fuel categories | CRUD, activation, soft delete, price history | `BigDecimal`, `Comparator` |
-| 10A | Fuel tanks | Tank CRUD, capacity, thresholds, calibration info | Validation, `TreeMap` (calibration charts) |
-| 10B | Stock movements | Stock ledger, adjustments, low-stock alerts | Transactions, `PriorityQueue` |
+| 10A | Fuel tanks | Tank CRUD, opening stock as the first ledger movement, thresholds, low-stock flag | Invariants in code and SQL, ledgers, `BigDecimal` division |
+| 10B | Tank calibration | Dip-to-volume charts per tank, dip conversion with interpolation | `TreeMap` (`floorEntry`/`ceilingEntry`), linear interpolation |
+| 10C | Stock movements | Adjustments with reasons, ledger listing by date range, low-stock list | Transactions, row locks, `PriorityQueue` |
 | 11A | Dispensers & nozzles | Dispenser/nozzle CRUD, nozzle-tank association, status | Associations, enums with behavior |
 | 11B | Meter readings | Opening/closing readings, dispensed quantity, discrepancies, maintenance | `BigDecimal` arithmetic, Date/Time API |
 | 12A | Suppliers & purchase orders | Supplier registration, POs and items | One-to-many persistence |
@@ -302,11 +303,21 @@ Phase 8 was split before starting: 8A (permissions & authorization) and 8B (user
 - [x] Price changes recorded in history (who, when, old → new, reason) atomically with the update, race-safe under a row lock
 - [x] Unit, HTTP and opt-in PostgreSQL tests
 
-## Phase 10A acceptance criteria (fuel tanks) — to be refined before starting
+Phase 10 was split before starting: 10A (tanks), 10B (calibration), 10C (stock movements).
 
-- [ ] `V6` fuel_tanks (code, fuel category, capacity, current stock with `0 ≤ stock ≤ capacity`, minimum level, active) and tank permissions
-- [ ] CRUD endpoints; a tank's fuel category must be active; deleting a fuel category is refused while tanks use it (`isInUse`)
-- [ ] Low-stock flag when stock falls below the minimum level
+## Phase 10A acceptance criteria (fuel tanks)
+
+- [x] `V6` fuel_tanks (tank number, fuel category, capacity, current stock with `0 ≤ stock ≤ capacity`, minimum threshold, status, soft delete) and the stock ledger; `TANK_READ` / `TANK_MANAGE` seeded with the role mapping
+- [x] Opening stock recorded as the first ledger movement in the same transaction
+- [x] CRUD and status endpoints; a tank's fuel category must exist and be active; deleting a fuel category is refused while tanks hold it; non-empty tanks can't change fuel or be deleted; capacity can't drop below the stock
+- [x] Low-stock flag and fill percentage in responses
+- [x] Unit, HTTP and opt-in PostgreSQL tests
+
+## Phase 10B acceptance criteria (tank calibration)
+
+- [ ] `V7` tank_calibrations (tank, dip in mm, volume in litres; unique per tank and dip; volume increasing with dip) and a `TANK_CALIBRATE` permission (SA, A, M)
+- [ ] `GET /fuel-tanks/{id}/calibration` and `PUT /fuel-tanks/{id}/calibration` (replace the whole chart atomically; strictly increasing dips and volumes; last volume ≤ capacity)
+- [ ] Dip-to-volume conversion with linear interpolation between chart points (`TreeMap.floorEntry`/`ceilingEntry`); dips outside the chart are refused
 - [ ] Unit, HTTP and opt-in PostgreSQL tests
 
 ## Workflow per task

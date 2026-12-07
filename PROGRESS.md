@@ -25,8 +25,9 @@ Legend: ✅ done · 🔄 in progress · ⏳ not started
 | 8A Permissions & authorization | ✅ | 557 unit tests + 31 PostgreSQL integration tests (opt-in) |
 | 8B User administration | ✅ | 585 unit tests + 33 PostgreSQL integration tests (opt-in) |
 | 9 Fuel categories | ✅ | 609 unit tests + 35 PostgreSQL integration tests (opt-in) |
-| 10A Fuel tanks | ⏳ | Next |
-| 10B – 28 | ⏳ | See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) |
+| 10A Fuel tanks | ✅ | 639 unit tests + 38 PostgreSQL integration tests (opt-in) |
+| 10B Tank calibration | ⏳ | Next |
+| 10C – 28 | ⏳ | See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) |
 
 ## Phase 1A — Backend scaffold & configuration ✅
 
@@ -415,3 +416,24 @@ catalogue were outside 8B's criteria and are now tracked under *Deferred items* 
 | `docs: update API docs, plan, database design, architecture, progress and changelog for Phase 9` | This file and related docs |
 
 Acceptance criteria: all met.
+
+## Phase 10A — Fuel tanks ✅
+
+Phase 10 was split before starting: 10A (tanks), 10B (calibration), 10C (stock movements).
+
+| Commit | Functionality |
+|--------|---------------|
+| `feat(db): add fuel tanks, the stock ledger and tank permissions (V6)` | Schema with CHECK invariants, ledger, permissions |
+| `feat(entity): add FuelTank, stock movements and tank enums` | Entity, restorer, ledger record, enums + 8 tests |
+| `feat(repository): add tank and stock ledger repositories` | JDBC + fakes; fuel categories now "in use" with tanks + 3 tests |
+| `feat(tank): add fuel tank service` | Service, DTOs, mapper, validators + 10 tests (mutation-checked) |
+| `refactor(controller): share query parameter parsing` | `QueryParams` (no behaviour change) + 2 tests |
+| `feat(tank): add fuel tank endpoints` | Controller, wiring + 4 tests |
+| `test(tank): add fuel tank end-to-end tests` | 3 HTTP tests (categories and tanks together) |
+| `test(tank): add opt-in PostgreSQL fuel tank tests` | 3 opt-in tests (ledger, CHECK, foreign key) |
+| `docs(java): add Phase 10A Core Java concepts` | `docs/CORE_JAVA_CONCEPTS.md` |
+| `docs: update plan, API docs, database design, architecture, progress and changelog for Phase 10A` | This file and related docs |
+
+Acceptance criteria: all met. Verification note: the sandbox was reset before this phase; the
+project was restored from `ppms-phase-9.zip` and the verification harness rebuilt from the build
+transcript, reproducing the Phase 9 result exactly (609 passed, 35 skipped) before any change.
