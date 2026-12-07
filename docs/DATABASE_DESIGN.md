@@ -607,7 +607,9 @@ Why this design:
   version = ?`, retry on 0 rows): good for low contention; rejected for tanks because a
   busy pump hits the same tank constantly and retries would be frequent.
 
-Phase 13C proves this with a concurrency test: N threads sell from one tank
+Phase 6C already verifies the locking mechanism against PostgreSQL
+(`TransactionIntegrationTest.selectForUpdate`: ten concurrent decrements of one row, no lost
+update). Phase 13C proves the full sale flow with a concurrency test: N threads sell from one tank
 simultaneously via `CountDownLatch`; the final stock must equal opening stock minus the
 sum of successful sales, and never be negative.
 

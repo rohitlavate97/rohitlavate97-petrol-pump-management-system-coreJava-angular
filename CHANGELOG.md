@@ -5,6 +5,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 
 ## [Unreleased]
 
+### Added — Phase 6C: transactions & paged queries
+- `TransactionManager`: thread-bound transactional connections, commit/rollback, restored connection state, nested calls joining with rollback-only semantics, selectable isolation; used as the `JdbcTemplate` connection provider.
+- `PageSql` and `JdbcTemplate.queryPage`: whitelisted `ORDER BY` with explicit nulls ordering and an id tie-break, bound `LIMIT`/`OFFSET`, COUNT skipped on the last page; `SortFields.tieBreakColumn`.
+- `JdbcExecutorBenchmark` and the JDBC section of `docs/EXECUTOR_COMPARISON.md`.
+- 21 new unit tests (388 total) and 5 more opt-in PostgreSQL integration tests (14 total).
+
 ### Added — Phase 6B: JDBC foundation
 - `JdbcTemplate`: query, queryForOptional, queryForObject, queryForLong, update, insertAndReturnId (generated keys), batchUpdate — with centralized resource handling.
 - `RowMapper<T>`, `Columns` (null-safe numeric reads, java.time, enums), `SqlParameters` (Java 21 pattern-switch binding; rejects `double`/`float`).

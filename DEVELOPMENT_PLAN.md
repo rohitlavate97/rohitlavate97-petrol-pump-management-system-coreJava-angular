@@ -198,11 +198,21 @@ Phase 6 data access was split into 6B and 6C before starting 6B.
 
 ## Phase 6C acceptance criteria (transactions & paged queries)
 
-- [ ] `TransactionManager`: `inTransaction(...)` binds one connection to the current thread (commit on success, rollback on any exception, restore auto-commit, always release), nested calls join the outer transaction, isolation level selectable
-- [ ] `JdbcTemplate` uses the transaction's connection when one is active (transaction-aware `ConnectionProvider`)
-- [ ] Paged queries: `LIMIT`/`OFFSET` from `PageRequest` with `ORDER BY` built only from `SortFields` columns plus an id tie-break, and `COUNT(*)`
-- [ ] Unit tests with mocked JDBC for commit, rollback, nesting and release; integration tests against PostgreSQL (opt-in) including rollback visibility and isolation
-- [ ] Executor comparison revisited with real JDBC (platform pool vs virtual threads, pinning check)
+- [x] `TransactionManager`: `inTransaction(...)` binds one connection to the current thread (commit on success, rollback on any exception, restore auto-commit, always release), nested calls join the outer transaction, isolation level selectable
+- [x] `JdbcTemplate` uses the transaction's connection when one is active (transaction-aware `ConnectionProvider`)
+- [x] Paged queries: `LIMIT`/`OFFSET` from `PageRequest` with `ORDER BY` built only from `SortFields` columns plus an id tie-break, and `COUNT(*)`
+- [x] Unit tests with mocked JDBC for commit, rollback, nesting and release; integration tests against PostgreSQL (opt-in) including rollback visibility and isolation
+- [x] Executor comparison revisited with real JDBC (platform pool vs virtual threads, pinning check) — benchmark and prediction delivered; the measured numbers are recorded when run on a machine with PostgreSQL
+
+## Phase 7A acceptance criteria (users & passwords)
+
+- [ ] `V2__identity_and_access.sql`: users, roles, permissions, user_roles, role_permissions, refresh_tokens, password_reset_tokens, audit_logs, with keys, constraints and indexes; the five roles seeded
+- [ ] Case-insensitive unique usernames and e-mails (normalized on write, unique index on the normalized value)
+- [ ] `User` entity and `UserRepository` (JDBC, with the in-memory fake for service tests)
+- [ ] `PasswordHasher` with BCrypt (cost from configuration, 72-byte input limit handled explicitly); hashes never leave the service layer
+- [ ] Password policy: length 12–128, not containing the username, not in a common-password list
+- [ ] `POST /api/v1/auth/register` creates a CUSTOMER account: 201 without any secret in the response, 422 for policy violations, 409 for duplicate username/e-mail with a friendly message
+- [ ] Unit tests for hashing, policy, service and controller; opt-in integration tests for the repository and migration
 
 ## Workflow per task
 

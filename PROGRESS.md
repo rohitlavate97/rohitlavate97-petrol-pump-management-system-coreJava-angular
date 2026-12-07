@@ -15,8 +15,9 @@ Legend: ✅ done · 🔄 in progress · ⏳ not started
 | 5B Domain & persistence abstractions | ✅ | 313 tests passing |
 | 6A PostgreSQL setup | ✅ | 338 unit tests in sandbox + 5 PostgreSQL integration tests (opt-in) |
 | 6B JDBC foundation | ✅ | 367 unit tests + 9 PostgreSQL integration tests (opt-in) |
-| 6C Transactions & paged queries | ⏳ | Next |
-| 7A – 28 | ⏳ | See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) |
+| 6C Transactions & paged queries | ✅ | 388 unit tests + 14 PostgreSQL integration tests (opt-in) |
+| 7A Users & passwords | ⏳ | Next |
+| 7B – 28 | ⏳ | See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) |
 
 ## Phase 1A — Backend scaffold & configuration ✅
 
@@ -221,3 +222,19 @@ The original Phase 6B was split into 6B (JDBC foundation) and 6C (transactions &
 Verification note: all JDBC logic is unit-tested with mocked `java.sql` interfaces in the sandbox
 (a manual mutation check confirmed the release guarantees are protected). The PostgreSQL
 integration tests need `docker compose up -d` and `PPMS_TEST_DB_URL`.
+
+## Phase 6C — Transactions & paged queries ✅
+
+| Commit | Functionality |
+|--------|---------------|
+| `feat(jdbc): add TransactionManager with thread-bound connections` | `TransactionManager` + 11 tests (2 mutation-checked) |
+| `feat(core): make the shared JdbcTemplate transaction-aware` | Context wiring |
+| `feat(jdbc): build ORDER BY / LIMIT / OFFSET from whitelisted sort fields` | `PageSql`, `SortFields.tieBreakColumn` + 6 tests |
+| `feat(jdbc): add paged queries with count skipping` | `JdbcTemplate.queryPage` + 4 tests |
+| `test(jdbc): add opt-in transaction and paging integration tests` | 5 tests incl. `SELECT ... FOR UPDATE` under concurrency |
+| `perf(jdbc): add the executor comparison with real JDBC` | `JdbcExecutorBenchmark`, prediction in `EXECUTOR_COMPARISON.md` |
+| `docs(java): add Phase 6C Core Java concepts` | `docs/CORE_JAVA_CONCEPTS.md` |
+| `docs: update plan, architecture, database design, progress and changelog for Phase 6C` | This file and related docs |
+
+Verification note: transaction and paging logic is unit-tested with mocked JDBC in the sandbox;
+the integration tests and the JDBC benchmark need PostgreSQL (`docker compose up -d`).
