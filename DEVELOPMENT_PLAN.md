@@ -23,9 +23,10 @@ phase starts; a phase may be split further if it turns out bigger than expected.
 | 6A | PostgreSQL setup | Docker Compose PostgreSQL, HikariCP pool, Flyway baseline migration, `DatabaseConfig` | Connection pooling, JDBC drivers |
 | 6B | JDBC foundation | `JdbcTemplate`, row mappers, parameter binding, connection provider, SQL error translation | `PreparedStatement`, `ResultSet`, try-with-resources, SQLSTATE, batch |
 | 6C | Transactions & paged queries | `TransactionManager` (thread-bound connection, nesting, isolation), paged SQL, JDBC executor benchmark | `ThreadLocal`, commit/rollback, isolation levels, virtual-thread pinning |
-| 7A | Users & passwords | Users/roles schema, registration, BCrypt hashing | Immutable value objects, `char[]` handling |
-| 7B | Login & JWT | Login, access tokens, `JwtService`, authentication middleware | Instant/Duration, security principal |
-| 7C | Token lifecycle | Refresh tokens, logout/revocation, password change and reset | `ConcurrentHashMap`, scheduled cleanup |
+| 7A | Identity schema & passwords | V2 identity tables, `User` entity, `UserRepository`, BCrypt hashing, password policy | Salting/work factors, `EnumSet`, locale-safe strings, N+1 avoidance |
+| 7B | Registration | `POST /auth/register`, request validation, friendly conflicts, end-to-end tests | Service orchestration, transactions, error mapping |
+| 7C | Login & JWT | Login, access tokens, `JwtService`, authentication middleware | Instant/Duration, security principal |
+| 7D | Token lifecycle | Refresh tokens, logout/revocation, password change and reset | `ConcurrentHashMap`, scheduled cleanup |
 | 8 | Role-based authorization | Permissions, role-permission mapping, authorization middleware, route-level rules | `EnumSet`, annotations, reflection |
 | 9 | Fuel categories | CRUD, activation, soft delete, price history | `BigDecimal`, `Comparator` |
 | 10A | Fuel tanks | Tank CRUD, capacity, thresholds, calibration info | Validation, `TreeMap` (calibration charts) |
@@ -204,15 +205,27 @@ Phase 6 data access was split into 6B and 6C before starting 6B.
 - [x] Unit tests with mocked JDBC for commit, rollback, nesting and release; integration tests against PostgreSQL (opt-in) including rollback visibility and isolation
 - [x] Executor comparison revisited with real JDBC (platform pool vs virtual threads, pinning check) — benchmark and prediction delivered; the measured numbers are recorded when run on a machine with PostgreSQL
 
-## Phase 7A acceptance criteria (users & passwords)
+Phase 7 was re-split before starting: 7A (identity schema & passwords), 7B (registration),
+7C (login & JWT), 7D (token lifecycle).
 
-- [ ] `V2__identity_and_access.sql`: users, roles, permissions, user_roles, role_permissions, refresh_tokens, password_reset_tokens, audit_logs, with keys, constraints and indexes; the five roles seeded
-- [ ] Case-insensitive unique usernames and e-mails (normalized on write, unique index on the normalized value)
-- [ ] `User` entity and `UserRepository` (JDBC, with the in-memory fake for service tests)
-- [ ] `PasswordHasher` with BCrypt (cost from configuration, 72-byte input limit handled explicitly); hashes never leave the service layer
-- [ ] Password policy: length 12–128, not containing the username, not in a common-password list
-- [ ] `POST /api/v1/auth/register` creates a CUSTOMER account: 201 without any secret in the response, 422 for policy violations, 409 for duplicate username/e-mail with a friendly message
-- [ ] Unit tests for hashing, policy, service and controller; opt-in integration tests for the repository and migration
+## Phase 7A acceptance criteria (identity schema & passwords)
+
+- [x] `V2__identity_and_access.sql`: users, roles, permissions, user_roles, role_permissions, refresh_tokens, password_reset_tokens, audit_logs, with keys, constraints and indexes; the five roles seeded
+- [x] Case-insensitive unique usernames and e-mails (normalized on write, enforced by CHECK, partial unique indexes so soft-deleted accounts free their names)
+- [x] Java enums kept in sync with the schema by a database-free test
+- [x] `User` entity and `UserRepository` (JDBC without N+1 queries, plus an in-memory fake with the same uniqueness rules)
+- [x] `PasswordHasher` with BCrypt (cost from configuration, minimum 10 in production; 72-byte limit handled by a SHA-256 pre-hash)
+- [x] Password policy: length 12–128, not containing the username or e-mail, not in a common-password list
+- [x] Unit tests for entity, hashing, policy and mapping; opt-in integration tests for the repository and migration
+
+## Phase 7B acceptance criteria (registration)
+
+- [ ] `POST /api/v1/auth/register` creates a CUSTOMER account in one transaction
+- [ ] Request validation (username format, e-mail, full name, optional Indian mobile) plus the password policy, all reported together as 422 `fieldErrors`; the password is never echoed
+- [ ] Duplicate username or e-mail → 409 with a friendly message naming the field, both from the pre-check and from a concurrent insert hitting the unique index
+- [ ] 201 response with `Location` and the public profile only (no hash, no secret)
+- [ ] Registration is audited in `audit_logs` (no password data)
+- [ ] Service tests with the in-memory repository, controller tests, and an HTTP end-to-end test
 
 ## Workflow per task
 

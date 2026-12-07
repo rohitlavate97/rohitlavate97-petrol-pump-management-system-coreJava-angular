@@ -16,8 +16,9 @@ Legend: ✅ done · 🔄 in progress · ⏳ not started
 | 6A PostgreSQL setup | ✅ | 338 unit tests in sandbox + 5 PostgreSQL integration tests (opt-in) |
 | 6B JDBC foundation | ✅ | 367 unit tests + 9 PostgreSQL integration tests (opt-in) |
 | 6C Transactions & paged queries | ✅ | 388 unit tests + 14 PostgreSQL integration tests (opt-in) |
-| 7A Users & passwords | ⏳ | Next |
-| 7B – 28 | ⏳ | See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) |
+| 7A Identity schema & passwords | ✅ | 422 unit tests + 20 PostgreSQL integration tests (opt-in) |
+| 7B Registration | ⏳ | Next |
+| 7C – 28 | ⏳ | See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) |
 
 ## Phase 1A — Backend scaffold & configuration ✅
 
@@ -238,3 +239,27 @@ integration tests need `docker compose up -d` and `PPMS_TEST_DB_URL`.
 
 Verification note: transaction and paging logic is unit-tested with mocked JDBC in the sandbox;
 the integration tests and the JDBC benchmark need PostgreSQL (`docker compose up -d`).
+
+## Phase 7A — Identity schema & passwords ✅
+
+Phase 7 was re-split into 7A (identity schema & passwords), 7B (registration), 7C (login & JWT)
+and 7D (token lifecycle).
+
+| Commit | Functionality |
+|--------|---------------|
+| `build(backend): add jBCrypt for password hashing` | `pom.xml` |
+| `feat(db): add identity and access schema (V2)` | `V2__identity_and_access.sql` |
+| `feat(enums): add RoleCode and UserStatus kept in sync with the schema` | Enums + 3 sync tests |
+| `feat(entity): add User entity with normalized identity and roles` | `User`, `UserRestorer` + 8 tests |
+| `feat(repository): add UserRepository with JDBC implementation` | `UserRepository`, `JdbcUserRepository`, in-memory fake + 4 tests |
+| `feat(security): add BCrypt password hashing with SHA-256 pre-hash` | `PasswordHasher`, `SecurityConfig` + 11 tests |
+| `feat(security): add NIST-style password policy` | `PasswordPolicy`, common-password list + 8 tests |
+| `feat(core): wire security config, password hashing and users into the context` | Context wiring |
+| `test(repository): add opt-in user repository integration tests` | 6 tests with `PPMS_TEST_DB_URL` |
+| `docs(java): add Phase 7A Core Java concepts` | `docs/CORE_JAVA_CONCEPTS.md` |
+| `docs: update plan, architecture, database design, progress and changelog for Phase 7A` | This file and related docs |
+
+Verification note: every commit of this phase was checked out and re-tested individually
+(all green). jBCrypt was replaced in the sandbox by an API-compatible stand-in that reproduces
+BCrypt's 72-byte truncation, so the pre-hash tests are meaningful there; real BCrypt and the
+PostgreSQL tests run with `mvn test` on a machine with the dependencies and `PPMS_TEST_DB_URL`.

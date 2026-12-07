@@ -405,7 +405,7 @@ unless noted as append-only. "Soft delete" means a nullable `deleted_at` column.
 
 | Table | Purpose | Key columns and constraints |
 |-------|---------|----------------------------|
-| `users` | Login accounts | `username` UK, `email` UK, `password_hash` (BCrypt, 60 chars), `full_name`, `phone`, `status` ∈ {ACTIVE, LOCKED, DISABLED}, `failed_login_attempts`, `last_login_at`; soft delete |
+| `users` ✔ | Login accounts | `username`, `email` stored lower-case (CHECK) with partial unique indexes `users_username_key` / `users_email_key` (`WHERE deleted_at IS NULL`), `password_hash` (bcrypt-sha256, 60 chars), `full_name`, `phone` (CHECK `^[6-9][0-9]{9}$`), `status` ∈ {ACTIVE, LOCKED, DISABLED}, `failed_login_attempts`, `last_login_at`; soft delete |
 | `roles` | SUPER_ADMIN, ADMIN, MANAGER, EMPLOYEE, CUSTOMER | `code` UK, `name`, `description` |
 | `permissions` | Fine-grained rights, e.g. `FUEL_CATEGORY_WRITE`, `SALE_CANCEL` | `code` UK, `description` |
 | `user_roles` | Many-to-many users ↔ roles | PK (`user_id`, `role_id`) |
@@ -621,7 +621,7 @@ versioned files; **applied migrations are never edited** — corrections are new
 | Migration | Phase | Content |
 |-----------|-------|---------|
 | `V1__baseline.sql` ✔ | 6A | `btree_gist` extension (for leave overlap constraints). The originally planned `updated_at` trigger was dropped: timestamps are set in Java from the injected `Clock`, one source of truth |
-| `V2__identity_and_access.sql` | 7A | users, roles, permissions, junctions, refresh and reset tokens, audit_logs; seeds the five roles (registration needs `CUSTOMER`) |
+| `V2__identity_and_access.sql` ✔ | 7A | users, roles, permissions, junctions, refresh and reset tokens, audit_logs; seeds the five roles (registration needs `CUSTOMER`) |
 | `V3__seed_permissions.sql` | 8 | Permission reference data, role-permission mapping, initial SUPER_ADMIN account |
 | `V4__fuel_categories.sql` | 9 | fuel_categories, fuel_price_history |
 | `V5__fuel_tanks_and_stock.sql` | 10A–10B | fuel_tanks, tank_calibrations, fuel_stock_transactions |

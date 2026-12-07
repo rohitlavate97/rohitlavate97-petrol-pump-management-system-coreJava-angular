@@ -5,6 +5,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 
 ## [Unreleased]
 
+### Added — Phase 7A: identity schema & passwords
+- `V2__identity_and_access.sql`: users (normalized, partial unique indexes, soft delete), roles (seeded), permissions, junction tables, refresh and password-reset tokens (hashes only), audit log.
+- `RoleCode`, `UserStatus` with a migration-sync test; `User` entity; `UserRepository` + `JdbcUserRepository` (roles via `array_agg`, no N+1).
+- `PasswordHasher` (BCrypt over a SHA-256 pre-hash, configurable cost, production minimum 10) and `PasswordPolicy` (NIST-style).
+- `security.bcrypt-cost` setting; jBCrypt 0.4.
+- 34 new unit tests (422 total) and 6 more opt-in PostgreSQL integration tests (20 total).
+
+### Changed
+- Roadmap: Phase 7 re-split into 7A–7D (49 sub-phases).
+
 ### Added — Phase 6C: transactions & paged queries
 - `TransactionManager`: thread-bound transactional connections, commit/rollback, restored connection state, nested calls joining with rollback-only semantics, selectable isolation; used as the `JdbcTemplate` connection provider.
 - `PageSql` and `JdbcTemplate.queryPage`: whitelisted `ORDER BY` with explicit nulls ordering and an id tie-break, bound `LIMIT`/`OFFSET`, COUNT skipped on the last page; `SortFields.tieBreakColumn`.

@@ -378,7 +378,7 @@ petrol-pump-management-system/
 │       │   │   ├── PetrolPumpApplication.java          ✔ entry point
 │       │   │   ├── ApplicationContext.java             ✔ (5A) composition root
 │       │   │   ├── config/       ApplicationProperties ✔, ServerConfig ✔, ApplicationInfo ✔,
-│       │   │   │                 CorsConfig ✔ (3B), DatabaseConfig ✔ (6A), SecurityConfig (7B)
+│       │   │   │                 CorsConfig ✔ (3B), DatabaseConfig ✔ (6A), SecurityConfig ✔ (7A; JWT settings 7C)
 │       │   │   ├── database/     Database ✔, DatabaseFactory ✔, PostgresDatabaseFactory ✔,
 │       │   │   │                 HikariPools ✔, FlywayMigrator ✔ (6A)
 │       │   │   ├── server/       HttpServerApplication ✔, ServerExecutors ✔, NamedThreadFactory ✔,
@@ -399,7 +399,7 @@ petrol-pump-management-system/
 │       │   │   │                 jdbc/: JdbcTemplate ✔, RowMapper ✔, Columns ✔, SqlParameters ✔,
 │       │   │   │                 ConnectionProvider ✔, SqlExceptionTranslator ✔ (6B); TransactionManager ✔,
 │       │   │   │                 PageSql ✔ (6C)
-│       │   │   ├── entity/       BaseEntity ✔ (5B); FuelCategory, FuelTank, Sale, Employee, ...
+│       │   │   ├── entity/       BaseEntity ✔ (5B), User ✔ (7A); FuelCategory, FuelTank, Sale, Employee, ...
 │       │   │   ├── paging/       Sort ✔, PageRequest ✔, Page ✔, SortFields ✔ (5B)
 │       │   │   ├── dto/          ApiResponse ✔, ErrorResponse ✔, PageResponse ✔, health/ ✔ (4A) + per feature
 │       │   │   ├── mapper/       per-feature entity <-> DTO mappers
@@ -409,10 +409,10 @@ petrol-pump-management-system/
 │       │   │   │                 BadRequest, ResourceNotFound, RouteNotFound, MethodNotAllowed,
 │       │   │   │                 DuplicateResource, BusinessRule, Unauthenticated, TokenExpired,
 │       │   │   │                 AccessDenied, Validation, PayloadTooLarge, NotImplemented
-│       │   │   ├── security/     JwtService, PasswordService, AuthService,
-│       │   │   │                 RefreshTokenService, AuthenticatedUser (7A–7C)
+│       │   │   ├── security/     PasswordHasher ✔, PasswordPolicy ✔ (7A); JwtService, AuthService,
+│       │   │   │                 RefreshTokenService, AuthenticatedUser (7C–7D)
 │       │   │   ├── util/         EnumParser ✔, JsonCodec ✔ (4A), DateTimeUtils
-│       │   │   ├── enums/        Environment ✔, ExecutorType ✔, RoleCode, Permission, SaleStatus,
+│       │   │   ├── enums/        Environment ✔, ExecutorType ✔, RoleCode ✔, UserStatus ✔, Permission, SaleStatus,
 │       │   │   │                 PaymentMethod, LeaveStatus, ...
 │       │   │   └── constants/    AppConstants ✔, HttpHeaders, ErrorCodes
 │       │   └── resources/
