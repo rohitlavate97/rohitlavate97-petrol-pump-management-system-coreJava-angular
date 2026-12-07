@@ -731,14 +731,35 @@ with live nozzles can't be deleted (409 `RESOURCE_IN_USE`). Audited: `NOZZLE_CRE
 
 | Method | Path | Description | Access |
 |--------|------|-------------|--------|
-| GET / POST | `/suppliers` | List / register | SA, A, M |
-| GET / PUT / DELETE | `/suppliers/{id}` | Details / update / soft delete | SA, A, M |
-| GET / POST | `/purchase-orders` | List / create | SA, A, M |
-| GET | `/purchase-orders/{id}` | Details with items | SA, A, M |
-| PATCH | `/purchase-orders/{id}/status` | Submit / cancel | SA, A, M |
-| GET / POST | `/fuel-purchases` | List / receive delivery into a tank (adds stock) | SA, A, M |
-| GET | `/fuel-purchases/{id}` | Invoice details | SA, A, M |
-| PATCH | `/fuel-purchases/{id}/payment-status` | Update supplier payment status | SA, A |
+| GET / POST | `/suppliers` ✅ | List (`status`, `q`) / register supplier (12A) | `SUPPLIER_READ` / `SUPPLIER_MANAGE` (SA, A, M) |
+| GET / PUT / DELETE | `/suppliers/{id}` ✅ | Details / update / soft delete (409 `RESOURCE_IN_USE` while open POs exist) (12A) | `SUPPLIER_READ` / `SUPPLIER_MANAGE` |
+| PATCH | `/suppliers/{id}/status` ✅ | `ACTIVE` / `INACTIVE` (12A) | `SUPPLIER_MANAGE` |
+| GET / POST | `/purchase-orders` ✅ | Search (`supplierId`, `status`, `from`, `to`, `q`) / create draft or submitted PO (12A) | `PURCHASE_READ` / `PURCHASE_ORDER_MANAGE` (SA, A, M) |
+| GET / PUT | `/purchase-orders/{id}` ✅ | Details with items / edit `DRAFT` PO (12A) | `PURCHASE_READ` / `PURCHASE_ORDER_MANAGE` |
+| PATCH | `/purchase-orders/{id}/status` ✅ | Transition `DRAFT → SUBMITTED/CANCELLED`, `SUBMITTED → CANCELLED` (with `reason`) (12A) | `PURCHASE_ORDER_MANAGE` |
+| GET / POST | `/fuel-purchases` | List / receive delivery into a tank (adds stock) (12B) | SA, A, M |
+| GET | `/fuel-purchases/{id}` | Invoice details (12B) | SA, A, M |
+| PATCH | `/fuel-purchases/{id}/payment-status` | Update supplier payment status (12B) | SA, A |
+
+Suppliers (Phase 12A). `POST /suppliers` takes
+`{"code": "IOCL", "name": "Indian Oil Corp", "gstin": "27AAPFU0939F1ZV", "contactPerson": "Amit", "phone": "9876543210", "email": "depot@iocl.in", "address": "Mumbai"}`.
+`code` (2–20 upper-case letters, digits, `_`, `-`) and optional `gstin` (validated with Luhn
+mod-36 check character) are unique among live suppliers (`409 DUPLICATE_RESOURCE`). `phone` uses
+Indian 10-digit mobile rules (`[6-9]\d{9}`); `email` is lower-cased. `DELETE /suppliers/{id}` is
+refused (`409 RESOURCE_IN_USE`) while any `DRAFT`, `SUBMITTED` or `PARTIALLY_RECEIVED` purchase
+order references the supplier; soft-deleting frees `code` and `gstin` while historical orders keep
+the supplier label. Audited: `SUPPLIER_CREATED`, `_UPDATED`, `_STATUS_CHANGED`, `_DELETED`.
+
+Purchase orders (Phase 12A). `POST /purchase-orders` takes
+`{"poNumber": "PO-2026-0001", "supplierId": 1, "orderDate": "2026-12-07", "expectedDeliveryDate": "2026-12-09", "notes": "...", "submit": false, "items": [{"fuelCategoryId": 1, "quantityLitres": 5000, "unitPrice": 95.00, "taxRate": 18}]}`.
+`poNumber` is optional (auto-generated from `purchase_order_number_seq` as `PO-<year>-<seq>` when
+omitted); `orderDate` defaults to today in the business zone; `taxRate` defaults to `0.00`.
+Unknown supplier/fuel or duplicate `fuelCategoryId` lines return 422; inactive supplier
+(`SUPPLIER_INACTIVE`) or inactive fuel (`FUEL_CATEGORY_INACTIVE`) return 409. `PUT /purchase-orders/{id}`
+replaces details and items while `DRAFT` (409 `ORDER_NOT_EDITABLE` afterwards). `PATCH /purchase-orders/{id}/status`
+allows `DRAFT → SUBMITTED` / `CANCELLED` and `SUBMITTED → CANCELLED` (requiring `reason` of 3–500
+chars when cancelling; invalid transitions return 409 `INVALID_STATUS_TRANSITION`). Audited:
+`PURCHASE_ORDER_CREATED`, `_UPDATED`, `_SUBMITTED`, `_CANCELLED`.
 
 ### Sales and payments — Phases 13A–13C
 

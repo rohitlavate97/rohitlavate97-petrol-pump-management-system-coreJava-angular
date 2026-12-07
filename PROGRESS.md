@@ -554,3 +554,18 @@ were not run here.
 
 Acceptance criteria: all met (refined before starting; see DEVELOPMENT_PLAN.md). Local unit/controller/HTTP suite passed (828 executed, 0 failures); the 67 opt-in PostgreSQL tests (`PPMS_TEST_DB_URL` unset here) were compiled and skipped.
 
+## Phase 12A — Suppliers & purchase orders ✅
+
+| Commit | Functionality |
+|--------|---------------|
+| `feat(db): add suppliers, purchase_orders and purchase_order_items tables` | `V13`, four purchasing permissions, `SupplierStatus`, `PurchaseOrderStatus` + 2 enum/migration tests |
+| `feat(purchasing): add Supplier entity and repository` | `Supplier`, restorer, JDBC + in-memory repositories, `findByIdsIncludingDeleted` + 4 tests |
+| `feat(purchasing): add PurchaseOrder, PurchaseOrderItem and repository` | `PurchaseOrder`, `PurchaseOrderItem`, batch insert/load, sequence PO numbers + 4 tests |
+| `feat(purchasing): manage suppliers and purchase orders in services` | `SupplierService`, `PurchaseOrderService`, DTOs, mappers, nested validators + 7 tests |
+| `feat(api): expose suppliers and purchase orders` | `SupplierController`, `PurchaseOrderController`, `ApplicationContext` wiring + 7 controller/HTTP tests |
+| `test(purchasing): verify suppliers and purchase orders against PostgreSQL` | 4 opt-in tests: one-to-many batch SQL, V13 constraints, concurrent supplier creates, create-vs-delete lock race |
+| `docs(java): add Phase 12A Core Java concepts` | `docs/CORE_JAVA_CONCEPTS.md` |
+| `docs: update plan, API docs, database design, architecture, progress and changelog for Phase 12A` | This file and related docs |
+
+Acceptance criteria: all met (refined before starting; see DEVELOPMENT_PLAN.md). Local unit/controller/HTTP suite passed (852 executed, 0 failures); the 71 opt-in PostgreSQL tests (`PPMS_TEST_DB_URL` unset here) were compiled and skipped.
+

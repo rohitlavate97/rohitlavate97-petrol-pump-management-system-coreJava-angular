@@ -443,9 +443,9 @@ unless noted as append-only. "Soft delete" means a nullable `deleted_at` column.
 
 | Table | Purpose | Key columns and constraints |
 |-------|---------|----------------------------|
-| `suppliers` | Fuel suppliers | `code` UK, `name`, `gstin` UK, `contact_person`, `phone`, `email`, `address`, `status`; soft delete |
-| `purchase_orders` | Orders placed with suppliers | `po_number` UK, `supplier_id`, `order_date`, `expected_delivery_date`, `status` ∈ {DRAFT, SUBMITTED, PARTIALLY_RECEIVED, RECEIVED, CANCELLED}, `total_amount`, `created_by` |
-| `purchase_order_items` | Lines of an order | `purchase_order_id`, `fuel_category_id`, `quantity_litres` > 0, `unit_price`, `tax_rate` NUMERIC(5,2), `line_total`, UK (`purchase_order_id`, `fuel_category_id`) |
+| `suppliers` ✔ | Fuel suppliers | `code` upper-case UK (live rows), `name` not blank, `gstin` upper-case UK (live rows when present), `contact_person`, `phone`, `email` lower-case, `address`, `status` ∈ {ACTIVE, INACTIVE}; soft delete |
+| `purchase_orders` ✔ | Orders placed with suppliers | `po_number` upper-case UK (sequence `purchase_order_number_seq` when omitted), `supplier_id` FK, `order_date`, `expected_delivery_date` ≥ `order_date`, `status` ∈ {DRAFT, SUBMITTED, PARTIALLY_RECEIVED, RECEIVED, CANCELLED}, `taxable_amount` > 0, `tax_amount` ≥ 0, `total_amount = taxable_amount + tax_amount`, `notes`, `created_by`, `submitted_at`, `cancelled_at`, `cancellation_reason` |
+| `purchase_order_items` ✔ | Lines of an order | `purchase_order_id` FK (`ON DELETE CASCADE`), `line_number` ≥ 1, `fuel_category_id` FK, `quantity_litres` NUMERIC(12,3) > 0, `unit_price` NUMERIC(10,2) > 0, `tax_rate` NUMERIC(5,2) 0–100, `taxable_amount` > 0, `tax_amount` ≥ 0, `line_total = taxable_amount + tax_amount`; UK (`purchase_order_id`, `fuel_category_id`) and UK (`purchase_order_id`, `line_number`) |
 | `fuel_purchases` | Received deliveries with invoice | `supplier_id`, `purchase_order_id` nullable, `fuel_category_id`, `tank_id`, `invoice_number`, `invoice_date`, `quantity_litres`, `unit_price`, `taxable_amount`, `tax_amount`, `total_amount`, `payment_status` ∈ {UNPAID, PARTIALLY_PAID, PAID}, `received_at`, `received_by`, UK (`supplier_id`, `invoice_number`) |
 
 ### Sales
@@ -635,20 +635,21 @@ versioned files; **applied migrations are never edited** — corrections are new
 | `V10__fuel_nozzles.sql` ✔ | 11B | fuel_nozzles (nozzle → dispenser and tank) |
 | `V11__meter_readings.sql` ✔ | 11C | shifts (seeded), nozzle meter readings and the meter reading permissions |
 | `V12__nozzle_maintenance.sql` ✔ | 11D | nozzle maintenance logs |
-| `V13__suppliers_and_purchases.sql` | 12A–12B | suppliers, purchase_orders, items, fuel_purchases |
-| `V14__customers_and_sales.sql` | 13A–13C | customers, sales, sale_items, payments |
-| `V15__employees.sql` | 14 | employees |
-| `V16__attendance.sql` | 15A | attendance |
-| `V17__leave_management.sql` | 16A | leave_types, leave_balances, leave_requests |
-| `V18__notifications.sql` | 16B | notifications |
-| `V19__feedback_and_complaints.sql` | 17 | feedback, complaint_categories, complaints |
-| `V20__expenses.sql` | 18 | expense_categories, expenses |
-| `V21__sample_data.sql` | 19 | Realistic demo data for dashboards and reports (dev profile only) |
+| `V13__suppliers_and_purchase_orders.sql` ✔ | 12A | suppliers, purchase_orders, purchase_order_items, `purchase_order_number_seq`, supplier/PO permissions |
+| `V14__fuel_purchases.sql` | 12B | fuel_purchases and purchase delivery/payment permissions |
+| `V15__customers_and_sales.sql` | 13A–13C | customers, sales, sale_items, payments |
+| `V16__employees.sql` | 14 | employees |
+| `V17__attendance.sql` | 15A | attendance |
+| `V18__leave_management.sql` | 16A | leave_types, leave_balances, leave_requests |
+| `V19__notifications.sql` | 16B | notifications |
+| `V20__feedback_and_complaints.sql` | 17 | feedback, complaint_categories, complaints |
+| `V21__expenses.sql` | 18 | expense_categories, expenses |
+| `V22__sample_data.sql` | 19 | Realistic demo data for dashboards and reports (dev profile only) |
 
 Ordering notes: `shifts` is created with the meter readings (V11) because they reference it;
-`sales.attendant_employee_id` gets its FK in V15 when `employees` exists. Phase 10C took V8 for
-stock adjustments and Phase 11 was split into four migrations (11A-11D), so the planned numbers moved
-up. Phases 12B and 13A replace
+`sales.attendant_employee_id` gets its FK in V16 when `employees` exists. Phase 10C took V8 for
+stock adjustments, Phase 11 split into four migrations (11A–11D) and Phase 12 split into V13/V14,
+so planned migration numbers shifted accordingly. Phases 12B and 13A replace
 `fuel_stock_transactions_type_check` and `fuel_stock_transactions_sign_check` again in their own
 migrations (drop + add; applied migrations stay untouched).
 

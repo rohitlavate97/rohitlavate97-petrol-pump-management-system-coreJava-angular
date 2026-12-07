@@ -395,7 +395,7 @@ petrol-pump-management-system/
 │       │   │   │                 CorsMiddleware ✔ (3B),
 │       │   │   │                 AuthenticationMiddleware (7B), AuthorizationMiddleware (8),
 │       │   │   │                 RateLimitMiddleware (26)
-│       │   │   ├── controller/   Controller ✔, health/ ✔ (5A), auth/ ✔ (7B–7F), user/ ✔ (8B), fuel/ ✔ (9), tank/ ✔ (10A–10C), dispenser/ ✔ (11A), nozzle/ ✔ (11B), reading/ ✔ (11C), maintenance/ ✔ (11D), purchase/, sale/,
+│       │   │   ├── controller/   Controller ✔, health/ ✔ (5A), auth/ ✔ (7B–7F), user/ ✔ (8B), fuel/ ✔ (9), tank/ ✔ (10A–10C), dispenser/ ✔ (11A), nozzle/ ✔ (11B), reading/ ✔ (11C), maintenance/ ✔ (11D), purchasing/ ✔ (12A), sale/,
 │       │   │   │                 employee/, attendance/, leave/, feedback/, expense/,
 │       │   │   │                 dashboard/, report/
 │       │   │   ├── service/      health/ ✔ (5A), auth/ ✔, audit/ ✔, RequestMetadata ✔ (7B), user/ ✔ (7D, 8B), bootstrap/ ✔ (8B); ...

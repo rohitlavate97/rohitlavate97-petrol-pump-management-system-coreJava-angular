@@ -5,6 +5,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 
 ## [Unreleased]
 
+### Added — Phase 12A: suppliers & purchase orders
+- `V13__suppliers_and_purchase_orders.sql`: `suppliers` (upper-case code and optional GSTIN unique among live rows, lower-case email, Indian mobile/GSTIN rules, soft delete), `purchase_orders`, `purchase_order_items`, `purchase_order_number_seq`, and `SUPPLIER_READ`, `SUPPLIER_MANAGE`, `PURCHASE_READ`, `PURCHASE_ORDER_MANAGE` (SA, A, M).
+- Supplier CRUD, status (`ACTIVE`/`INACTIVE`) and soft-delete guard (`409 RESOURCE_IN_USE` while open POs reference the supplier) under `/api/v1/suppliers`.
+- One-to-many purchase order lifecycle under `/api/v1/purchase-orders` (`DRAFT` creation/editing with nested item validation and automatic tax/total calculation, `SUBMITTED` and `CANCELLED` transitions with reason, batch item loading without N+1 queries).
+- 24 new unit/controller/HTTP tests (852 executed, 923 total) and 4 more opt-in PostgreSQL tests (71 total).
+
 ### Added — Phase 11D: nozzle maintenance
 - `V12__nozzle_maintenance.sql`: `nozzle_maintenance_logs` with `MaintenanceType` (`CALIBRATION`, `CLEANING`, `INSPECTION`, `PREVENTIVE`, `REPAIR`, `REPLACEMENT`), one-way `MaintenanceStatus` (`IN_PROGRESS` → `COMPLETED` | `CANCELLED`), `cost NUMERIC(12,2) >= 0`, and partial unique index `nozzle_maintenance_logs_one_open`.
 - Nozzle maintenance lifecycle under `DISPENSER_STATUS` and `DISPENSER_READ`: `POST /nozzles/{id}/maintenance` (takes nozzle out of service; refused on `READING_OPEN` or `MAINTENANCE_ALREADY_OPEN`), `POST /nozzle-maintenance/{id}/complete` (computes `Duration` and returns nozzle to `ACTIVE` by default), and `POST /nozzle-maintenance/{id}/cancel`.

@@ -386,6 +386,18 @@ one-way transitions; at most one `IN_PROGRESS` log per nozzle (partial unique in
 - [x] Maintenance history per nozzle (`GET /nozzles/{id}/maintenance`) and across nozzles (`GET /nozzle-maintenance`) by date range, dispenser, type and status; duration (`Duration`) and cost summaries per nozzle (`GET /nozzles/{id}/maintenance/summary`) and across nozzles (`GET /nozzle-maintenance/summary`)
 - [x] Unit, controller, HTTP and opt-in PostgreSQL tests (constraints, concurrent starts, SQL duration/cost aggregates, reading/nozzle guards)
 
+## Phase 12A acceptance criteria (suppliers & purchase orders)
+
+Refined before starting: `V13` covers suppliers, purchase orders and items (`V14` takes fuel
+purchases in 12B); permissions `SUPPLIER_READ`, `SUPPLIER_MANAGE`, `PURCHASE_READ` and
+`PURCHASE_ORDER_MANAGE` granted to `SUPER_ADMIN`, `ADMIN` and `MANAGER`.
+
+- [x] `V13` suppliers (upper-case code and GSTIN unique among live rows, lower-case email, Indian mobile/GSTIN validation, `ACTIVE`/`INACTIVE` status, soft delete) and `purchase_orders` / `purchase_order_items` (sequence-backed PO numbers when omitted, unique fuel category per order, `taxable + tax = total` checks)
+- [x] One-to-many JDBC persistence (`batchUpdate` inserts, batched `IN (...)` page item loading and `findByIdsIncludingDeleted` supplier lookups without N+1 queries)
+- [x] Exact `BigDecimal` line and header arithmetic (3-decimal litres, 2-decimal prices/tax rates, `HALF_UP` tax rounding, derived order totals)
+- [x] `PurchaseOrderStatus` lifecycle (`DRAFT` editable → `SUBMITTED` | `CANCELLED`, `SUBMITTED` → `CANCELLED` with mandatory reason); deleting a supplier with open orders returns `409 RESOURCE_IN_USE` under the supplier lock
+- [x] Unit, controller, HTTP and opt-in PostgreSQL tests (constraints, concurrent supplier registration, PO-create vs supplier-delete lock serialization)
+
 ## Workflow per task
 
 1. Implement one functionality with its tests.
