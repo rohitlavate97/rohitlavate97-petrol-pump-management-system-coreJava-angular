@@ -1,5 +1,7 @@
 package com.petrolpump.server;
 
+import com.petrolpump.enums.Permission;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -7,6 +9,7 @@ import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
@@ -151,8 +154,40 @@ public final class Router {
          * @throws IllegalStateException    if a route with the same method and shape exists
          */
         public Builder route(HttpMethod method, String template, RequestHandler handler, RouteAccess access) {
-            Route route = new Route(method, PathTemplate.of(template), handler, access);
-            String key = method + " " + route.template().shape();
+            return add(new Route(method, PathTemplate.of(template), handler, access));
+        }
+
+        /**
+         * Registers an authenticated route that also requires {@code permission}; callers without it
+         * get 403 from the authorization middleware.
+         */
+        public Builder route(HttpMethod method, String template, Permission permission, RequestHandler handler) {
+            Objects.requireNonNull(permission, "permission");
+            return add(new Route(method, PathTemplate.of(template), handler, RouteAccess.AUTHENTICATED, permission));
+        }
+
+        public Builder get(String template, Permission permission, RequestHandler handler) {
+            return route(HttpMethod.GET, template, permission, handler);
+        }
+
+        public Builder post(String template, Permission permission, RequestHandler handler) {
+            return route(HttpMethod.POST, template, permission, handler);
+        }
+
+        public Builder put(String template, Permission permission, RequestHandler handler) {
+            return route(HttpMethod.PUT, template, permission, handler);
+        }
+
+        public Builder patch(String template, Permission permission, RequestHandler handler) {
+            return route(HttpMethod.PATCH, template, permission, handler);
+        }
+
+        public Builder delete(String template, Permission permission, RequestHandler handler) {
+            return route(HttpMethod.DELETE, template, permission, handler);
+        }
+
+        private Builder add(Route route) {
+            String key = route.method() + " " + route.template().shape();
             Route existing = byMethodAndShape.putIfAbsent(key, route);
             if (existing != null) {
                 throw new IllegalStateException("Route " + route + " conflicts with already registered " + existing);
