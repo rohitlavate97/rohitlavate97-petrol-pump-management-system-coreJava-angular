@@ -16,6 +16,7 @@ import com.petrolpump.controller.auth.RefreshCookies;
 import com.petrolpump.controller.auth.SessionController;
 import com.petrolpump.controller.fuel.FuelCategoryController;
 import com.petrolpump.controller.health.HealthController;
+import com.petrolpump.controller.tank.FuelTankController;
 import com.petrolpump.controller.user.UserAdminController;
 import com.petrolpump.database.Database;
 import com.petrolpump.database.DatabaseFactory;
@@ -32,6 +33,8 @@ import com.petrolpump.repository.auth.JdbcRefreshTokenRepository;
 import com.petrolpump.repository.fuel.JdbcFuelCategoryRepository;
 import com.petrolpump.repository.fuel.JdbcFuelPriceHistoryRepository;
 import com.petrolpump.repository.jdbc.JdbcTemplate;
+import com.petrolpump.repository.tank.JdbcFuelTankRepository;
+import com.petrolpump.repository.tank.JdbcStockLedgerRepository;
 import com.petrolpump.repository.jdbc.TransactionManager;
 import com.petrolpump.repository.user.JdbcUserRepository;
 import com.petrolpump.repository.user.UserRepository;
@@ -56,6 +59,8 @@ import com.petrolpump.service.auth.SessionService;
 import com.petrolpump.service.fuel.DefaultFuelCategoryService;
 import com.petrolpump.service.fuel.FuelCategoryService;
 import com.petrolpump.service.health.DatabaseHealthIndicator;
+import com.petrolpump.service.tank.DefaultFuelTankService;
+import com.petrolpump.service.tank.FuelTankService;
 import com.petrolpump.service.health.DefaultHealthService;
 import com.petrolpump.service.health.DiskSpaceHealthIndicator;
 import com.petrolpump.service.health.HealthIndicator;
@@ -123,6 +128,7 @@ public final class ApplicationContext implements AutoCloseable {
     private final UserAdminService userAdminService;
     private final AdminBootstrap adminBootstrap;
     private final FuelCategoryService fuelCategoryService;
+    private final FuelTankService fuelTankService;
     private final ScheduledTasks scheduledTasks;
     private final LoginService loginService;
     private final UserProfileService userProfileService;
@@ -188,8 +194,11 @@ public final class ApplicationContext implements AutoCloseable {
                     transactionManager, auditLogger, clock);
 
             this.userAdminService = new DefaultUserAdminService(userRepository, refreshTokens, transactionManager, auditLogger, clock);
-            this.fuelCategoryService = new DefaultFuelCategoryService(new JdbcFuelCategoryRepository(jdbcTemplate, clock),
+            JdbcFuelCategoryRepository fuelCategories = new JdbcFuelCategoryRepository(jdbcTemplate, clock);
+            this.fuelCategoryService = new DefaultFuelCategoryService(fuelCategories,
                     new JdbcFuelPriceHistoryRepository(jdbcTemplate), transactionManager, auditLogger, clock);
+            this.fuelTankService = new DefaultFuelTankService(new JdbcFuelTankRepository(jdbcTemplate, clock),
+                    new JdbcStockLedgerRepository(jdbcTemplate), fuelCategories, transactionManager, auditLogger, clock);
             this.adminBootstrap = new AdminBootstrap(BootstrapAdminConfig.from(properties), userRepository, passwordHasher,
                     passwordPolicy, transactionManager, auditLogger);
 
@@ -206,7 +215,8 @@ public final class ApplicationContext implements AutoCloseable {
                     new SessionController(sessionService, new RefreshCookies(refreshTokenConfig)),
                     new PasswordController(passwordService, new RefreshCookies(refreshTokenConfig)),
                     new UserAdminController(userAdminService),
-                    new FuelCategoryController(fuelCategoryService));
+                    new FuelCategoryController(fuelCategoryService),
+                    new FuelTankController(fuelTankService));
             this.router = buildRouter(controllers);
             this.pipeline = buildPipeline(router, corsConfig, jwtService, jsonCodec, clock);
             this.httpServer = new HttpServerApplication(serverConfig, pipeline);
@@ -352,6 +362,10 @@ public final class ApplicationContext implements AutoCloseable {
 
     public FuelCategoryService fuelCategoryService() {
         return fuelCategoryService;
+    }
+
+    public FuelTankService fuelTankService() {
+        return fuelTankService;
     }
 
     public AdminBootstrap adminBootstrap() {
