@@ -4,6 +4,9 @@ import com.petrolpump.exception.BadRequestException;
 import com.petrolpump.exception.NotImplementedException;
 import com.petrolpump.exception.PayloadTooLargeException;
 import com.petrolpump.exception.UnsupportedMediaTypeException;
+import com.petrolpump.paging.PageRequest;
+import com.petrolpump.paging.Sort;
+import com.petrolpump.paging.SortFields;
 import com.petrolpump.util.JsonCodec;
 import com.petrolpump.util.JsonCodecException;
 import com.petrolpump.validation.Validator;
@@ -14,7 +17,9 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -248,6 +253,49 @@ public final class ServerRequest {
         T value = bodyAs(type);
         validator.validate(value).throwIfInvalid();
         return value;
+    }
+
+    /**
+     * Paging from the query string: {@code ?page=0&size=20&sort=name,asc&sort=createdAt,desc}.
+     *
+     * <ul>
+     *   <li>{@code page}: zero-based, default 0; {@code size}: 1-100, default 20.</li>
+     *   <li>{@code sort}: repeatable, {@code field} or {@code field,asc|desc} (default asc); only
+     *       fields in the resource's {@link SortFields} whitelist; none given means the default.</li>
+     * </ul>
+     *
+     * @throws BadRequestException (400) for any invalid value, naming the parameter
+     */
+    public PageRequest pageRequest(SortFields sortFields) {
+        QueryParameters query = queryParams();
+        int page = query.intValue("page", 0);
+        int size = query.intValue("size", PageRequest.DEFAULT_SIZE);
+        if (page < 0) {
+            throw new BadRequestException("Query parameter 'page' must be >= 0");
+        }
+        if (size < 1 || size > PageRequest.MAX_SIZE) {
+            throw new BadRequestException("Query parameter 'size' must be between 1 and " + PageRequest.MAX_SIZE);
+        }
+        try {
+            List<Sort.Order> orders = new ArrayList<>();
+            for (String value : query.all("sort")) {
+                if (!value.isBlank()) {
+                    orders.add(parseOrder(value));
+                }
+            }
+            return new PageRequest(page, size, sortFields.resolve(orders));
+        } catch (IllegalArgumentException e) {
+            throw new BadRequestException(e.getMessage(), e);
+        }
+    }
+
+    private static Sort.Order parseOrder(String value) {
+        String[] parts = value.split(",", -1);
+        if (parts.length > 2) {
+            throw new IllegalArgumentException("Query parameter 'sort' must be 'field' or 'field,asc|desc' but was '" + value + "'");
+        }
+        Sort.Direction direction = parts.length == 2 ? Sort.Direction.parse(parts[1]) : Sort.Direction.ASC;
+        return new Sort.Order(parts[0].strip(), direction);
     }
 
     private void requireJsonContentType() {
