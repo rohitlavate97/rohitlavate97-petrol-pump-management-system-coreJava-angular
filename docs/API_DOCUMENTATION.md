@@ -308,6 +308,7 @@ M = MANAGER, E = EMPLOYEE, C = CUSTOMER.
     "environment": "DEV",
     "uptimeSeconds": 12,
     "components": [
+      { "name": "database", "status": "UP", "detail": "Connection valid" },
       { "name": "diskSpace", "status": "UP", "detail": "10208 MB free" }
     ]
   },
@@ -315,7 +316,7 @@ M = MANAGER, E = EMPLOYEE, C = CUSTOMER.
 }
 ```
 
-`components` lists every health indicator (Phase 5A: disk space; Phase 6A adds the database);
+`components` lists every health indicator (database since Phase 6A, disk space since 5A);
 `detail` is omitted when an indicator gives none. If any component is DOWN the endpoint answers
 `503 SERVICE_UNAVAILABLE` with the failing component names in `message`, so load balancers and
 Docker health checks take the instance out of rotation. Any other method → `405` with

@@ -176,13 +176,23 @@ Phase 5 was split into 5A and 5B before starting, to keep each delivery reviewab
 
 ## Phase 6A acceptance criteria (PostgreSQL setup)
 
-- [ ] `docker-compose.yml` runs PostgreSQL 16 for development with a named volume and a health check
-- [ ] `DatabaseConfig` (URL, username, password, pool sizes, timeouts) from `db.*` properties / `PPMS_DB_*` env; password never logged
-- [ ] HikariCP `DataSource` created by the `ApplicationContext`, registered with `manage(...)` and closed on shutdown
-- [ ] Flyway migrates on startup; `V1__baseline.sql` creates required extensions and the `updated_at` trigger function
-- [ ] `DatabaseHealthIndicator` (validation query with timeout) added to `/api/v1/health`; DOWN → 503
-- [ ] Startup fails fast with a clear message when the database is unreachable or migrations fail
-- [ ] Integration tests against a real PostgreSQL, opt-in via `PPMS_TEST_DB_URL` and skipped otherwise; unit tests need no database
+- [x] `docker-compose.yml` runs PostgreSQL 16 for development with a named volume and a health check
+- [x] `DatabaseConfig` (URL, username, password, pool sizes, timeouts) from `db.*` properties / `PPMS_DB_*` env; password never logged
+- [x] HikariCP `DataSource` created by the `ApplicationContext`, registered with `manage(...)` and closed on shutdown
+- [x] Flyway migrates on startup; `V1__baseline.sql` creates required extensions (the `updated_at` trigger was dropped by design: timestamps come from the application `Clock`)
+- [x] `DatabaseHealthIndicator` (validation query with timeout) added to `/api/v1/health`; DOWN → 503
+- [x] Startup fails fast with a clear message when the database is unreachable or migrations fail
+- [x] Integration tests against a real PostgreSQL, opt-in via `PPMS_TEST_DB_URL` and skipped otherwise; unit tests need no database
+
+## Phase 6B acceptance criteria (JDBC foundation)
+
+- [ ] `JdbcTemplate`-style helper: query (list/optional/single value), update, insert returning the generated id, batch — all with `PreparedStatement` parameters and try-with-resources
+- [ ] `RowMapper<T>` functional interface; null-safe column helpers for `BigDecimal`, `LocalDate`, `OffsetDateTime`, nullable `Long`
+- [ ] `TransactionManager`: `inTransaction(...)` binds one connection to the current thread (commit on success, rollback on any exception, restore auto-commit, always release), nested calls join the outer transaction, isolation level selectable
+- [ ] SQL errors translated: unique violation → `DuplicateResourceException`, foreign-key violation → conflict, check violation, others → data access exception (SQLState-based)
+- [ ] Paged queries: `LIMIT`/`OFFSET` from `PageRequest` with `ORDER BY` built only from `SortFields` columns, plus `COUNT(*)`
+- [ ] Unit tests with mocked JDBC for every path (commit, rollback, release, translation); integration tests against PostgreSQL (opt-in) including rollback visibility
+- [ ] Executor comparison revisited with real JDBC (platform pool vs virtual threads, pinning check)
 
 ## Workflow per task
 

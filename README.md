@@ -41,16 +41,53 @@ petrol-pump-management-system/
 - JDK 21 (Temurin or similar) — `java -version` must report 21
 - Maven 3.9+
 - Git
-- From Phase 6: PostgreSQL 16 (or Docker)
+- Docker Desktop (or Docker Engine + Compose v2) for PostgreSQL 16 — or a local PostgreSQL 16
 - From Phase 21: Node.js 20+ and Angular CLI
 
 ## Build and run (backend)
 
+### 1. Start PostgreSQL
+
+```bash
+docker compose up -d          # from the repository root; creates databases ppms and ppms_test
+docker compose ps             # wait until ppms-postgres is "healthy"
+```
+
+### 2. Build, test, run
+
+The application needs the database password; there is no default in the code base.
+
+Git Bash / Linux / macOS:
+
 ```bash
 cd backend
-mvn clean test        # compile and run unit tests
-mvn exec:java         # start the application on http://localhost:8080
+mvn clean test                                   # unit tests: no database needed
+PPMS_DB_PASSWORD=ppms_dev_password mvn exec:java # http://localhost:8080
 ```
+
+Windows PowerShell:
+
+```powershell
+cd backend
+mvn clean test
+$env:PPMS_DB_PASSWORD = "ppms_dev_password"
+mvn exec:java
+```
+
+On startup the application connects to PostgreSQL and applies Flyway migrations. If the database
+is unreachable or the password is wrong it stops immediately with a message saying what to check.
+
+### 3. Integration tests against PostgreSQL (optional)
+
+```bash
+PPMS_TEST_DB_URL=jdbc:postgresql://localhost:5432/ppms_test mvn test
+```
+
+```powershell
+$env:PPMS_TEST_DB_URL = "jdbc:postgresql://localhost:5432/ppms_test"; mvn test
+```
+
+Without `PPMS_TEST_DB_URL` these tests are reported as skipped.
 
 Check it is up:
 
@@ -59,7 +96,7 @@ curl http://localhost:8080/api/v1/health
 ```
 
 ```json
-{"success":true,"message":"Service is healthy","data":{"status":"UP","application":"Petrol Pump Management System","version":"0.1.0","environment":"DEV","uptimeSeconds":12},"timestamp":"2026-11-18T10:00:00+05:30"}
+{"success":true,"message":"Service is healthy","data":{"status":"UP","application":"Petrol Pump Management System","version":"0.1.0","environment":"DEV","uptimeSeconds":12,"components":[{"name":"database","status":"UP","detail":"Connection valid"},{"name":"diskSpace","status":"UP","detail":"10208 MB free"}]},"timestamp":"2026-11-18T10:00:00+05:30"}
 ```
 
 Stop with Ctrl+C: the shutdown hook lets in-flight requests finish before exiting.
@@ -95,6 +132,13 @@ Resolution order (later wins): properties file → `PPMS_*` environment variable
 | `server.queue-capacity` | `PPMS_SERVER_QUEUE_CAPACITY` | `100` | Requests queued before back-pressure (platform executor) |
 | `server.backlog` | `PPMS_SERVER_BACKLOG` | `0` | Pending connection queue (0 = OS default) |
 | `server.shutdown-grace-seconds` | `PPMS_SERVER_SHUTDOWN_GRACE_SECONDS` | `5` | Drain time on shutdown |
+| `db.url` | `PPMS_DB_URL` | `jdbc:postgresql://localhost:5432/ppms` | PostgreSQL JDBC URL |
+| `db.username` | `PPMS_DB_USERNAME` | `ppms` | Database user |
+| `db.password` | `PPMS_DB_PASSWORD` | *(none — required)* | Database password |
+| `db.pool.maximum-size` | `PPMS_DB_POOL_MAXIMUM_SIZE` | `10` | Max pooled connections (≤ thread pool size) |
+| `db.pool.minimum-idle` | `PPMS_DB_POOL_MINIMUM_IDLE` | `2` | Idle connections kept open |
+| `db.connection-timeout-ms` | `PPMS_DB_CONNECTION_TIMEOUT_MS` | `5000` | Wait for a free connection (250–60000) |
+| `db.migrate-on-startup` | `PPMS_DB_MIGRATE_ON_STARTUP` | `true` | Apply Flyway migrations at startup |
 | `cors.allowed-origins` | `PPMS_CORS_ALLOWED_ORIGINS` | `http://localhost:4200` | Comma-separated browser origins allowed to call the API |
 | `cors.allow-credentials` | `PPMS_CORS_ALLOW_CREDENTIALS` | `true` | Allow cookies cross-origin (`*` origin then forbidden) |
 | `cors.max-age-seconds` | `PPMS_CORS_MAX_AGE_SECONDS` | `3600` | Preflight cache duration |

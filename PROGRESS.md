@@ -13,8 +13,9 @@ Legend: ✅ done · 🔄 in progress · ⏳ not started
 | 4B Validation | ✅ | 259 tests passing |
 | 5A Application wiring | ✅ | 273 tests in sandbox; Mockito-based tests to be confirmed by `mvn test` |
 | 5B Domain & persistence abstractions | ✅ | 313 tests passing |
-| 6A PostgreSQL setup | ⏳ | Next |
-| 6B – 28 | ⏳ | See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) |
+| 6A PostgreSQL setup | ✅ | 338 unit tests in sandbox + 5 PostgreSQL integration tests (opt-in) |
+| 6B JDBC foundation | ⏳ | Next |
+| 7A – 28 | ⏳ | See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) |
 
 ## Phase 1A — Backend scaffold & configuration ✅
 
@@ -177,3 +178,24 @@ against an API-compatible stand-in there. `mvn clean test` is the authoritative 
 
 Acceptance criteria: all met (see DEVELOPMENT_PLAN.md). Phase 5B is plain Java; every test ran
 for real in the development sandbox.
+
+## Phase 6A — PostgreSQL setup ✅
+
+| Commit | Functionality |
+|--------|---------------|
+| `build(backend): add PostgreSQL driver, HikariCP and Flyway` | `pom.xml` |
+| `chore(docker): add Docker Compose with PostgreSQL 16 for development` | `docker-compose.yml`, test database init script |
+| `feat(config): add DatabaseConfig with masked password` | `DatabaseConfig`, `db.*` properties + 6 tests |
+| `feat(database): add Database handle and HikariCP pool factory` | `Database`, `HikariPools` + 3 tests |
+| `feat(database): add Flyway migrator and baseline migration` | `FlywayMigrator`, `V1__baseline.sql` + 4 tests |
+| `feat(database): open and migrate the database with fail-fast startup` | `DatabaseFactory`, `PostgresDatabaseFactory`, `DatabaseStartupException` + 6 tests |
+| `feat(health): add database health indicator` | `DatabaseHealthIndicator` + 4 tests |
+| `feat(core): open the database in the application context` | Context wiring, `TestDatabases` fixture + 2 tests |
+| `test(database): add opt-in PostgreSQL integration tests` | 5 tests, run with `PPMS_TEST_DB_URL` |
+| `docs(java): add Phase 6A Core Java concepts` | `docs/CORE_JAVA_CONCEPTS.md` |
+| `docs: update README, architecture, database, API docs, plan, progress and changelog for Phase 6A` | This file and related docs |
+
+Verification note: the development sandbox has no PostgreSQL and no access to Maven Central.
+HikariCP/Flyway usage was compile-checked against API-compatible stand-ins; startup sequencing,
+health checks and configuration are unit-tested with mocked JDBC. The PostgreSQL integration
+tests run on a machine with `docker compose up -d` and `PPMS_TEST_DB_URL` set.

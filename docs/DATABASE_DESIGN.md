@@ -486,7 +486,7 @@ unless noted as append-only. "Soft delete" means a nullable `deleted_at` column.
 | Instants | `TIMESTAMPTZ`, stored in UTC |
 | Business dates | `DATE`, interpreted in the station's time zone (configurable, default `Asia/Kolkata`) |
 | Status values | `VARCHAR(30)` + `CHECK (status IN (...))`, mirrored by a Java enum. Chosen over PostgreSQL `ENUM` types because adding a value is a simple migration |
-| Audit columns | `created_at`, `updated_at`; `created_by` where the actor matters |
+| Audit columns | `created_at`, `updated_at` set by the application (`BaseEntity`, injected `Clock`), `created_at` also defaults to `now()`; `created_by` where the actor matters |
 | Soft delete | `deleted_at TIMESTAMPTZ NULL` on master data only (categories, tanks, suppliers, employees, users). Transactions are never deleted — they are cancelled or reversed |
 
 ### Java ↔ PostgreSQL type mapping (JDBC)
@@ -618,7 +618,7 @@ versioned files; **applied migrations are never edited** — corrections are new
 
 | Migration | Phase | Content |
 |-----------|-------|---------|
-| `V1__baseline.sql` | 6A | Extensions (`btree_gist` for leave overlap constraints), `updated_at` trigger function |
+| `V1__baseline.sql` ✔ | 6A | `btree_gist` extension (for leave overlap constraints). The originally planned `updated_at` trigger was dropped: timestamps are set in Java from the injected `Clock`, one source of truth |
 | `V2__identity_and_access.sql` | 7A | users, roles, permissions, junctions, refresh and reset tokens, audit_logs; seeds the five roles (registration needs `CUSTOMER`) |
 | `V3__seed_permissions.sql` | 8 | Permission reference data, role-permission mapping, initial SUPER_ADMIN account |
 | `V4__fuel_categories.sql` | 9 | fuel_categories, fuel_price_history |

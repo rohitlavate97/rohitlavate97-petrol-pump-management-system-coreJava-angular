@@ -5,6 +5,19 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 
 ## [Unreleased]
 
+### Added — Phase 6A: PostgreSQL setup
+- Docker Compose with PostgreSQL 16 (localhost-only, health check, `ppms_test` database for integration tests).
+- PostgreSQL driver, HikariCP 6.2.1 and Flyway 10.21.0.
+- `DatabaseConfig` (`db.*` / `PPMS_DB_*`); password required from the environment and masked in `toString`.
+- HikariCP pool opened at startup and closed last on shutdown; Flyway migrations on startup; `V1__baseline.sql` (btree_gist).
+- Fail-fast startup with actionable `DatabaseStartupException` messages; exit code 1.
+- `DatabaseHealthIndicator`: `/api/v1/health` reports the database and answers 503 when it is down.
+- 25 new unit tests (338 total) and 5 opt-in PostgreSQL integration tests.
+
+### Changed
+- `ApplicationContext` takes a `DatabaseFactory` (PostgreSQL by default).
+- The planned `updated_at` trigger was dropped: timestamps come from the application `Clock`.
+
 ### Added — Phase 5B: domain & persistence abstractions
 - `BaseEntity`: id assigned once, audit timestamps, final id-based `equals` with a class-constant `hashCode`.
 - `paging` package: `Sort`, `PageRequest` (overflow-safe offset), `Page`, `SortFields` (whitelisted API fields → validated SQL columns).

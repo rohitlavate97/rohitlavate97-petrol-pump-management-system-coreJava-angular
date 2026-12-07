@@ -30,7 +30,8 @@ flowchart LR
 - Angular dev server on `http://localhost:4200` with a proxy config forwarding `/api` to
   `http://localhost:8080`.
 - Backend started from IntelliJ or `mvn exec:java`.
-- PostgreSQL in Docker Compose (from Phase 6A).
+- PostgreSQL 16 in Docker Compose (`docker compose up -d`, Phase 6A), bound to localhost only;
+  a second database `ppms_test` serves the opt-in integration tests.
 - The backend still implements CORS middleware (Phase 3B) for tools and direct calls.
 
 ### Backend layers
@@ -358,7 +359,8 @@ The complete layout once all phases are done. Items marked ✔ exist today.
 ```text
 petrol-pump-management-system/
 ├── README.md, DEVELOPMENT_PLAN.md, PROGRESS.md, CHANGELOG.md   ✔
-├── docker-compose.yml                         (6A: PostgreSQL; 27: full stack)
+├── docker-compose.yml                         ✔ (6A: PostgreSQL; 27: full stack)
+├── docker/postgres/init/                      ✔ creates the ppms_test database
 ├── docs/
 │   ├── ARCHITECTURE.md                        ✔
 │   ├── DATABASE_DESIGN.md                     ✔
@@ -376,7 +378,9 @@ petrol-pump-management-system/
 │       │   │   ├── PetrolPumpApplication.java          ✔ entry point
 │       │   │   ├── ApplicationContext.java             ✔ (5A) composition root
 │       │   │   ├── config/       ApplicationProperties ✔, ServerConfig ✔, ApplicationInfo ✔,
-│       │   │   │                 CorsConfig ✔ (3B), DatabaseConfig (6A), SecurityConfig (7B)
+│       │   │   │                 CorsConfig ✔ (3B), DatabaseConfig ✔ (6A), SecurityConfig (7B)
+│       │   │   ├── database/     Database ✔, DatabaseFactory ✔, PostgresDatabaseFactory ✔,
+│       │   │   │                 HikariPools ✔, FlywayMigrator ✔ (6A)
 │       │   │   ├── server/       HttpServerApplication ✔, ServerExecutors ✔, NamedThreadFactory ✔,
 │       │   │   │                 RootHandler ✔ (2); Router ✔, Route ✔, RouteMatch ✔,
 │       │   │   │                 PathTemplate ✔, RequestPath ✔, QueryParameters ✔, HttpMethod ✔,
@@ -412,7 +416,7 @@ petrol-pump-management-system/
 │       │   └── resources/
 │       │       ├── application.properties    ✔
 │       │       ├── logback.xml               ✔
-│       │       └── db/migration/             V1__baseline.sql ... (6A+)
+│       │       └── db/migration/             V1__baseline.sql ✔ ... (one file per module phase)
 │       └── test/
 │           ├── java/com/petrolpump/          unit, HTTP integration, DB integration,
 │           │                                 concurrency tests (mirrors main packages)
