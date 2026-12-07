@@ -164,7 +164,7 @@ keys only.
 | Reflection and annotations | 8 |
 | Records, enums, immutability | 1A, 4A, 10C, 11A, 17 |
 | Multithreading, executors, `CompletableFuture`, locks, atomics | 1A, 2, 10C, 13C, 16B, 19 |
-| Date and Time API | 10C, 11B, 15A, 15B, 16A |
+| Date and Time API | 10C, 11A, 11C, 15A, 15B, 16A |
 | JDBC, transactions, isolation, batching, pooling | 6A, 6B, 10C, 12B, 13A |
 
 ---
@@ -1668,3 +1668,42 @@ that day is `[2026-11-29T18:30Z, 2026-11-30T18:30Z)`. The `Clock` carries the bu
 `Instant` has nanoseconds; PostgreSQL `TIMESTAMPTZ` keeps microseconds and *rounds* the rest, so
 `23:59:59.9999996` would be stored as the next day. Adjustments truncate to microseconds first
 (`truncatedTo(ChronoUnit.MICROS)`), keeping the response identical to the stored row.
+
+## Phase 11A — Dispensers
+
+### Enums with behaviour (fields in the constructor)
+`DispenserStatus` carries two booleans per constant — `canDispense` and `acceptsNewNozzles` — set
+through the enum's constructor. Callers ask `status.canDispense()` instead of writing
+`status == ACTIVE` in five places; adding a state (say `TESTING`) means one new line that must
+answer both questions, and the compiler won't let you forget a constructor argument. (Phase 10C's
+`StockMovementType` showed the other style: constant-specific method bodies, for behaviour that is
+more than a flag.)
+
+**Interview questions**
+1. Can an enum have a constructor? Is it public? *(Yes; always private, implicitly.)*
+2. Fields vs `switch` over the enum vs constant-specific bodies? *(Fields for data; bodies for
+   behaviour that differs; a `switch` keeps logic outside the enum — fine with Java 21's
+   exhaustive `switch` expressions, which fail to compile when a constant is missing.)*
+3. Why `EnumSet` for a set of statuses? *(A bit vector: compact, fast, ordered by declaration.)*
+
+### `LocalDate` end to end
+`installedOn` is a calendar date with no time zone: `LocalDate` in Java, `DATE` in PostgreSQL
+(`setObject`/`getObject(…, LocalDate.class)` — JDBC 4.2), an ISO string in JSON (`"2024-05-01"`,
+Jackson's `JavaTimeModule` with `WRITE_DATES_AS_TIMESTAMPS` off). Using an `Instant` here would
+invent a time and a zone that don't exist. "Not in the future" does need a zone — *whose* today?
+— so the validator takes the application `Clock` (business zone): just after midnight in India
+the 3rd is valid although UTC is still on the 2nd.
+
+### Check-then-act and the unique index
+"Is the code free? Then insert" is a race: two transactions can both see "free". The pre-check
+gives a friendly 409 in the common case; the partial unique index is the real guard, and its
+violation (SQLState 23505, translated to `DataIntegrityViolationException` with the constraint
+name) is mapped to the *same* 409. The PostgreSQL test fires eight concurrent creates of one code
+and requires exactly one winner. Partial indexes (`WHERE deleted_at IS NULL AND serial_number IS
+NOT NULL`) make soft-deleted rows and missing serial numbers not count.
+
+### Test fakes that behave like the database
+The in-memory repository enforces the two "indexes" with private checks, so a test can override
+the public `existsByCode` to simulate the race and still hit the index — a fake whose guard can be
+switched off by the code under test would prove nothing. It also orders `NULL` dates like
+PostgreSQL (last ascending, first descending) with `Comparator.nullsLast`, reversed for DESC.
