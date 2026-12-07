@@ -14,7 +14,7 @@ import java.util.Optional;
  * service test can't pass with duplicates the real schema would reject. (Check-then-act, so not
  * race-proof like the real index - fine for single-threaded service tests.)
  */
-public final class InMemoryUserRepository extends InMemoryRepository<User> implements UserRepository {
+public class InMemoryUserRepository extends InMemoryRepository<User> implements UserRepository {
 
     public InMemoryUserRepository(Clock clock) {
         super("User", User::new, Map.of(
