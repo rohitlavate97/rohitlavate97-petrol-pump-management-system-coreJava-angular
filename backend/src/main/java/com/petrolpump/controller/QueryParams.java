@@ -3,6 +3,7 @@ package com.petrolpump.controller;
 import com.petrolpump.exception.BadRequestException;
 import com.petrolpump.server.ServerRequest;
 
+import java.math.BigDecimal;
 import java.util.Arrays;
 import java.util.Locale;
 import java.util.Optional;
@@ -54,6 +55,17 @@ public final class QueryParams {
             }
             throw new BadRequestException("Query parameter '" + name + "' must be a positive number");
         }).orElse(null);
+    }
+
+    /** A required decimal such as {@code dipMm}; missing or malformed values are a 400. */
+    public static BigDecimal requiredDecimalParam(ServerRequest request, String name) {
+        String value = request.queryParams().first(name)
+                .orElseThrow(() -> new BadRequestException("Query parameter '" + name + "' is required"));
+        try {
+            return new BigDecimal(value.strip());
+        } catch (NumberFormatException e) {
+            throw new BadRequestException("Query parameter '" + name + "' must be a decimal number");
+        }
     }
 
     /** A free-text search term, at most {@value #MAX_TERM_LENGTH} characters. */

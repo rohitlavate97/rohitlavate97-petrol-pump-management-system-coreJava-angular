@@ -17,6 +17,7 @@ import com.petrolpump.controller.auth.SessionController;
 import com.petrolpump.controller.fuel.FuelCategoryController;
 import com.petrolpump.controller.health.HealthController;
 import com.petrolpump.controller.tank.FuelTankController;
+import com.petrolpump.controller.tank.TankCalibrationController;
 import com.petrolpump.controller.user.UserAdminController;
 import com.petrolpump.database.Database;
 import com.petrolpump.database.DatabaseFactory;
@@ -33,9 +34,10 @@ import com.petrolpump.repository.auth.JdbcRefreshTokenRepository;
 import com.petrolpump.repository.fuel.JdbcFuelCategoryRepository;
 import com.petrolpump.repository.fuel.JdbcFuelPriceHistoryRepository;
 import com.petrolpump.repository.jdbc.JdbcTemplate;
+import com.petrolpump.repository.jdbc.TransactionManager;
 import com.petrolpump.repository.tank.JdbcFuelTankRepository;
 import com.petrolpump.repository.tank.JdbcStockLedgerRepository;
-import com.petrolpump.repository.jdbc.TransactionManager;
+import com.petrolpump.repository.tank.JdbcTankCalibrationRepository;
 import com.petrolpump.repository.user.JdbcUserRepository;
 import com.petrolpump.repository.user.UserRepository;
 import com.petrolpump.scheduling.ScheduledTasks;
@@ -47,7 +49,6 @@ import com.petrolpump.server.HttpPipeline;
 import com.petrolpump.server.HttpServerApplication;
 import com.petrolpump.server.Router;
 import com.petrolpump.service.audit.AuditLogger;
-import com.petrolpump.service.bootstrap.AdminBootstrap;
 import com.petrolpump.service.auth.DefaultLoginService;
 import com.petrolpump.service.auth.DefaultRegistrationService;
 import com.petrolpump.service.auth.LoginService;
@@ -56,15 +57,18 @@ import com.petrolpump.service.auth.PasswordService;
 import com.petrolpump.service.auth.RefreshTokenService;
 import com.petrolpump.service.auth.RegistrationService;
 import com.petrolpump.service.auth.SessionService;
+import com.petrolpump.service.bootstrap.AdminBootstrap;
 import com.petrolpump.service.fuel.DefaultFuelCategoryService;
 import com.petrolpump.service.fuel.FuelCategoryService;
 import com.petrolpump.service.health.DatabaseHealthIndicator;
-import com.petrolpump.service.tank.DefaultFuelTankService;
-import com.petrolpump.service.tank.FuelTankService;
 import com.petrolpump.service.health.DefaultHealthService;
 import com.petrolpump.service.health.DiskSpaceHealthIndicator;
 import com.petrolpump.service.health.HealthIndicator;
 import com.petrolpump.service.health.HealthService;
+import com.petrolpump.service.tank.DefaultFuelTankService;
+import com.petrolpump.service.tank.DefaultTankCalibrationService;
+import com.petrolpump.service.tank.FuelTankService;
+import com.petrolpump.service.tank.TankCalibrationService;
 import com.petrolpump.service.user.DefaultUserAdminService;
 import com.petrolpump.service.user.DefaultUserProfileService;
 import com.petrolpump.service.user.UserAdminService;
@@ -129,6 +133,7 @@ public final class ApplicationContext implements AutoCloseable {
     private final AdminBootstrap adminBootstrap;
     private final FuelCategoryService fuelCategoryService;
     private final FuelTankService fuelTankService;
+    private final TankCalibrationService tankCalibrationService;
     private final ScheduledTasks scheduledTasks;
     private final LoginService loginService;
     private final UserProfileService userProfileService;
@@ -197,8 +202,11 @@ public final class ApplicationContext implements AutoCloseable {
             JdbcFuelCategoryRepository fuelCategories = new JdbcFuelCategoryRepository(jdbcTemplate, clock);
             this.fuelCategoryService = new DefaultFuelCategoryService(fuelCategories,
                     new JdbcFuelPriceHistoryRepository(jdbcTemplate), transactionManager, auditLogger, clock);
-            this.fuelTankService = new DefaultFuelTankService(new JdbcFuelTankRepository(jdbcTemplate, clock),
-                    new JdbcStockLedgerRepository(jdbcTemplate), fuelCategories, transactionManager, auditLogger, clock);
+            JdbcFuelTankRepository fuelTanks = new JdbcFuelTankRepository(jdbcTemplate, clock);
+            this.fuelTankService = new DefaultFuelTankService(fuelTanks, new JdbcStockLedgerRepository(jdbcTemplate),
+                    fuelCategories, transactionManager, auditLogger, clock);
+            this.tankCalibrationService = new DefaultTankCalibrationService(fuelTanks,
+                    new JdbcTankCalibrationRepository(jdbcTemplate), transactionManager, auditLogger);
             this.adminBootstrap = new AdminBootstrap(BootstrapAdminConfig.from(properties), userRepository, passwordHasher,
                     passwordPolicy, transactionManager, auditLogger);
 
@@ -216,7 +224,8 @@ public final class ApplicationContext implements AutoCloseable {
                     new PasswordController(passwordService, new RefreshCookies(refreshTokenConfig)),
                     new UserAdminController(userAdminService),
                     new FuelCategoryController(fuelCategoryService),
-                    new FuelTankController(fuelTankService));
+                    new FuelTankController(fuelTankService),
+                    new TankCalibrationController(tankCalibrationService));
             this.router = buildRouter(controllers);
             this.pipeline = buildPipeline(router, corsConfig, jwtService, jsonCodec, clock);
             this.httpServer = new HttpServerApplication(serverConfig, pipeline);
@@ -366,6 +375,10 @@ public final class ApplicationContext implements AutoCloseable {
 
     public FuelTankService fuelTankService() {
         return fuelTankService;
+    }
+
+    public TankCalibrationService tankCalibrationService() {
+        return tankCalibrationService;
     }
 
     public AdminBootstrap adminBootstrap() {

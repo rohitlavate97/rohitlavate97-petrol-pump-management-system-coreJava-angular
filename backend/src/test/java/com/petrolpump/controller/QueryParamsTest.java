@@ -7,6 +7,8 @@ import com.petrolpump.server.ServerRequest;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.math.BigDecimal;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -38,5 +40,14 @@ class QueryParamsTest {
         assertThrows(BadRequestException.class, () -> QueryParams.idParam(get("fuelCategoryId=0"), "fuelCategoryId"));
         assertThrows(BadRequestException.class, () -> QueryParams.idParam(get("fuelCategoryId=abc"), "fuelCategoryId"));
         assertThrows(BadRequestException.class, () -> QueryParams.termParam(get("q=" + "x".repeat(101)), "q"));
+    }
+
+    @Test
+    @DisplayName("required decimals parse exactly; missing or malformed ones are 400")
+    void requiredDecimal() {
+        assertEquals(new BigDecimal("1500.5"), QueryParams.requiredDecimalParam(get("dipMm=1500.5"), "dipMm"));
+        assertEquals("Query parameter 'dipMm' is required",
+                assertThrows(BadRequestException.class, () -> QueryParams.requiredDecimalParam(get("x=1"), "dipMm")).getMessage());
+        assertThrows(BadRequestException.class, () -> QueryParams.requiredDecimalParam(get("dipMm=12mm"), "dipMm"));
     }
 }
