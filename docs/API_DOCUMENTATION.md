@@ -153,3 +153,247 @@ Paged `data`:
 | Instant | ISO-8601 with offset | `"2026-11-16T10:00:00+05:30"` |
 | Enum | Upper snake case string | `"UPI"`, `"PENDING"` |
 | Field names | camelCase | `pricePerLitre` |
+
+## 2. Roles and access
+
+| Role | Scope |
+|------|-------|
+| `SUPER_ADMIN` | Everything, including user/role administration and system settings |
+| `ADMIN` | All business modules, user management except super admins |
+| `MANAGER` | Day-to-day operations: inventory, purchases, sales, attendance, leave approvals, complaints, expenses, reports |
+| `EMPLOYEE` | Record sales and meter readings, own attendance, own leave, own profile |
+| `CUSTOMER` | Own profile, feedback, complaints |
+
+Authorization is permission-based (`FUEL_CATEGORY_WRITE`, `SALE_CANCEL`, ...); roles are
+bundles of permissions (Phase 8). The "Access" column below lists the roles that hold the
+required permission by default. **Own** means the user can only act on their own records.
+
+## 3. Endpoint catalogue
+
+All paths are relative to `/api/v1`. Abbreviations: SA = SUPER_ADMIN, A = ADMIN,
+M = MANAGER, E = EMPLOYEE, C = CUSTOMER.
+
+### System — Phase 2
+
+| Method | Path | Description | Access |
+|--------|------|-------------|--------|
+| GET | `/health` | Liveness and version | Public |
+
+### Authentication — Phases 7A–7C
+
+| Method | Path | Description | Access |
+|--------|------|-------------|--------|
+| POST | `/auth/register` | Customer self-registration | Public |
+| POST | `/auth/login` | Issue access token + refresh cookie | Public |
+| POST | `/auth/refresh` | Rotate refresh token, new access token | Public (cookie) |
+| POST | `/auth/logout` | Revoke refresh token | Any authenticated |
+| GET | `/auth/me` | Current user, roles, permissions | Any authenticated |
+| POST | `/auth/password/change` | Change own password | Any authenticated |
+| POST | `/auth/password/forgot` | Start reset; always returns 200 | Public |
+| POST | `/auth/password/reset` | Complete reset with one-time token | Public |
+
+### Users and roles — Phase 8
+
+| Method | Path | Description | Access |
+|--------|------|-------------|--------|
+| GET | `/users` | List users (filter by role, status) | SA, A |
+| POST | `/users` | Create staff user | SA, A |
+| GET | `/users/{id}` | User details | SA, A |
+| PATCH | `/users/{id}/status` | Activate, lock, disable | SA, A |
+| PUT | `/users/{id}/roles` | Replace role assignments | SA |
+| GET | `/roles` | Roles with permissions | SA, A |
+| GET | `/permissions` | All permissions | SA |
+
+### Fuel categories — Phase 9
+
+| Method | Path | Description | Access |
+|--------|------|-------------|--------|
+| GET | `/fuel-categories` | List (filter `active`, `q`) | SA, A, M, E |
+| POST | `/fuel-categories` | Create | SA, A |
+| GET | `/fuel-categories/{id}` | Details | SA, A, M, E |
+| PUT | `/fuel-categories/{id}` | Update name, code, description | SA, A |
+| PATCH | `/fuel-categories/{id}/status` | Activate / deactivate | SA, A |
+| PATCH | `/fuel-categories/{id}/price` | Change price (writes price history) | SA, A |
+| GET | `/fuel-categories/{id}/price-history` | Price changes | SA, A, M |
+| DELETE | `/fuel-categories/{id}` | Soft delete if no tanks/sales reference it | SA, A |
+
+### Fuel tanks and stock — Phases 10A–10B
+
+| Method | Path | Description | Access |
+|--------|------|-------------|--------|
+| GET | `/fuel-tanks` | List with current stock | SA, A, M |
+| POST | `/fuel-tanks` | Create with opening stock | SA, A |
+| GET | `/fuel-tanks/{id}` | Details | SA, A, M |
+| PUT | `/fuel-tanks/{id}` | Update capacity, threshold | SA, A |
+| DELETE | `/fuel-tanks/{id}` | Soft delete if empty and unused | SA, A |
+| GET / PUT | `/fuel-tanks/{id}/calibration` | Read / replace calibration chart | SA, A, M |
+| POST | `/fuel-tanks/{id}/adjustments` | Stock adjustment with reason | SA, A, M |
+| GET | `/fuel-tanks/{id}/stock-movements` | Ledger (paged, date range) | SA, A, M |
+| GET | `/fuel-tanks/low-stock` | Tanks below threshold | SA, A, M |
+
+### Dispensers, nozzles and meter readings — Phases 11A–11B
+
+| Method | Path | Description | Access |
+|--------|------|-------------|--------|
+| GET / POST | `/dispensers` | List / create | SA, A, M (read), SA, A (create) |
+| GET / PUT / DELETE | `/dispensers/{id}` | Details / update / soft delete | SA, A |
+| GET / POST | `/dispensers/{id}/nozzles` | List / add nozzle linked to a tank | SA, A, M |
+| PUT | `/nozzles/{id}` | Update nozzle (tank link, number) | SA, A |
+| PATCH | `/nozzles/{id}/status` | Active / inactive / maintenance | SA, A, M |
+| POST | `/nozzles/{id}/meter-readings` | Record opening/closing reading | SA, A, M, E |
+| GET | `/nozzles/{id}/meter-readings` | Reading history | SA, A, M |
+| GET | `/meter-readings/discrepancies` | Readings vs recorded sales mismatches | SA, A, M |
+| GET / POST | `/nozzles/{id}/maintenance` | Maintenance records | SA, A, M |
+
+### Suppliers and purchases — Phases 12A–12B
+
+| Method | Path | Description | Access |
+|--------|------|-------------|--------|
+| GET / POST | `/suppliers` | List / register | SA, A, M |
+| GET / PUT / DELETE | `/suppliers/{id}` | Details / update / soft delete | SA, A, M |
+| GET / POST | `/purchase-orders` | List / create | SA, A, M |
+| GET | `/purchase-orders/{id}` | Details with items | SA, A, M |
+| PATCH | `/purchase-orders/{id}/status` | Submit / cancel | SA, A, M |
+| GET / POST | `/fuel-purchases` | List / receive delivery into a tank (adds stock) | SA, A, M |
+| GET | `/fuel-purchases/{id}` | Invoice details | SA, A, M |
+| PATCH | `/fuel-purchases/{id}/payment-status` | Update supplier payment status | SA, A |
+
+### Sales and payments — Phases 13A–13C
+
+| Method | Path | Description | Access |
+|--------|------|-------------|--------|
+| POST | `/sales` | Record sale with items and payments (`Idempotency-Key`) | SA, A, M, E |
+| GET | `/sales` | Sales history (paged, filters) | SA, A, M; E own |
+| GET | `/sales/{id}` | Sale details | SA, A, M; E own |
+| GET | `/sales/{id}/receipt` | Printable receipt | SA, A, M, E |
+| POST | `/sales/{id}/cancel` | Cancel with reason (reverses stock, audited) | SA, A, M |
+| GET | `/sales/daily-summary?date=` | Totals by fuel and payment method | SA, A, M |
+
+### Employees — Phase 14
+
+| Method | Path | Description | Access |
+|--------|------|-------------|--------|
+| GET / POST | `/employees` | Search (`q`, `designation`, `status`) / add | SA, A, M |
+| GET / PUT | `/employees/{id}` | Profile / update | SA, A, M; E own (read) |
+| PATCH | `/employees/{id}/status` | Employment status | SA, A |
+| GET | `/employees/{id}/history` | Change history | SA, A |
+
+### Attendance and shifts — Phases 15A–15B
+
+| Method | Path | Description | Access |
+|--------|------|-------------|--------|
+| GET / POST | `/shifts` | List / create shifts | SA, A, M |
+| PUT / DELETE | `/shifts/{id}` | Update / delete | SA, A |
+| POST | `/attendance/check-in` | Check in for current shift | E (own), M |
+| POST | `/attendance/check-out` | Check out | E (own), M |
+| GET | `/attendance?date=` | Daily attendance board | SA, A, M |
+| GET | `/attendance/me?month=` | Own monthly attendance | E |
+| GET | `/attendance/employees/{id}?month=` | Monthly attendance of an employee | SA, A, M |
+
+### Leave — Phases 16A–16B
+
+| Method | Path | Description | Access |
+|--------|------|-------------|--------|
+| GET / POST | `/leave-types` | List / create | SA, A, M (read), SA, A (create) |
+| PUT | `/leave-types/{id}` | Update | SA, A |
+| GET | `/leave-balances/me` | Own balances | E |
+| GET | `/employees/{id}/leave-balances` | Balances of an employee | SA, A, M |
+| POST | `/leave-requests` | Apply (overlap and balance checks) | E |
+| GET | `/leave-requests` | All requests (`status=PENDING` for queue) | SA, A, M |
+| GET | `/leave-requests/me` | Own requests | E |
+| POST | `/leave-requests/{id}/approve` | Approve | SA, A, M |
+| POST | `/leave-requests/{id}/reject` | Reject with comment | SA, A, M |
+| POST | `/leave-requests/{id}/cancel` | Cancel own pending request | E own |
+| GET | `/leave-calendar?month=` | Approved leaves calendar | SA, A, M |
+| GET | `/notifications/me` | Own notifications | Any authenticated |
+| PATCH | `/notifications/{id}/read` | Mark as read | Own |
+
+### Feedback and complaints — Phase 17
+
+| Method | Path | Description | Access |
+|--------|------|-------------|--------|
+| POST | `/feedback` | Submit rating and comments | C, E |
+| GET | `/feedback` | List feedback | SA, A, M |
+| GET | `/feedback/analytics` | Average rating, distribution, trend | SA, A, M |
+| GET / POST | `/complaint-categories` | List / create | Any (read), SA, A (create) |
+| POST | `/complaints` | Register complaint | C, E |
+| GET | `/complaints` | List (`status`, `category`, `assignedTo`) | SA, A, M; C own |
+| GET | `/complaints/{id}` | Details | SA, A, M; C own |
+| PATCH | `/complaints/{id}/assign` | Assign to employee | SA, A, M |
+| PATCH | `/complaints/{id}/status` | Move through workflow | SA, A, M |
+| POST | `/complaints/{id}/responses` | Admin response | SA, A, M |
+
+### Expenses — Phase 18
+
+| Method | Path | Description | Access |
+|--------|------|-------------|--------|
+| GET / POST | `/expense-categories` | List / create | SA, A, M |
+| GET / POST | `/expenses` | List / record expense | SA, A, M |
+| GET / PUT / DELETE | `/expenses/{id}` | Details / update / delete while pending | SA, A, M |
+| POST | `/expenses/{id}/approve` | Approve | SA, A |
+| POST | `/expenses/{id}/reject` | Reject | SA, A |
+| GET | `/expenses/monthly-summary?month=` | Totals by category | SA, A, M |
+
+### Dashboard — Phase 19
+
+| Method | Path | Description | Access |
+|--------|------|-------------|--------|
+| GET | `/dashboard/summary?from=&to=` | KPIs: sales today/month, revenue, employees present/absent, pending leaves and complaints, low stock | SA, A, M |
+| GET | `/dashboard/sales-trend?from=&to=&granularity=` | Revenue series for charts | SA, A, M |
+| GET | `/dashboard/fuel-wise-sales?from=&to=` | Litres and revenue per fuel | SA, A, M |
+| GET | `/dashboard/recent-transactions` | Latest sales | SA, A, M |
+| GET | `/dashboard/me` | Employee's own dashboard | E |
+
+### Reports and exports — Phases 20A–20B
+
+Every report accepts `from`, `to` and `format=json|csv|xlsx` (default `json`).
+CSV/XLSX responses are file downloads with `Content-Disposition: attachment`.
+
+| Method | Path | Description | Access |
+|--------|------|-------------|--------|
+| GET | `/reports/sales?period=DAILY\|WEEKLY\|MONTHLY\|ANNUAL` | Sales report | SA, A, M |
+| GET | `/reports/fuel-wise-sales` | Fuel-wise sales | SA, A, M |
+| GET | `/reports/revenue` | Revenue by payment method and period | SA, A |
+| GET | `/reports/purchases` | Purchase report | SA, A, M |
+| GET | `/reports/inventory` | Stock positions and ledger reconciliation | SA, A, M |
+| GET | `/reports/attendance` | Attendance report | SA, A, M |
+| GET | `/reports/expenses` | Expense report | SA, A |
+| GET | `/reports/profit-and-loss` | Revenue − purchase cost − expenses | SA, A |
+
+## 4. Example: create a fuel category (Phase 9)
+
+`POST /api/v1/fuel-categories` — requires `FUEL_CATEGORY_WRITE` (SA, A).
+
+Request:
+
+```json
+{
+  "name": "Petrol",
+  "code": "PETROL",
+  "pricePerLitre": 105.50,
+  "description": "Regular petrol"
+}
+```
+
+`201 Created`, `Location: /api/v1/fuel-categories/1`:
+
+```json
+{
+  "success": true,
+  "message": "Fuel category created successfully",
+  "data": {
+    "id": 1,
+    "name": "Petrol",
+    "code": "PETROL",
+    "description": "Regular petrol",
+    "pricePerLitre": 105.50,
+    "active": true,
+    "createdAt": "2026-11-16T10:00:00+05:30"
+  },
+  "timestamp": "2026-11-16T10:00:00+05:30"
+}
+```
+
+Possible errors: `401` (no token), `403` (not SA/A), `409 DUPLICATE_RESOURCE` (code or name
+exists), `422 VALIDATION_FAILED` (blank name, code not matching `^[A-Z0-9_]{2,20}$`,
+price ≤ 0 or more than 2 decimal places).
