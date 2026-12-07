@@ -1,0 +1,98 @@
+# Development Plan
+
+The master prompt defines 28 phases. Large phases are split into sub-phases
+(for example 7A / 7B / 7C) so every delivery is small enough to review, run and
+commit with confidence. Original phase numbers are kept so the plan stays traceable
+to the master prompt. **Each sub-phase is delivered as one zip and must pass its
+acceptance criteria before the next one starts.** Sizes are re-checked before each
+phase starts; a phase may be split further if it turns out bigger than expected.
+
+## Roadmap
+
+| # | Sub-phase | Scope | Key Core Java topics |
+|---|-----------|-------|----------------------|
+| 1A | Backend scaffold & configuration | Maven project, package layout, logging, layered config, bootstrap | Records, enums, immutability, Optional, try-with-resources, shutdown hooks, AtomicBoolean |
+| 1B | Architecture & design docs | System architecture, request lifecycle, ER diagram, API conventions | Design reasoning, normalization |
+| 2 | Core Java HTTP server | `HttpServer` bootstrap, thread pool executor, health endpoint, graceful shutdown | `ExecutorService`, `ThreadPoolExecutor`, Java NIO/IO streams |
+| 3A | Routing | Router, route definitions, path/query parameters, HTTP methods | Collections, functional interfaces, regex, generics |
+| 3B | Middleware & error handling | Middleware chain, CORS, request logging, centralized exception handling, status codes | Chain of responsibility, custom exceptions, polymorphism |
+| 4A | JSON & DTOs | Jackson integration, request/response DTOs, generic `ApiResponse` envelope | Records, generics, wildcards |
+| 4B | Validation | Reusable validators, field errors, 400/422 responses | `Predicate`, `Function`, streams, collectors |
+| 5 | OOP backend architecture | Manual DI container, base entity/service/repository abstractions, mappers | SOLID, interfaces vs abstract classes, composition |
+| 6A | PostgreSQL setup | Docker Compose PostgreSQL, HikariCP pool, Flyway baseline migration, `DatabaseConfig` | Connection pooling, JDBC drivers |
+| 6B | JDBC foundation | JDBC template, row mappers, transaction manager, pagination/sorting helpers | `PreparedStatement`, `ResultSet`, commit/rollback, isolation levels, batch |
+| 7A | Users & passwords | Users/roles schema, registration, BCrypt hashing | Immutable value objects, `char[]` handling |
+| 7B | Login & JWT | Login, access tokens, `JwtService`, authentication middleware | Instant/Duration, security principal |
+| 7C | Token lifecycle | Refresh tokens, logout/revocation, password change and reset | `ConcurrentHashMap`, scheduled cleanup |
+| 8 | Role-based authorization | Permissions, role-permission mapping, authorization middleware, route-level rules | `EnumSet`, annotations, reflection |
+| 9 | Fuel categories | CRUD, activation, soft delete, price history | `BigDecimal`, `Comparator` |
+| 10A | Fuel tanks | Tank CRUD, capacity, thresholds, calibration info | Validation, `TreeMap` (calibration charts) |
+| 10B | Stock movements | Stock ledger, adjustments, low-stock alerts | Transactions, `PriorityQueue` |
+| 11A | Dispensers & nozzles | Dispenser/nozzle CRUD, nozzle-tank association, status | Associations, enums with behavior |
+| 11B | Meter readings | Opening/closing readings, dispensed quantity, discrepancies, maintenance | `BigDecimal` arithmetic, Date/Time API |
+| 12A | Suppliers & purchase orders | Supplier registration, POs and items | One-to-many persistence |
+| 12B | Fuel purchases | Invoices, tax, receiving into tanks, payment status | Multi-table transactions |
+| 13A | Sales recording | Price at transaction time, transactional stock deduction with row locking | `SELECT ... FOR UPDATE`, rollback |
+| 13B | Payments & receipts | Cash/UPI/card, split payments, receipt generation | Polymorphism (payment strategies), `StringBuilder` |
+| 13C | Cancellation & concurrency | Cancellation with audit trail, idempotency, concurrent sale tests | `CompletableFuture`, `CountDownLatch`, race conditions |
+| 14 | Employees | Profile, contact, designation, salary, status, search, history | Streams, grouping, search filters |
+| 15A | Shifts & check-in/out | Shifts, check-in, check-out | `LocalTime`, `ZonedDateTime` |
+| 15B | Attendance rules & reports | Late/early detection, daily and monthly attendance | `Duration`, `Period`, collectors |
+| 16A | Leave application | Leave types, balances, apply, overlap checks | `LocalDate` ranges |
+| 16B | Leave workflow | Approve/reject, calendar, pending queue, notifications | Producer-consumer, `BlockingQueue` |
+| 17 | Feedback & complaints | Ratings, complaint categories, assignment, resolution tracking | State transitions with enums |
+| 18 | Expenses | Categories, records, approval, monthly totals | Grouping/partitioning |
+| 19 | Dashboard & analytics | KPIs, fuel-wise sales, inventory, attendance, charts data | Parallel queries with `CompletableFuture` |
+| 20A | Reports | Daily/weekly/monthly/annual, revenue, purchase, inventory, P&L | Aggregation SQL, streams |
+| 20B | Exports | CSV and Excel export | Java I/O, NIO, streaming writes |
+| 21 | Angular foundation | Workspace, Material + Tailwind, theming, core/shared structure | — |
+| 22 | Angular auth & layouts | Login, token interceptor, guards, role-based layouts | — |
+| 23A | Inventory screens | Fuel categories, tanks, dispensers & nozzles | — |
+| 23B | Commercial screens | Suppliers, purchases, sales, payments | — |
+| 23C | Workforce screens | Employees, attendance, leaves | — |
+| 23D | Service & finance screens | Feedback, complaints, expenses, reports, dashboard | — |
+| 24 | API integration polish | Error handling, loading/empty states, pagination, notifications | — |
+| 25A | Backend test hardening | HTTP integration, DB integration, auth and concurrency tests | — |
+| 25B | Frontend tests | Component, service, form, routing, auth tests | — |
+| 26 | Security & optimization | Rate limiting, audit logging, security headers, indexing review | — |
+| 27 | Docker & deployment | Dockerfiles, Compose, Nginx reverse proxy | — |
+| 28 | Docs & final verification | API docs completion, Postman collection, deployment guide | — |
+
+## Maven dependencies
+
+Added to `pom.xml` only in the phase that first needs them; versions are centralized
+as properties from day one.
+
+| Dependency | Phase | Purpose |
+|------------|-------|---------|
+| `slf4j-api` | 1A | Logging facade; application code depends only on this API |
+| `logback-classic` | 1A | Logging implementation (console + rolling file) |
+| `junit-jupiter` (via `junit-bom`) | 1A | Unit and integration testing |
+| `jackson-databind` + `jackson-datatype-jsr310` | 4A | JSON (de)serialization, Java Time support |
+| `mockito-core` / `mockito-junit-jupiter` | 5 | Mocking collaborators in service tests |
+| `postgresql` | 6A | JDBC driver |
+| `HikariCP` | 6A | JDBC connection pooling |
+| `flyway-core` + `flyway-database-postgresql` | 6A | Versioned schema migrations |
+| `jjwt-api` / `jjwt-impl` / `jjwt-jackson` | 7B | Signing and verifying JWTs (no hand-rolled crypto) |
+| `jbcrypt` | 7A | BCrypt password hashing |
+
+Explicitly excluded: Spring (any module), Hibernate/JPA, Lombok.
+
+## Phase 1A acceptance criteria
+
+- [x] `mvn clean test` compiles with Java 21 and all tests pass
+- [x] `mvn exec:java` starts, logs application name, version, environment and server config, and exits cleanly
+- [x] Configuration resolves file → `PPMS_*` environment variable → `-D` system property
+- [x] Invalid configuration (e.g. `PPMS_SERVER_PORT=99999`) aborts startup with a clear message and exit code 1
+- [x] Logs go to console and `logs/ppms.log`; tests write no log files
+- [x] No Spring, Lombok or ORM dependencies
+- [x] Package layout matches the architecture, each package documented
+- [x] Every commit is a single functionality authored by the placeholder identity
+
+## Workflow per task
+
+1. Implement one functionality with its tests.
+2. Verify compilation and run tests.
+3. Review the diff.
+4. Commit with a Conventional Commit message.
+5. Update `PROGRESS.md` and `CHANGELOG.md` at the end of the sub-phase.
