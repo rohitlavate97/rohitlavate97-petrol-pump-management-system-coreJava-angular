@@ -46,5 +46,15 @@ public enum Permission {
     /** View meter readings and shifts (Phase 11C, V11). */
     METER_READING_READ,
     /** Correct meter readings and review discrepancies (Phase 11C, V11). */
-    METER_READING_REVIEW
+    METER_READING_REVIEW,
+
+    // ---- Suppliers and purchase orders (Phase 12A, V13)
+    /** View fuel suppliers. */
+    SUPPLIER_READ,
+    /** Register, update, change status and delete fuel suppliers. */
+    SUPPLIER_MANAGE,
+    /** View purchase orders and fuel deliveries. */
+    PURCHASE_READ,
+    /** Create, edit, submit and cancel purchase orders. */
+    PURCHASE_ORDER_MANAGE
 }
