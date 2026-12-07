@@ -117,8 +117,8 @@ public final class JdbcDispenserRepository implements DispenserRepository {
 
     @Override
     public boolean isInUse(long id) {
-        // Phase 11B: live nozzles fitted to the dispenser.
-        return false;
+        // Served by the unique index fuel_nozzles_number_key (dispenser_id first).
+        return jdbc.queryForLong("SELECT count(*) FROM fuel_nozzles WHERE dispenser_id = ? AND deleted_at IS NULL", id) > 0;
     }
 
     @Override

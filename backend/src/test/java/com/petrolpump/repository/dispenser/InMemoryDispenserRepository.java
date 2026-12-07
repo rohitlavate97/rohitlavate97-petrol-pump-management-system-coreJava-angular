@@ -11,10 +11,14 @@ import java.time.Clock;
 import java.util.Comparator;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.function.LongPredicate;
 
 /** Test fake with the schema's two partial unique indexes (code; serial number when present). */
 public class InMemoryDispenserRepository extends InMemoryRepository<Dispenser> implements DispenserRepository {
+
+    private LongPredicate inUse = id -> false;
 
     public InMemoryDispenserRepository(Clock clock) {
         super("Dispenser", Dispenser::new, Map.of(
@@ -80,6 +84,12 @@ public class InMemoryDispenserRepository extends InMemoryRepository<Dispenser> i
 
     @Override
     public boolean isInUse(long id) {
-        return false;
+        return inUse.test(id);
+    }
+
+    /** Stands in for the nozzle query, e.g. {@code id -> nozzles.findAll().stream().anyMatch(...)}. */
+    public InMemoryDispenserRepository inUseWhen(LongPredicate check) {
+        this.inUse = Objects.requireNonNull(check, "check");
+        return this;
     }
 }

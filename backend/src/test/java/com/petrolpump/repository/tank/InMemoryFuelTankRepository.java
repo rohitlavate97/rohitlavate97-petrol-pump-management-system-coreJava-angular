@@ -11,10 +11,14 @@ import java.time.Clock;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.function.LongPredicate;
 
 /** Test fake with the unique tank number and the stock/capacity CHECK constraints of the schema. */
 public class InMemoryFuelTankRepository extends InMemoryRepository<FuelTank> implements FuelTankRepository {
+
+    private LongPredicate inUse = id -> false;
 
     public InMemoryFuelTankRepository(Clock clock) {
         super("FuelTank", FuelTank::new, Map.of(
@@ -59,6 +63,12 @@ public class InMemoryFuelTankRepository extends InMemoryRepository<FuelTank> imp
 
     @Override
     public boolean isInUse(long id) {
-        return false;
+        return inUse.test(id);
+    }
+
+    /** Stands in for the nozzle query, e.g. {@code id -> nozzles.findAll().stream().anyMatch(...)}. */
+    public InMemoryFuelTankRepository inUseWhen(LongPredicate check) {
+        this.inUse = Objects.requireNonNull(check, "check");
+        return this;
     }
 }

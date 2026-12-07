@@ -22,6 +22,6 @@ public interface DispenserRepository extends CrudRepository<Dispenser, Long> {
     /** {@code false} for a {@code null} serial number: many dispensers may have none on record. */
     boolean existsBySerialNumber(String serialNumber, Long excludingId);
 
-    /** Whether live nozzles are fitted (Phase 11B adds the check); blocks deletion. */
+    /** Whether live nozzles are fitted (since Phase 11B); blocks deletion. */
     boolean isInUse(long id);
 }

@@ -107,6 +107,11 @@ public final class DefaultFuelTankService implements FuelTankService {
             Map<String, Object> before = snapshot(tank);
             if (request.fuelCategoryId() != tank.fuelCategoryId()) {
                 requireActiveCategory(request.fuelCategoryId());
+                if (tanks.isInUse(id)) {
+                    // Its nozzles would start selling the new fuel under the old label.
+                    throw new BusinessRuleException("RESOURCE_IN_USE", "Tank " + tank.tankNumber()
+                            + " feeds nozzles; move or remove them before changing its fuel");
+                }
                 if (!tank.isEmpty()) {
                     throw new BusinessRuleException("TANK_NOT_EMPTY", "Only an empty tank can change its fuel; it holds "
                             + tank.currentStockLitres() + " L");

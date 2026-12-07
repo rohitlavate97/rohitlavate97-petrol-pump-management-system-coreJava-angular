@@ -3,6 +3,7 @@ package com.petrolpump.service.dispenser;
 import com.petrolpump.dto.dispenser.DispenserRequests;
 import com.petrolpump.dto.dispenser.DispenserResponse;
 import com.petrolpump.entity.Dispenser;
+import com.petrolpump.entity.FuelNozzle;
 import com.petrolpump.enums.DispenserStatus;
 import com.petrolpump.enums.RoleCode;
 import com.petrolpump.exception.BusinessRuleException;
@@ -13,6 +14,7 @@ import com.petrolpump.paging.PageRequest;
 import com.petrolpump.paging.Sort;
 import com.petrolpump.repository.dispenser.InMemoryDispenserRepository;
 import com.petrolpump.repository.jdbc.TransactionOperations;
+import com.petrolpump.repository.nozzle.InMemoryFuelNozzleRepository;
 import com.petrolpump.security.AuthenticatedUser;
 import com.petrolpump.service.RequestMetadata;
 import com.petrolpump.service.audit.AuditEvent;
@@ -169,7 +171,7 @@ class DefaultDispenserServiceTest {
     }
 
     @Test
-    @DisplayName("delete: soft, audited, then invisible and the code is free; a dispenser with nozzles is RESOURCE_IN_USE")
+    @DisplayName("delete: soft, audited, then invisible and the code is free; a dispenser with live nozzles is RESOURCE_IN_USE")
     void delete() {
         long id = create("D1", "TK-1").id();
 
@@ -179,17 +181,15 @@ class DefaultDispenserServiceTest {
         assertEquals("DISPENSER_DELETED", audit.events().get(1).action());
         create("D1", "TK-1");
 
-        InMemoryDispenserRepository withNozzles = new InMemoryDispenserRepository(Clock.fixed(NOW, ZoneOffset.UTC)) {
-            @Override
-            public boolean isInUse(long dispenserId) {
-                return true;
-            }
-        };
-        long fitted = withNozzles.save(new Dispenser("D9", "Fitted", null, null, null)).id();
-        DefaultDispenserService guarded = new DefaultDispenserService(withNozzles, TransactionOperations.passThrough(), audit);
-        BusinessRuleException e = assertThrows(BusinessRuleException.class, () -> guarded.delete(ADMIN, fitted, METADATA));
+        InMemoryFuelNozzleRepository nozzles = new InMemoryFuelNozzleRepository(Clock.fixed(NOW, ZoneOffset.UTC));
+        dispensers.inUseWhen(dispenserId -> !nozzles.findByDispenser(dispenserId).isEmpty());
+        long fitted = create("D9", null).id();
+        FuelNozzle nozzle = nozzles.save(new FuelNozzle(fitted, 1, 5, null));
+        BusinessRuleException e = assertThrows(BusinessRuleException.class, () -> service.delete(ADMIN, fitted, METADATA));
         assertEquals("RESOURCE_IN_USE", e.errorCode());
-        assertTrue(withNozzles.existsById(fitted));
+        assertTrue(dispensers.existsById(fitted));
+        nozzles.deleteById(nozzle.id());
+        service.delete(ADMIN, fitted, METADATA);
     }
 
     @Test

@@ -3,6 +3,7 @@ package com.petrolpump.service.tank;
 import com.petrolpump.dto.tank.FuelTankRequests;
 import com.petrolpump.dto.tank.FuelTankResponse;
 import com.petrolpump.entity.FuelCategory;
+import com.petrolpump.entity.FuelNozzle;
 import com.petrolpump.entity.StockMovement;
 import com.petrolpump.enums.RoleCode;
 import com.petrolpump.enums.StockMovementType;
@@ -15,6 +16,7 @@ import com.petrolpump.paging.PageRequest;
 import com.petrolpump.paging.Sort;
 import com.petrolpump.repository.fuel.InMemoryFuelCategoryRepository;
 import com.petrolpump.repository.jdbc.TransactionOperations;
+import com.petrolpump.repository.nozzle.InMemoryFuelNozzleRepository;
 import com.petrolpump.repository.tank.InMemoryFuelTankRepository;
 import com.petrolpump.repository.tank.InMemoryStockLedgerRepository;
 import com.petrolpump.security.AuthenticatedUser;
@@ -177,6 +179,28 @@ class DefaultFuelTankServiceTest {
         service.delete(ADMIN, empty, METADATA);
 
         assertThrows(ResourceNotFoundException.class, () -> service.get(empty));
+    }
+
+    @Test
+    @DisplayName("a tank feeding a live nozzle can neither change its fuel nor be deleted (RESOURCE_IN_USE)")
+    void inUseByNozzles() {
+        InMemoryFuelNozzleRepository nozzles = new InMemoryFuelNozzleRepository(Clock.fixed(NOW, ZoneOffset.UTC));
+        tanks.inUseWhen(id -> nozzles.findAll().stream().anyMatch(n -> n.tankId() == id));
+        long id = createT1(null).id();
+        FuelNozzle nozzle = nozzles.save(new FuelNozzle(1, 1, id, null));
+
+        BusinessRuleException fuel = assertThrows(BusinessRuleException.class, () -> service.update(ADMIN, id,
+                new FuelTankRequests.Update("T1", diesel, l("20000"), l("2000")), METADATA));
+        BusinessRuleException delete = assertThrows(BusinessRuleException.class, () -> service.delete(ADMIN, id, METADATA));
+
+        assertEquals("RESOURCE_IN_USE", fuel.errorCode());
+        assertEquals("RESOURCE_IN_USE", delete.errorCode());
+        assertEquals("PETROL", service.get(id).fuelCategoryCode());
+        assertEquals("T1-B", service.update(ADMIN, id, new FuelTankRequests.Update("T1-B", petrol, l("20000"), l("2000")),
+                METADATA).tankNumber(), "other edits stay possible");
+
+        nozzles.deleteById(nozzle.id());
+        service.delete(ADMIN, id, METADATA);
     }
 
     @Test

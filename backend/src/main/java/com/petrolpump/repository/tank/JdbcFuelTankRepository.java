@@ -125,8 +125,8 @@ public final class JdbcFuelTankRepository implements FuelTankRepository {
 
     @Override
     public boolean isInUse(long id) {
-        // Phase 11B: nozzles drawing from the tank.
-        return false;
+        // Served by the partial index fuel_nozzles_tank_idx.
+        return jdbc.queryForLong("SELECT count(*) FROM fuel_nozzles WHERE tank_id = ? AND deleted_at IS NULL", id) > 0;
     }
 
     @Override
