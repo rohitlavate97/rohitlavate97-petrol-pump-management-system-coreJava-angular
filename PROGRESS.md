@@ -17,8 +17,9 @@ Legend: ✅ done · 🔄 in progress · ⏳ not started
 | 6B JDBC foundation | ✅ | 367 unit tests + 9 PostgreSQL integration tests (opt-in) |
 | 6C Transactions & paged queries | ✅ | 388 unit tests + 14 PostgreSQL integration tests (opt-in) |
 | 7A Identity schema & passwords | ✅ | 422 unit tests + 20 PostgreSQL integration tests (opt-in) |
-| 7B Registration | ⏳ | Next |
-| 7C – 28 | ⏳ | See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) |
+| 7B Registration | ✅ | 444 unit tests + 21 PostgreSQL integration tests (opt-in) |
+| 7C Login & JWT | ⏳ | Next |
+| 7D – 28 | ⏳ | See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) |
 
 ## Phase 1A — Backend scaffold & configuration ✅
 
@@ -263,3 +264,21 @@ Verification note: every commit of this phase was checked out and re-tested indi
 (all green). jBCrypt was replaced in the sandbox by an API-compatible stand-in that reproduces
 BCrypt's 72-byte truncation, so the pre-hash tests are meaningful there; real BCrypt and the
 PostgreSQL tests run with `mvn test` on a machine with the dependencies and `PPMS_TEST_DB_URL`.
+
+## Phase 7B — Registration ✅
+
+| Commit | Functionality |
+|--------|---------------|
+| `feat(validation): add whole-object rules reported under a field` | `Validator.objectRule` + 1 test |
+| `feat(auth): add registration request, user response and validator` | DTOs, `UserMapper`, `RegisterRequestValidator` + 6 tests |
+| `refactor(jdbc): extract TransactionOperations interface for services` | `TransactionOperations` + 1 test |
+| `feat(audit): add audit logging to audit_logs` | `AuditEvent`, `AuditLogger`, `JdbcAuditLogger`, `RequestMetadata` + 3 tests |
+| `feat(auth): add registration service` | `DefaultRegistrationService` + 5 tests (race mutation-checked) |
+| `feat(auth): add POST /api/v1/auth/register endpoint` | `AuthController`, `Controller.metadataOf` + 2 tests |
+| `feat(core): wire registration into the application` | Context wiring |
+| `test(auth): add registration end-to-end tests` | 4 HTTP tests + 1 opt-in full-stack PostgreSQL test |
+| `docs(java): add Phase 7B Core Java concepts` | `docs/CORE_JAVA_CONCEPTS.md` |
+| `docs: update API docs, architecture, plan, progress and changelog for Phase 7B` | This file and related docs |
+
+Acceptance criteria: all met. The full-stack registration test against PostgreSQL runs with
+`PPMS_TEST_DB_URL`.

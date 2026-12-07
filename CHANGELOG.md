@@ -5,6 +5,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 
 ## [Unreleased]
 
+### Added — Phase 7B: registration
+- `POST /api/v1/auth/register`: CUSTOMER accounts with full validation (password policy included, never echoed), 201 with `Location` and the public profile, 409 for taken username/e-mail including concurrent races.
+- Audit logging (`AuditEvent`, `AuditLogger`, `JdbcAuditLogger`) with a guard against credential-like data; `RequestMetadata` (request id, IP) passed from controllers to services.
+- `TransactionOperations` interface; `Validator.objectRule`; `Controller.metadataOf`.
+- 22 new unit tests (444 total) and an opt-in full-stack PostgreSQL registration test (21 opt-in total).
+
 ### Added — Phase 7A: identity schema & passwords
 - `V2__identity_and_access.sql`: users (normalized, partial unique indexes, soft delete), roles (seeded), permissions, junction tables, refresh and password-reset tokens (hashes only), audit log.
 - `RoleCode`, `UserStatus` with a migration-sync test; `User` entity; `UserRepository` + `JdbcUserRepository` (roles via `array_agg`, no N+1).

@@ -323,11 +323,11 @@ M = MANAGER, E = EMPLOYEE, C = CUSTOMER.
 Docker health checks take the instance out of rotation. Any other method → `405` with
 `Allow: GET, HEAD`.
 
-### Authentication — Phases 7A–7C
+### Authentication — Phases 7B–7D
 
 | Method | Path | Description | Access |
 |--------|------|-------------|--------|
-| POST | `/auth/register` | Customer self-registration | Public |
+| POST | `/auth/register` ✅ | Customer self-registration (7B) | Public |
 | POST | `/auth/login` | Issue access token + refresh cookie | Public |
 | POST | `/auth/refresh` | Rotate refresh token, new access token | Public (cookie) |
 | POST | `/auth/logout` | Revoke refresh token | Any authenticated |
@@ -335,6 +335,54 @@ Docker health checks take the instance out of rotation. Any other method → `40
 | POST | `/auth/password/change` | Change own password | Any authenticated |
 | POST | `/auth/password/forgot` | Start reset; always returns 200 | Public |
 | POST | `/auth/password/reset` | Complete reset with one-time token | Public |
+
+#### `POST /api/v1/auth/register` (Phase 7B)
+
+Creates a `CUSTOMER` account. Public. `Content-Type: application/json`.
+
+```json
+{
+  "username": "Asha.K",
+  "email": "asha@example.in",
+  "password": "tanker arrives every tuesday",
+  "fullName": "Asha Kulkarni",
+  "phone": "9876543210"
+}
+```
+
+| Field | Rules |
+|-------|-------|
+| `username` | Required; 3–50 of letters, digits, `.`, `_`, `-`, starting with a letter; stored lower-case; unique ignoring case |
+| `email` | Required; valid address, ≤ 254 characters; stored lower-case; unique ignoring case |
+| `password` | Required; 12–128 characters; not a common password; must not contain the username or the e-mail's local part. Never echoed in errors |
+| `fullName` | Required; 2–100 characters |
+| `phone` | Optional; 10-digit Indian mobile starting with 6–9 |
+
+`201 Created`, `Location: /api/v1/users/1`:
+
+```json
+{
+  "success": true,
+  "message": "Registration successful",
+  "data": {
+    "id": 1,
+    "username": "asha.k",
+    "email": "asha@example.in",
+    "fullName": "Asha Kulkarni",
+    "phone": "9876543210",
+    "status": "ACTIVE",
+    "roles": ["CUSTOMER"],
+    "createdAt": "2026-11-23T04:30:00Z"
+  },
+  "timestamp": "2026-11-23T10:00:00+05:30"
+}
+```
+
+Errors: `400` malformed JSON or unknown field, `415` wrong content type, `422 VALIDATION_FAILED`
+with every invalid field (the password's `rejectedValue` is always `null`), `409 DUPLICATE_RESOURCE`
+(`User with username 'asha.k' already exists` / `... email ...`) — also when two registrations race.
+Registration writes a `USER_REGISTERED` audit row with the request id; the account can log in
+from Phase 7C.
 
 ### Users and roles — Phase 8
 

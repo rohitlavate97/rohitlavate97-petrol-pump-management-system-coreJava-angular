@@ -220,12 +220,22 @@ Phase 7 was re-split before starting: 7A (identity schema & passwords), 7B (regi
 
 ## Phase 7B acceptance criteria (registration)
 
-- [ ] `POST /api/v1/auth/register` creates a CUSTOMER account in one transaction
-- [ ] Request validation (username format, e-mail, full name, optional Indian mobile) plus the password policy, all reported together as 422 `fieldErrors`; the password is never echoed
-- [ ] Duplicate username or e-mail → 409 with a friendly message naming the field, both from the pre-check and from a concurrent insert hitting the unique index
-- [ ] 201 response with `Location` and the public profile only (no hash, no secret)
-- [ ] Registration is audited in `audit_logs` (no password data)
-- [ ] Service tests with the in-memory repository, controller tests, and an HTTP end-to-end test
+- [x] `POST /api/v1/auth/register` creates a CUSTOMER account in one transaction
+- [x] Request validation (username format, e-mail, full name, optional Indian mobile) plus the password policy, all reported together as 422 `fieldErrors`; the password is never echoed
+- [x] Duplicate username or e-mail → 409 with a friendly message naming the field, both from the pre-check and from a concurrent insert hitting the unique index
+- [x] 201 response with `Location` and the public profile only (no hash, no secret)
+- [x] Registration is audited in `audit_logs` (no password data)
+- [x] Service tests with the in-memory repository, controller tests, and an HTTP end-to-end test
+
+## Phase 7C acceptance criteria (login & JWT)
+
+- [ ] `POST /api/v1/auth/login` with username or e-mail + password: 200 with a short-lived access token (JWT, HS256 via JJWT, 15 min) and the profile; generic 401 for unknown user or wrong password (same message, comparable timing via a dummy hash check)
+- [ ] Failed attempts counted; account locked after a configurable number of failures; locked/disabled accounts cannot log in (generic message)
+- [ ] Password hashes upgraded on login when the configured cost increased (`needsRehash`)
+- [ ] `JwtService`: issue and verify (issuer, audience, expiry with small clock skew, required claims); signing key from `PPMS_JWT_SECRET` (≥ 256 bits), never logged; expired → `TOKEN_EXPIRED`
+- [ ] Authentication route middleware: protected routes require `Authorization: Bearer`; the authenticated principal (user id, username, roles) is available to handlers; public routes are explicitly marked
+- [ ] `GET /api/v1/auth/me` returns the current user
+- [ ] Logins audited (success and failure, no secrets); unit, HTTP and opt-in PostgreSQL tests
 
 ## Workflow per task
 

@@ -391,10 +391,10 @@ petrol-pump-management-system/
 │       │   │   │                 CorsMiddleware ✔ (3B),
 │       │   │   │                 AuthenticationMiddleware (7B), AuthorizationMiddleware (8),
 │       │   │   │                 RateLimitMiddleware (26)
-│       │   │   ├── controller/   Controller ✔, health/ ✔ (5A), auth/, fuel/, tank/, dispenser/, purchase/, sale/,
+│       │   │   ├── controller/   Controller ✔, health/ ✔ (5A), auth/ ✔ (7B), fuel/, tank/, dispenser/, purchase/, sale/,
 │       │   │   │                 employee/, attendance/, leave/, feedback/, expense/,
 │       │   │   │                 dashboard/, report/
-│       │   │   ├── service/      health/ ✔ (5A); same feature sub-packages (interfaces + implementations)
+│       │   │   ├── service/      health/ ✔ (5A), auth/ ✔, audit/ ✔, RequestMetadata ✔ (7B); same feature sub-packages
 │       │   │   ├── repository/   CrudRepository ✔ (5B); feature sub-packages +
 │       │   │   │                 jdbc/: JdbcTemplate ✔, RowMapper ✔, Columns ✔, SqlParameters ✔,
 │       │   │   │                 ConnectionProvider ✔, SqlExceptionTranslator ✔ (6B); TransactionManager ✔,
