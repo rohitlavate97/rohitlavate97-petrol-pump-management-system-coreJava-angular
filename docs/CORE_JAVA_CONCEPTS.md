@@ -908,3 +908,95 @@ While wiring the context, a test named "closes the database when wiring fails af
 out to fail *before* the database was opened — so it passed without exercising the close. It was
 removed rather than kept as false assurance. Check that a test fails when the behaviour it
 protects is broken.
+
+---
+
+## Phase 6B — JDBC foundation
+
+### Resource discipline in one place
+Every JDBC call needs the same choreography: acquire a connection, prepare a statement, bind,
+execute, read, close the `ResultSet`, close the `PreparedStatement`, release the connection —
+on success *and* on every failure path. `JdbcTemplate.execute` implements it once; repositories
+only supply SQL, parameters and a `RowMapper`. This is the **Template Method** idea expressed
+with lambdas (the callbacks are private functional interfaces), and the same thing Spring's
+`JdbcTemplate` does.
+
+- Statement and result set: try-with-resources (closed in reverse order, even on exceptions).
+- Connection: released in `finally`, because 6C's transactions must *not* close it — release
+  is delegated to the `ConnectionProvider`.
+- If release fails after a failure, it becomes a **suppressed** exception of the original, so
+  the root cause is never hidden.
+
+**Interview questions**
+1. What happens to a pooled connection you forget to close? *(It is never returned; the pool runs dry and every request waits for `connectionTimeout`.)*
+2. In what order does try-with-resources close multiple resources? *(Reverse declaration order.)*
+3. Statement vs PreparedStatement? *(Prepared: parameters bound separately — no injection, plan reuse, correct typing.)*
+
+### SQL injection: why parameters make it impossible
+With `PreparedStatement`, the SQL text and the values travel separately; the database never
+parses a value as SQL. The integration test stores `x'); DROP TABLE jdbc_it_items; --` as a
+plain string and the table survives. Identifiers (table/column names) cannot be parameters —
+that's what the `SortFields` whitelist (5B) is for.
+
+### Pattern matching `switch` with `case null` (Java 21)
+`SqlParameters.bind` dispatches on the runtime type of each value:
+```java
+switch (value) {
+    case null -> statement.setNull(index, Types.NULL);
+    case String text -> statement.setString(index, text);
+    case BigDecimal decimal -> statement.setBigDecimal(index, decimal);
+    case Double ignored -> throw new IllegalArgumentException("use BigDecimal");
+    default -> throw new IllegalArgumentException("unsupported type");
+}
+```
+Before Java 21, a `switch` on a `null` selector threw `NullPointerException`; `case null` now
+handles it explicitly. Rejecting `Double`/`Float` turns "money as floating point" into a fast,
+obvious failure instead of a subtle rounding bug.
+
+### JDBC type traps
+- `rs.getLong("x")` returns `0` for SQL `NULL` — check `rs.wasNull()` right after (`Columns.longOrNull`).
+- Use JDBC 4.2 `getObject(col, LocalDate.class / OffsetDateTime.class)`; avoid
+  `java.sql.Date`/`Timestamp`, which mix in the JVM's default time zone.
+- PostgreSQL's driver has no `Instant` mapping: bind `instant.atOffset(UTC)`.
+- `TIMESTAMPTZ` stores microseconds; `Instant` has nanoseconds — values with sub-microsecond
+  parts would be truncated (the clock-based timestamps we write have at most microseconds on
+  Linux; tests use microsecond values).
+
+### Exception translation by SQLSTATE
+`SQLException.getSQLState()` is a standard five-character code; the first two characters are
+the class (`23` integrity violation, `40` transaction rollback, `08` connection). Translating by
+SQLSTATE (not vendor codes or message text) gives a portable, unchecked hierarchy:
+
+| SQLSTATE | Exception | HTTP |
+|----------|-----------|------|
+| 23505 unique | `DataIntegrityViolationException(UNIQUE)` | 409 `DUPLICATE_RESOURCE` |
+| 23503 foreign key | `...(FOREIGN_KEY)` | 409 `RESOURCE_IN_USE` |
+| 23514 check, 23P01 exclusion | `...(CHECK/EXCLUSION)` | 409 `CONSTRAINT_VIOLATION` |
+| 23502 not null | `...(NOT_NULL)` | 500 (a bug: validation should have caught it) |
+| 40001, 40P01, 55P03, 08xxx | `TransientDataAccessException` | 503 + `Retry-After` |
+| anything else | `DataAccessException` | 500 |
+
+Constraint and table names are logged but never returned to clients.
+
+**Checked vs unchecked:** `SQLException` is checked, which would force every service method to
+declare it. Wrapping it in an unchecked exception at the repository boundary keeps service code
+clean while preserving the cause.
+
+### Generated keys
+`connection.prepareStatement(sql, new String[] {"id"})` + `getGeneratedKeys()` makes the
+PostgreSQL driver append `RETURNING id` — the new id comes back with the insert, with no second
+query and no race against concurrent inserts (unlike `SELECT max(id)`).
+
+### Batching
+`addBatch()` per parameter set and one `executeBatch()` send many rows in a single round trip.
+For 200 calibration rows, that is 1 network round trip instead of 200.
+
+### Mutation testing by hand
+To check that the tests really protect "the connection is always released", the release call
+was removed temporarily: six tests failed, including the failure paths. A test suite that still
+passes when the protected behaviour is broken gives false confidence (see 6A).
+
+### Robust teardown
+If `@BeforeEach` fails (database down), `@AfterEach` still runs. A teardown that dereferences
+fields set up by `@BeforeEach` must be null-safe — otherwise a `NullPointerException` buries the
+real cause.
