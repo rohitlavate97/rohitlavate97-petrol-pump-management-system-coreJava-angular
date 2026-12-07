@@ -2,11 +2,11 @@ package com.petrolpump.controller.fuel;
 
 import com.petrolpump.constants.AppConstants;
 import com.petrolpump.controller.Controller;
+import com.petrolpump.controller.QueryParams;
 import com.petrolpump.dto.PageResponse;
 import com.petrolpump.dto.fuel.FuelCategoryRequests;
 import com.petrolpump.dto.fuel.FuelCategoryResponse;
 import com.petrolpump.enums.Permission;
-import com.petrolpump.exception.BadRequestException;
 import com.petrolpump.repository.fuel.FuelPriceHistoryRepository;
 import com.petrolpump.repository.fuel.JdbcFuelCategoryRepository;
 import com.petrolpump.server.Router;
@@ -15,7 +15,6 @@ import com.petrolpump.server.ServerResponse;
 import com.petrolpump.service.fuel.FuelCategoryService;
 import com.petrolpump.validation.fuel.FuelCategoryValidators;
 
-import java.util.Locale;
 import java.util.Objects;
 
 /** Fuel category endpoints; each route requires the permission listed in the API catalogue. */
@@ -44,11 +43,8 @@ public final class FuelCategoryController implements Controller {
 
     /** {@code GET /fuel-categories?active=true&q=pet&page=0&size=20&sort=name,asc}. */
     ServerResponse list(ServerRequest request) {
-        Boolean active = request.queryParams().first("active").map(FuelCategoryController::parseBoolean).orElse(null);
-        String term = request.queryParams().first("q").orElse(null);
-        if (term != null && term.length() > 100) {
-            throw new BadRequestException("Query parameter 'q' must be at most 100 characters");
-        }
+        Boolean active = QueryParams.booleanParam(request, "active");
+        String term = QueryParams.termParam(request, "q");
         return ServerResponse.ok("Fuel categories",
                 PageResponse.from(service.list(active, term, request.pageRequest(JdbcFuelCategoryRepository.SORT_FIELDS))));
     }
@@ -91,14 +87,5 @@ public final class FuelCategoryController implements Controller {
     ServerResponse delete(ServerRequest request) {
         service.delete(Controller.principalOf(request), request.pathParamAsId("id"), Controller.metadataOf(request));
         return ServerResponse.noContent();
-    }
-
-    /** Only "true" or "false" (any case): {@code ?active=yes} is a client mistake, not "no filter". */
-    static Boolean parseBoolean(String value) {
-        return switch (value.strip().toLowerCase(Locale.ROOT)) {
-            case "true" -> Boolean.TRUE;
-            case "false" -> Boolean.FALSE;
-            default -> throw new BadRequestException("Query parameter 'active' must be true or false");
-        };
     }
 }

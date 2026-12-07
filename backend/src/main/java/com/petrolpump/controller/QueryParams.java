@@ -1,0 +1,67 @@
+package com.petrolpump.controller;
+
+import com.petrolpump.exception.BadRequestException;
+import com.petrolpump.server.ServerRequest;
+
+import java.util.Arrays;
+import java.util.Locale;
+import java.util.Optional;
+
+/**
+ * Typed, strict query parameters for list endpoints. A malformed value is a client mistake and
+ * answers 400 naming the parameter - never silently "no filter".
+ */
+public final class QueryParams {
+
+    public static final int MAX_TERM_LENGTH = 100;
+
+    private QueryParams() {
+        throw new AssertionError("Utility class");
+    }
+
+    /** Case-insensitive enum; unknown values list the allowed ones. */
+    public static <E extends Enum<E>> E enumParam(ServerRequest request, String name, Class<E> type) {
+        return request.queryParams().first(name).map(value -> {
+            String normalized = value.strip().toUpperCase(Locale.ROOT);
+            for (E constant : type.getEnumConstants()) {
+                if (constant.name().equals(normalized)) {
+                    return constant;
+                }
+            }
+            throw new BadRequestException("Query parameter '" + name + "' must be one of " + Arrays.toString(type.getEnumConstants()));
+        }).orElse(null);
+    }
+
+    /** Only "true" or "false", any case. */
+    public static Boolean booleanParam(ServerRequest request, String name) {
+        return request.queryParams().first(name).map(value -> switch (value.strip().toLowerCase(Locale.ROOT)) {
+            case "true" -> Boolean.TRUE;
+            case "false" -> Boolean.FALSE;
+            default -> throw new BadRequestException("Query parameter '" + name + "' must be true or false");
+        }).orElse(null);
+    }
+
+    /** A positive id such as {@code fuelCategoryId}. */
+    public static Long idParam(ServerRequest request, String name) {
+        return request.queryParams().first(name).map(value -> {
+            try {
+                long id = Long.parseLong(value.strip());
+                if (id > 0) {
+                    return id;
+                }
+            } catch (NumberFormatException e) {
+                // fall through to the 400 below
+            }
+            throw new BadRequestException("Query parameter '" + name + "' must be a positive number");
+        }).orElse(null);
+    }
+
+    /** A free-text search term, at most {@value #MAX_TERM_LENGTH} characters. */
+    public static String termParam(ServerRequest request, String name) {
+        Optional<String> term = request.queryParams().first(name);
+        if (term.isPresent() && term.get().length() > MAX_TERM_LENGTH) {
+            throw new BadRequestException("Query parameter '" + name + "' must be at most " + MAX_TERM_LENGTH + " characters");
+        }
+        return term.orElse(null);
+    }
+}

@@ -2,6 +2,7 @@ package com.petrolpump.controller.user;
 
 import com.petrolpump.constants.AppConstants;
 import com.petrolpump.controller.Controller;
+import com.petrolpump.controller.QueryParams;
 import com.petrolpump.dto.PageResponse;
 import com.petrolpump.dto.user.ChangeRolesRequest;
 import com.petrolpump.dto.user.ChangeStatusRequest;
@@ -9,7 +10,6 @@ import com.petrolpump.dto.user.UserResponse;
 import com.petrolpump.enums.Permission;
 import com.petrolpump.enums.RoleCode;
 import com.petrolpump.enums.UserStatus;
-import com.petrolpump.exception.BadRequestException;
 import com.petrolpump.paging.Page;
 import com.petrolpump.repository.user.JdbcUserRepository;
 import com.petrolpump.repository.user.UserSearchCriteria;
@@ -19,9 +19,7 @@ import com.petrolpump.server.ServerResponse;
 import com.petrolpump.service.user.UserAdminService;
 import com.petrolpump.validation.user.UserAdminValidators;
 
-import java.util.Arrays;
 import java.util.EnumSet;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 
@@ -49,15 +47,8 @@ public final class UserAdminController implements Controller {
 
     /** {@code GET /users?role=&status=&q=&page=&size=&sort=}. */
     ServerResponse list(ServerRequest request) {
-        UserSearchCriteria criteria;
-        try {
-            criteria = new UserSearchCriteria(
-                    request.queryParams().first("role").map(value -> parse(RoleCode.class, "role", value)).orElse(null),
-                    request.queryParams().first("status").map(value -> parse(UserStatus.class, "status", value)).orElse(null),
-                    request.queryParams().first("q").orElse(null));
-        } catch (IllegalArgumentException e) {
-            throw new BadRequestException(e.getMessage());
-        }
+        UserSearchCriteria criteria = new UserSearchCriteria(QueryParams.enumParam(request, "role", RoleCode.class),
+                QueryParams.enumParam(request, "status", UserStatus.class), QueryParams.termParam(request, "q"));
         Page<UserResponse> page = service.list(criteria, request.pageRequest(JdbcUserRepository.SORT_FIELDS));
         return ServerResponse.ok("Users", PageResponse.from(page));
     }
@@ -81,17 +72,5 @@ public final class UserAdminController implements Controller {
         UserResponse user = service.changeStatus(Controller.principalOf(request), request.pathParamAsId("id"),
                 UserStatus.valueOf(body.status()), Controller.metadataOf(request));
         return ServerResponse.ok("Status updated", user);
-    }
-
-    /** Case-insensitive enum from a query parameter; unknown values are a 400 naming the options. */
-    static <E extends Enum<E>> E parse(Class<E> type, String parameter, String value) {
-        String normalized = value.strip().toUpperCase(Locale.ROOT);
-        for (E constant : type.getEnumConstants()) {
-            if (constant.name().equals(normalized)) {
-                return constant;
-            }
-        }
-        throw new BadRequestException("Query parameter '" + parameter + "' must be one of "
-                + Arrays.toString(type.getEnumConstants()));
     }
 }
