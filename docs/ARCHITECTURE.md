@@ -99,3 +99,44 @@ router.register(new FuelCategoryController(service, jsonMapper));
 ```
 
 All of these objects are effectively immutable singletons shared by request threads.
+
+## 2. Why Java HttpServer instead of Spring Boot
+
+The primary objective of this project is Core Java mastery. Spring Boot is excellent in
+production, but it hides exactly the mechanics this project is meant to teach:
+dispatching, routing, (de)serialization, dependency wiring, transactions and security
+filters. Building them by hand once makes every framework afterwards easier to
+understand, debug and explain in interviews.
+
+`com.sun.net.httpserver` (module `jdk.httpserver`) is a **supported, exported JDK API**,
+not an internal class: it ships with every JDK since Java 6 and is stable.
+
+### What Spring would do, and what we build instead
+
+| Spring Boot feature | Our implementation | Phase |
+|---------------------|--------------------|-------|
+| Embedded Tomcat | `HttpServer` + `ExecutorService` worker pool | 2 |
+| `@RequestMapping` / `DispatcherServlet` | `Router` with method + path templates | 3A |
+| Servlet filters / `HandlerInterceptor` | Middleware chain | 3B |
+| `@ControllerAdvice` | Central exception → HTTP status mapper | 3B |
+| `HttpMessageConverter` (Jackson) | `JsonMapper` wrapping Jackson `ObjectMapper` | 4A |
+| Bean Validation (`@Valid`) | Hand-written validators | 4B |
+| `ApplicationContext` / `@Autowired` | Manual composition root, constructor injection | 5 |
+| `application.yml` + `@ConfigurationProperties` | `ApplicationProperties` + config records | 1A |
+| Spring Data / JPA | JDBC repositories with `PreparedStatement` | 6B |
+| `@Transactional` | `TransactionManager` with commit/rollback and a thread-bound connection | 6B |
+| Spring Security | JWT authentication + role/permission middleware | 7B, 8 |
+
+### Honest trade-offs
+
+| Aspect | HttpServer approach | Spring Boot |
+|--------|--------------------|-------------|
+| Learning value | Every mechanism is visible | Mechanisms are hidden |
+| Code volume | More infrastructure code to write and test | Very little |
+| Ecosystem | Libraries chosen individually | Integrated starters |
+| Performance | Fine for this load; blocking I/O, one thread per in-flight request | Tuned Tomcat/Netty |
+| Production hardening | We must add timeouts, limits, headers ourselves (Phase 26) | Mostly built in |
+
+Java 21 **virtual threads** fit this model well: blocking JDBC calls become cheap if the
+server's executor is `Executors.newVirtualThreadPerTaskExecutor()`. Phase 2 starts with a
+bounded platform-thread pool (to learn `ThreadPoolExecutor`) and compares both.
