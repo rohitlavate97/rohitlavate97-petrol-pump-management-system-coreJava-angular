@@ -1,0 +1,20 @@
+package com.petrolpump.enums;
+
+/**
+ * Fine-grained rights checked on routes. Roles are bundles of permissions
+ * ({@link com.petrolpump.security.RolePermissions}); routes require a permission, never a role,
+ * so changing what a role may do is one mapping change, not a hunt through controllers.
+ *
+ * <p>Each business module adds its own permissions in its own phase and migration. Names match
+ * {@code permissions.code}; {@code RolePermissionsMigrationSyncTest} keeps code and SQL in sync.
+ */
+public enum Permission {
+    /** View user accounts and their roles. */
+    USER_READ,
+    /** Change status (lock, unlock, disable) and non-privileged roles of user accounts. */
+    USER_MANAGE,
+    /** Grant or revoke the ADMIN and SUPER_ADMIN roles. */
+    PRIVILEGED_ROLE_ASSIGN,
+    /** Read the audit log. */
+    AUDIT_READ
+}

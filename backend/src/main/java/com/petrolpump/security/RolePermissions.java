@@ -1,0 +1,61 @@
+package com.petrolpump.security;
+
+import com.petrolpump.enums.Permission;
+import com.petrolpump.enums.RoleCode;
+
+import java.util.Collection;
+import java.util.Collections;
+import java.util.EnumMap;
+import java.util.EnumSet;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Which permissions each role grants - the source of truth used on every request.
+ *
+ * <p>Kept in code rather than read from the database per request: authorization stays a pure,
+ * fast function of the roles in the access token. The {@code role_permissions} table mirrors this
+ * mapping (seeded by migrations) for reporting and administration screens;
+ * {@code RolePermissionsMigrationSyncTest} fails if the two ever disagree.
+ */
+public final class RolePermissions {
+
+    private static final Map<RoleCode, Set<Permission>> GRANTS;
+
+    static {
+        EnumMap<RoleCode, Set<Permission>> grants = new EnumMap<>(RoleCode.class);
+        grants.put(RoleCode.SUPER_ADMIN, EnumSet.allOf(Permission.class));
+        grants.put(RoleCode.ADMIN, EnumSet.of(Permission.USER_READ, Permission.USER_MANAGE, Permission.AUDIT_READ));
+        grants.put(RoleCode.MANAGER, EnumSet.of(Permission.USER_READ));
+        grants.put(RoleCode.EMPLOYEE, EnumSet.noneOf(Permission.class));
+        grants.put(RoleCode.CUSTOMER, EnumSet.noneOf(Permission.class));
+        // Every role must be mapped explicitly - a missing entry would silently grant nothing.
+        if (grants.size() != RoleCode.values().length) {
+            throw new ExceptionInInitializerError("RolePermissions must map every RoleCode");
+        }
+        grants.replaceAll((role, permissions) -> Collections.unmodifiableSet(permissions));
+        GRANTS = Collections.unmodifiableMap(grants);
+    }
+
+    private RolePermissions() {
+        throw new AssertionError("Utility class");
+    }
+
+    public static Set<Permission> of(RoleCode role) {
+        return GRANTS.get(role);
+    }
+
+    /** The union of the permissions of all the given roles. */
+    public static Set<Permission> of(Collection<RoleCode> roles) {
+        EnumSet<Permission> permissions = EnumSet.noneOf(Permission.class);
+        for (RoleCode role : roles) {
+            permissions.addAll(GRANTS.get(role));
+        }
+        return Collections.unmodifiableSet(permissions);
+    }
+
+    /** The whole mapping, for the migration sync test and documentation. */
+    public static Map<RoleCode, Set<Permission>> all() {
+        return GRANTS;
+    }
+}

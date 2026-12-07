@@ -1,0 +1,59 @@
+package com.petrolpump.security;
+
+import com.petrolpump.enums.Permission;
+import com.petrolpump.enums.RoleCode;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class RolePermissionsTest {
+
+    @Test
+    @DisplayName("every role is mapped; SUPER_ADMIN has every permission")
+    void complete() {
+        assertEquals(EnumSet.allOf(RoleCode.class), RolePermissions.all().keySet());
+        assertEquals(EnumSet.allOf(Permission.class), RolePermissions.of(RoleCode.SUPER_ADMIN));
+    }
+
+    @Test
+    @DisplayName("only SUPER_ADMIN may assign privileged roles; customers and employees have no admin rights")
+    void boundaries() {
+        for (RoleCode role : RoleCode.values()) {
+            assertEquals(role == RoleCode.SUPER_ADMIN, RolePermissions.of(role).contains(Permission.PRIVILEGED_ROLE_ASSIGN), role.name());
+        }
+        assertTrue(RolePermissions.of(RoleCode.CUSTOMER).isEmpty());
+        assertTrue(RolePermissions.of(RoleCode.EMPLOYEE).isEmpty());
+        assertEquals(Set.of(Permission.USER_READ), RolePermissions.of(RoleCode.MANAGER));
+    }
+
+    @Test
+    @DisplayName("several roles combine as a union")
+    void union() {
+        assertEquals(EnumSet.of(Permission.USER_READ), RolePermissions.of(List.of(RoleCode.MANAGER, RoleCode.EMPLOYEE)));
+        assertTrue(RolePermissions.of(List.of()).isEmpty());
+    }
+
+    @Test
+    @DisplayName("the mapping cannot be modified at runtime")
+    void immutable() {
+        assertThrows(UnsupportedOperationException.class, () -> RolePermissions.of(RoleCode.ADMIN).add(Permission.PRIVILEGED_ROLE_ASSIGN));
+        assertThrows(UnsupportedOperationException.class, () -> RolePermissions.all().clear());
+    }
+
+    @Test
+    @DisplayName("a principal's permissions follow from its roles")
+    void principal() {
+        AuthenticatedUser manager = new AuthenticatedUser(1, "m", Set.of(RoleCode.MANAGER));
+
+        assertTrue(manager.hasPermission(Permission.USER_READ));
+        assertFalse(manager.hasPermission(Permission.USER_MANAGE));
+    }
+}
