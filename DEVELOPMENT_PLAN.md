@@ -35,8 +35,9 @@ phase starts; a phase may be split further if it turns out bigger than expected.
 | 10A | Fuel tanks | Tank CRUD, opening stock as the first ledger movement, thresholds, low-stock flag | Invariants in code and SQL, ledgers, `BigDecimal` division |
 | 10B | Tank calibration | Dip-to-volume charts per tank, dip conversion with interpolation | `TreeMap` (`floorEntry`/`ceilingEntry`), linear interpolation |
 | 10C | Stock movements | Adjustments with reasons, ledger listing by date range, low-stock list | Transactions, row locks, `PriorityQueue` |
-| 11A | Dispensers & nozzles | Dispenser/nozzle CRUD, nozzle-tank association, status | Associations, enums with behavior |
-| 11B | Meter readings | Opening/closing readings, dispensed quantity, discrepancies, maintenance | `BigDecimal` arithmetic, Date/Time API |
+| 11A | Dispensers | Dispenser CRUD, status with behaviour, soft delete | Enums with behaviour, `LocalDate`, unique-index races |
+| 11B | Nozzles | Nozzles on dispensers, nozzle-tank association, status, tanks and dispensers in use | Associations, lock ordering |
+| 11C | Meter readings | Opening/closing readings, dispensed quantity, discrepancies, maintenance | `BigDecimal` arithmetic, Date/Time API |
 | 12A | Suppliers & purchase orders | Supplier registration, POs and items | One-to-many persistence |
 | 12B | Fuel purchases | Invoices, tax, receiving into tanks, payment status | Multi-table transactions |
 | 13A | Sales recording | Price at transaction time, transactional stock deduction with row locking | `SELECT ... FOR UPDATE`, rollback |
@@ -333,12 +334,24 @@ is relative to each tank's own threshold (sales-based "days of cover" needs Phas
 - [x] `GET /fuel-tanks/low-stock`: active tanks below their threshold, most urgent first, top-k with a bounded `PriorityQueue`; shortfall and refillable litres
 - [x] Concurrent adjustments never lose an update and never overdraw (opt-in PostgreSQL tests); unit, controller and HTTP tests
 
-## Phase 11A acceptance criteria (dispensers & nozzles) — to be refined before starting
+## Phase 11A acceptance criteria (dispensers)
 
-- [ ] `V9` dispensers and fuel nozzles (a nozzle belongs to one dispenser, has a unique number on it and is fed by exactly one tank) with dispenser permissions and the role mapping
-- [ ] Dispenser and nozzle CRUD with soft delete; a nozzle may only draw from an active tank
-- [ ] Status enums with behaviour (which statuses may dispense, allowed transitions)
-- [ ] A tank fed into live nozzles counts as in use (blocks deleting it); unit, HTTP and opt-in PostgreSQL tests
+Refined before starting: Phase 11 (dispensers, nozzles, meter readings) is split into 11A
+dispensers, 11B nozzles and 11C meter readings, each about the size of a 10x sub-phase and each
+with its own migration.
+
+- [x] `V9` dispensers (upper-case code and serial number, unique among live rows; name; make; installation date; status; soft delete) with `DISPENSER_READ` (SA, A, M), `DISPENSER_MANAGE` (SA, A) and `DISPENSER_STATUS` (SA, A, M)
+- [x] `DispenserStatus` with behaviour: only `ACTIVE` dispenses; `INACTIVE` takes no new nozzles
+- [x] `GET/POST /dispensers`, `GET/PUT/DELETE /dispensers/{id}`, `PATCH /dispensers/{id}/status`; search by status and code/name; installation date not in the future (business time zone); every change audited
+- [x] Duplicate code or serial number is 409 from the pre-check and from the unique index under a race; deleting a dispenser with nozzles is blocked (check wired in 11B)
+- [x] Unit, controller and HTTP tests; opt-in PostgreSQL tests including concurrent creates
+
+## Phase 11B acceptance criteria (nozzles) — to be refined before starting
+
+- [ ] `V10` fuel_nozzles: a nozzle belongs to one dispenser, has a number unique on it among live nozzles, is fed by exactly one tank and starts from an opening totalizer reading
+- [ ] Nozzle CRUD under `/dispensers/{id}/nozzles` and `/nozzles/{id}`, status changes with `DISPENSER_STATUS`; a nozzle can't be fitted to an inactive dispenser or draw from an inactive tank
+- [ ] `canDispense` = nozzle, dispenser and tank all able to dispense; the nozzle shows the tank's fuel
+- [ ] Tanks fed into live nozzles and dispensers with live nozzles count as in use (no delete; no change of a tank's fuel); row locks close the races between fitting a nozzle and deleting its tank or dispenser; unit, HTTP and opt-in PostgreSQL tests
 
 ## Workflow per task
 

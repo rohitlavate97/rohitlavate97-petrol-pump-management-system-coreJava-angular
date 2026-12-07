@@ -431,7 +431,7 @@ unless noted as append-only. "Soft delete" means a nullable `deleted_at` column.
 | `fuel_tanks` ✔ | Underground storage tanks | `tank_number` upper-case, unique among live rows; `fuel_category_id`; `capacity_litres` NUMERIC(12,3) > 0; `current_stock_litres` CHECK (≥ 0 AND ≤ capacity); `min_threshold_litres` CHECK (≥ 0 AND < capacity); `status` ∈ {ACTIVE, MAINTENANCE, INACTIVE}; soft delete. No `opening_stock_litres` column: the OPENING ledger row holds it (10A decision) |
 | `tank_calibrations` ✔ | Dip-to-volume chart for each tank | `tank_id`, `dip_mm` NUMERIC(7,1) ≥ 0, `volume_litres` NUMERIC(12,3) ≥ 0, UK (`tank_id`, `dip_mm`); chart-level rules (strictly increasing, within capacity) enforced by the application on the whole chart |
 | `fuel_stock_transactions` ✔ | Append-only stock ledger | `tank_id`, `movement_type` ∈ {OPENING, ADJUSTMENT_GAIN, ADJUSTMENT_LOSS} (10C; widened again by 12B/13A), `quantity_litres` signed, its sign fixed per type by `fuel_stock_transactions_sign_check` (OPENING ≥ 0, GAIN > 0, LOSS < 0), `balance_after_litres` ≥ 0, `reason` (≥ 3 characters after trimming for adjustments), `created_by`, `created_at` (microseconds); index (`tank_id`, `created_at` DESC) serves the date-range listing. `reference_type`/`reference_id` are added by the phases whose rows they reference (12B purchases, 13A sales). Column names differ from the first draft (`txn_type`, `quantity_change`) for unit clarity |
-| `dispensers` | Physical dispensing machines | `code` UK, `name`, `make`, `serial_number` UK, `installed_on`, `status` |
+| `dispensers` ✔ | Physical dispensing machines | `code` upper-case, unique among live rows; `name` not blank; `make`; `serial_number` upper-case, unique among live rows when present; `installed_on` DATE; `status` ∈ {ACTIVE, MAINTENANCE, INACTIVE}; soft delete |
 | `fuel_nozzles` | Nozzles on a dispenser, each fed by one tank | `dispenser_id`, `nozzle_number`, `tank_id`, `current_meter_reading` NUMERIC(14,3), `status` ∈ {ACTIVE, INACTIVE, MAINTENANCE}, UK (`dispenser_id`, `nozzle_number`) |
 | `nozzle_meter_readings` | Opening/closing totalizer readings per shift | `nozzle_id`, `shift_id`, `reading_date`, `opening_reading`, `closing_reading` ≥ opening, `dispensed_litres` (generated), `recorded_sales_litres`, `discrepancy_litres`, `recorded_by`, UK (`nozzle_id`, `reading_date`, `shift_id`) |
 | `nozzle_maintenance_logs` | Maintenance history | `nozzle_id`, `maintenance_type`, `description`, `started_at`, `completed_at`, `cost` NUMERIC(12,2), `performed_by` |
@@ -628,24 +628,27 @@ versioned files; **applied migrations are never edited** — corrections are new
 | `V6__fuel_tanks.sql` ✔ | 10A | fuel_tanks, fuel_stock_transactions (OPENING movements), tank permissions |
 | `V7__tank_calibrations.sql` ✔ | 10B | tank_calibrations (dip-to-volume charts) and the calibration permission |
 | `V8__stock_adjustments.sql` ✔ | 10C | Ledger movement types widened with ADJUSTMENT_GAIN / ADJUSTMENT_LOSS, per-type sign check, mandatory adjustment reason, `STOCK_ADJUST` |
-| `V9__dispensers_and_nozzles.sql` | 11A–11B | shifts, dispensers, fuel_nozzles, meter readings, maintenance logs |
-| `V10__suppliers_and_purchases.sql` | 12A–12B | suppliers, purchase_orders, items, fuel_purchases |
-| `V11__customers_and_sales.sql` | 13A–13C | customers, sales, sale_items, payments |
-| `V12__employees.sql` | 14 | employees |
-| `V13__attendance.sql` | 15A | attendance |
-| `V14__leave_management.sql` | 16A | leave_types, leave_balances, leave_requests |
-| `V15__notifications.sql` | 16B | notifications |
-| `V16__feedback_and_complaints.sql` | 17 | feedback, complaint_categories, complaints |
-| `V17__expenses.sql` | 18 | expense_categories, expenses |
-| `V18__sample_data.sql` | 19 | Realistic demo data for dashboards and reports (dev profile only) |
+| `V9__dispensers.sql` ✔ | 11A | dispensers and the dispenser permissions |
+| `V10__fuel_nozzles.sql` | 11B | fuel_nozzles (nozzle → dispenser and tank) |
+| `V11__meter_readings.sql` | 11C | shifts, nozzle meter readings, maintenance logs |
+| `V12__suppliers_and_purchases.sql` | 12A–12B | suppliers, purchase_orders, items, fuel_purchases |
+| `V13__customers_and_sales.sql` | 13A–13C | customers, sales, sale_items, payments |
+| `V14__employees.sql` | 14 | employees |
+| `V15__attendance.sql` | 15A | attendance |
+| `V16__leave_management.sql` | 16A | leave_types, leave_balances, leave_requests |
+| `V17__notifications.sql` | 16B | notifications |
+| `V18__feedback_and_complaints.sql` | 17 | feedback, complaint_categories, complaints |
+| `V19__expenses.sql` | 18 | expense_categories, expenses |
+| `V20__sample_data.sql` | 19 | Realistic demo data for dashboards and reports (dev profile only) |
 
-Ordering notes: `shifts` is created with dispensers (V9) because meter readings reference
-it; `sales.attendant_employee_id` gets its FK in V12 when `employees` exists. Phase 10C took V8
-for stock adjustments, so the planned numbers from V8 moved up by one. Phases 12B and 13A replace
+Ordering notes: `shifts` is created with the meter readings (V11) because they reference it;
+`sales.attendant_employee_id` gets its FK in V14 when `employees` exists. Phase 10C took V8 for
+stock adjustments and Phase 11 was split into three migrations (11A-11C), so the planned numbers moved
+up. Phases 12B and 13A replace
 `fuel_stock_transactions_type_check` and `fuel_stock_transactions_sign_check` again in their own
 migrations (drop + add; applied migrations stay untouched).
 
 Note on V1 and V2: their comments mention "V11" (leave-overlap constraint) and "V3" (permission
-seed), which are V14 and V4 after the renumberings (7C, 10A and 10C). The comments are deliberately left as they are:
+seed), which are V16 and V4 after the renumberings (7C, 10A, 10C and 11A). The comments are deliberately left as they are:
 an applied migration must never change (Flyway verifies each file's checksum at startup), not even
 in a comment.

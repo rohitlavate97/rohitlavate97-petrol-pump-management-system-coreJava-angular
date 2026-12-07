@@ -625,19 +625,34 @@ quantities in litres with up to three decimals; `0 ≤ minThresholdLitres < capa
 tank is 409 `RESOURCE_IN_USE`. Responses include `fuelCategoryCode`, `fuelCategoryName`,
 `fillPercent` (one decimal) and `lowStock` (stock strictly below the threshold).
 
-### Dispensers, nozzles and meter readings — Phases 11A–11B
+### Dispensers, nozzles and meter readings — Phases 11A–11C
 
 | Method | Path | Description | Access |
 |--------|------|-------------|--------|
-| GET / POST | `/dispensers` | List / create | SA, A, M (read), SA, A (create) |
-| GET / PUT / DELETE | `/dispensers/{id}` | Details / update / soft delete | SA, A |
-| GET / POST | `/dispensers/{id}/nozzles` | List / add nozzle linked to a tank | SA, A, M |
-| PUT | `/nozzles/{id}` | Update nozzle (tank link, number) | SA, A |
-| PATCH | `/nozzles/{id}/status` | Active / inactive / maintenance | SA, A, M |
+| GET | `/dispensers` ✅ | List; filters `status`, `q` (code or name); sort `code` (default), `name`, `installedOn`, `createdAt` | `DISPENSER_READ` (SA, A, M) |
+| POST | `/dispensers` ✅ | Create (11A) | `DISPENSER_MANAGE` (SA, A) |
+| GET | `/dispensers/{id}` ✅ | Details | `DISPENSER_READ` |
+| PUT | `/dispensers/{id}` ✅ | Replace details (not the status) | `DISPENSER_MANAGE` |
+| PATCH | `/dispensers/{id}/status` ✅ | `ACTIVE` / `MAINTENANCE` / `INACTIVE` | `DISPENSER_STATUS` (SA, A, M) |
+| DELETE | `/dispensers/{id}` ✅ | Soft delete; 409 `RESOURCE_IN_USE` while nozzles are fitted (11B) | `DISPENSER_MANAGE` |
+| GET / POST | `/dispensers/{id}/nozzles` | List / add nozzle linked to a tank (11B) | SA, A, M (read), SA, A (add) |
+| PUT | `/nozzles/{id}` | Update nozzle (tank link, number) (11B) | SA, A |
+| PATCH | `/nozzles/{id}/status` | Active / inactive / maintenance (11B) | `DISPENSER_STATUS` (SA, A, M) |
 | POST | `/nozzles/{id}/meter-readings` | Record opening/closing reading | SA, A, M, E |
 | GET | `/nozzles/{id}/meter-readings` | Reading history | SA, A, M |
 | GET | `/meter-readings/discrepancies` | Readings vs recorded sales mismatches | SA, A, M |
 | GET / POST | `/nozzles/{id}/maintenance` | Maintenance records | SA, A, M |
+
+Dispensers (Phase 11A). `POST` takes
+`{"code": "D1", "name": "Front island", "make": "Tokheim", "serialNumber": "TK-100", "installedOn": "2024-05-01"}`.
+`code` is 1–20 upper-case letters, digits, `_` or `-`; `name` up to 100 characters; `make`
+(≤ 100), `serialNumber` (1–60 letters, digits, `/ . _ -`, stored upper-case) and `installedOn`
+(ISO date, from 1950 up to today in the business time zone) are optional. `PUT` has the same
+body and replaces every detail — an omitted optional field is cleared. Code and serial number are
+unique among live dispensers ignoring case (409 `DUPLICATE_RESOURCE` naming the field); a deleted
+dispenser frees both. Responses add `status` and `canDispense` (only `ACTIVE` dispenses; an
+`INACTIVE` dispenser also takes no new nozzles). Setting the current status again is a no-op.
+Every change is audited (`DISPENSER_CREATED`, `_UPDATED`, `_STATUS_CHANGED`, `_DELETED`).
 
 ### Suppliers and purchases — Phases 12A–12B
 

@@ -28,8 +28,9 @@ Legend: ✅ done · 🔄 in progress · ⏳ not started
 | 10A Fuel tanks | ✅ | 639 unit tests + 38 PostgreSQL integration tests (opt-in) |
 | 10B Tank calibration | ✅ | 658 unit tests + 40 PostgreSQL integration tests (opt-in) |
 | 10C Stock movements | ✅ | 696 unit tests + 46 PostgreSQL integration tests (opt-in) |
-| 11A Dispensers & nozzles | ⏳ | Next |
-| 11B – 28 | ⏳ | See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) |
+| 11A Dispensers | ✅ | 732 unit tests + 51 PostgreSQL integration tests (opt-in) |
+| 11B Nozzles | ⏳ | Next |
+| 11C – 28 | ⏳ | See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) |
 
 ## Phase 1A — Backend scaffold & configuration ✅
 
@@ -480,4 +481,23 @@ pins Jackson 2.18.2 and SLF4J 2.0.16; Maven Central is not reachable here). The 
 was reproduced exactly (658 passed, 40 skipped) before any change. The 46 PostgreSQL tests,
 including the new concurrency tests, are opt-in and were not run here: run them with
 `PPMS_TEST_DB_URL` set (see README) together with `mvn clean test`.
+
+## Phase 11A — Dispensers ✅
+
+Phase 11 was split before starting: 11A dispensers, 11B nozzles, 11C meter readings and
+maintenance (see DEVELOPMENT_PLAN.md).
+
+| Commit | Functionality |
+|--------|---------------|
+| `feat(db): add the dispensers table and dispenser permissions` | `V9`, `DispenserStatus`, three permissions, shared `MigrationSql` test helper + 2 tests |
+| `feat(dispenser): add the Dispenser entity and its repositories` | Entity, restorer, JDBC repository, in-memory fake + 9 tests |
+| `feat(dispenser): manage dispensers in DefaultDispenserService` | Service, DTOs, mapper, clock-aware validators + 16 tests |
+| `feat(api): expose dispensers under /api/v1/dispensers` | Controller, wiring + 9 controller/HTTP tests |
+| `test(dispenser): verify dispensers against PostgreSQL` | 5 opt-in tests: SQL round trip, indexes, V9 checks, search, concurrent creates |
+| `docs(java): add Phase 11A Core Java concepts` | `docs/CORE_JAVA_CONCEPTS.md` |
+| `docs: update plan, API docs, database design, architecture, progress and changelog for Phase 11A` | This file and related docs |
+
+Acceptance criteria: all met (refined before starting; see DEVELOPMENT_PLAN.md). The workspace
+from Phase 10C was still intact, so no restore was needed; the opt-in PostgreSQL tests (51) were
+not run here — run them with `PPMS_TEST_DB_URL` set.
 

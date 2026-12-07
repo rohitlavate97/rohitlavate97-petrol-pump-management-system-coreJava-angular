@@ -5,6 +5,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 
 ## [Unreleased]
 
+### Added — Phase 11A: dispensers
+- `V9__dispensers.sql`: dispensers (code and serial number unique among live rows, upper-case; status; soft delete); `DISPENSER_READ` (SA, A, M), `DISPENSER_MANAGE` (SA, A), `DISPENSER_STATUS` (SA, A, M).
+- `/api/v1/dispensers`: list (status, code/name search, sort), create, get, update, status change, soft delete; all changes audited.
+- `DispenserStatus` with behaviour (`canDispense`, `acceptsNewNozzles`).
+- 36 new unit tests (732 total) and 5 more opt-in PostgreSQL tests (51 total), including concurrent creates of one code.
+
+### Changed
+- Phase 11 split into 11A dispensers, 11B nozzles and 11C meter readings; planned migrations from V10 renumbered.
+- Managers gain `DISPENSER_READ` and `DISPENSER_STATUS`; admins all three dispenser permissions.
+
 ### Added — Phase 10C: stock movements
 - `app.time-zone` (default `Asia/Kolkata`): the business time zone for calendar-date filters; data stays in UTC.
 - `V8__stock_adjustments.sql`: `ADJUSTMENT_GAIN` / `ADJUSTMENT_LOSS` movement types, per-type sign check, mandatory adjustment reason, `STOCK_ADJUST` (SA, A, M).
