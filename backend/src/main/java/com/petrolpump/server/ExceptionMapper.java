@@ -1,7 +1,9 @@
 package com.petrolpump.server;
 
 import com.petrolpump.exception.ApiException;
+import com.petrolpump.exception.DataIntegrityViolationException;
 import com.petrolpump.exception.MethodNotAllowedException;
+import com.petrolpump.exception.TransientDataAccessException;
 import com.petrolpump.exception.UnauthenticatedException;
 import com.petrolpump.exception.ValidationException;
 import com.petrolpump.validation.FieldError;
@@ -56,7 +58,27 @@ public final class ExceptionMapper {
                 logClientError(e, request);
                 yield error(e, requestId, List.of());
             }
+            case DataIntegrityViolationException e when e.kind() != DataIntegrityViolationException.Kind.NOT_NULL -> {
+                // Expected under concurrency (two users creating the same code) or when deleting a
+                // referenced record; messages stay generic - table and constraint names are internal.
+                log.info("{} {} rejected by database constraint {} ({})", request.rawMethod(), request.rawPath(),
+                        e.constraint(), e.kind());
+                yield switch (e.kind()) {
+                    case UNIQUE -> dbError(409, "DUPLICATE_RESOURCE", "A record with the same unique value already exists", requestId);
+                    case FOREIGN_KEY -> dbError(409, "RESOURCE_IN_USE",
+                            "The operation conflicts with related records", requestId);
+                    case CHECK, EXCLUSION -> dbError(409, "CONSTRAINT_VIOLATION",
+                            "The operation conflicts with the current data", requestId);
+                    case NOT_NULL -> throw new IllegalStateException("excluded by the guard above");
+                };
+            }
+            case TransientDataAccessException e -> {
+                log.warn("{} {} hit a transient database failure: {}", request.rawMethod(), request.rawPath(), e.getMessage());
+                yield dbError(503, "SERVICE_UNAVAILABLE", "Temporary database problem; please retry", requestId)
+                        .withHeader("Retry-After", "1");
+            }
             default -> {
+                // Includes NOT_NULL violations and other DataAccessExceptions: bugs, not client errors.
                 log.error("Unhandled error processing {} {}", request.rawMethod(), request.rawPath(), failure);
                 yield new ServerResponse(500, Map.of(), new ServerResponse.ErrorBody(
                         "INTERNAL_ERROR", "An unexpected error occurred", requestId, List.of()));
@@ -67,6 +89,10 @@ public final class ExceptionMapper {
     private static ServerResponse error(ApiException e, String requestId, List<FieldError> fieldErrors) {
         return new ServerResponse(e.status(), Map.of(),
                 new ServerResponse.ErrorBody(e.errorCode(), e.getMessage(), requestId, fieldErrors));
+    }
+
+    private static ServerResponse dbError(int status, String code, String message, String requestId) {
+        return new ServerResponse(status, Map.of(), new ServerResponse.ErrorBody(code, message, requestId, List.of()));
     }
 
     private static void logClientError(ApiException e, ServerRequest request) {

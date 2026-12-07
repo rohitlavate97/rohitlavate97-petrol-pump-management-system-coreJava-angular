@@ -2,10 +2,13 @@ package com.petrolpump.server;
 
 import com.petrolpump.exception.AccessDeniedException;
 import com.petrolpump.exception.BusinessRuleException;
+import com.petrolpump.exception.DataAccessException;
+import com.petrolpump.exception.DataIntegrityViolationException;
 import com.petrolpump.exception.MethodNotAllowedException;
 import com.petrolpump.exception.NotImplementedException;
 import com.petrolpump.exception.ResourceNotFoundException;
 import com.petrolpump.exception.TokenExpiredException;
+import com.petrolpump.exception.TransientDataAccessException;
 import com.petrolpump.exception.UnauthenticatedException;
 import com.petrolpump.exception.ValidationException;
 import com.petrolpump.util.JsonCodec;
@@ -14,6 +17,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
+import java.sql.SQLException;
 import java.time.Clock;
 import java.util.List;
 
@@ -115,5 +119,50 @@ class ExceptionMapperTest {
         assertEquals(422, exchange.getResponseCode());
         assertTrue(json.contains("\"requestId\":\"req-9\""));
         assertTrue(json.contains("\"fieldErrors\":[{\"field\":\"code\",\"message\":\"must match ^[A-Z0-9_]{2,20}$\",\"rejectedValue\":\"pe trol\"}]"));
+    }
+
+    private static DataIntegrityViolationException integrity(
+            DataIntegrityViolationException.Kind kind) {
+        return new DataIntegrityViolationException(kind, "fuel_categories_code_key",
+                "insert into fuel_categories failed: duplicate key", new SQLException("x"));
+    }
+
+    @Test
+    @DisplayName("database constraint violations become 409s with generic messages")
+    void integrityViolations() {
+        ServerRequest request = request("POST", "/api/v1/fuel-categories");
+
+        ServerResponse unique = mapper.toResponse(integrity(DataIntegrityViolationException.Kind.UNIQUE), request);
+        ServerResponse fk = mapper.toResponse(integrity(DataIntegrityViolationException.Kind.FOREIGN_KEY), request);
+        ServerResponse check = mapper.toResponse(integrity(DataIntegrityViolationException.Kind.CHECK), request);
+
+        assertEquals(409, unique.status());
+        assertEquals("DUPLICATE_RESOURCE", body(unique).code());
+        assertFalse(body(unique).message().contains("fuel_categories"), "table/constraint names are internal");
+        assertEquals("RESOURCE_IN_USE", body(fk).code());
+        assertEquals("CONSTRAINT_VIOLATION", body(check).code());
+    }
+
+    @Test
+    @DisplayName("NOT NULL violations are bugs: generic 500")
+    void notNullIsServerError() {
+        ServerResponse response = mapper.toResponse(
+                integrity(DataIntegrityViolationException.Kind.NOT_NULL), request("POST", "/x"));
+
+        assertEquals(500, response.status());
+        assertEquals("INTERNAL_ERROR", body(response).code());
+    }
+
+    @Test
+    @DisplayName("transient database failures are 503 with Retry-After; other data access errors 500")
+    void transientAndGeneric() {
+        ServerResponse transientFailure = mapper.toResponse(new TransientDataAccessException(
+                "deadlock detected", new SQLException("x", "40P01")), request("POST", "/x"));
+        ServerResponse generic = mapper.toResponse(new DataAccessException(
+                "syntax error", new SQLException("x", "42601")), request("GET", "/x"));
+
+        assertEquals(503, transientFailure.status());
+        assertEquals("1", transientFailure.headers().get("Retry-After"));
+        assertEquals(500, generic.status());
     }
 }
