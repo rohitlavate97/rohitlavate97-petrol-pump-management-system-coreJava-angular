@@ -1,6 +1,7 @@
 package com.petrolpump.validation;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Function;
@@ -131,6 +132,54 @@ public final class Validator<T> {
             checks.add((target, prefix, errors) -> {
                 if (!valid.test(target)) {
                     errors.add(new FieldError(path(prefix, field), message, null));
+                }
+            });
+            return this;
+        }
+
+        /**
+         * Validates a nested object with its own validator; error paths become
+         * {@code customer.phone}. A {@code null} nested object is skipped (add a
+         * {@code field(name, getter, Rules.notNull())} if it is required).
+         *
+         * <p>{@code Validator<? super N>}: a validator written for a supertype also fits.
+         */
+        public <N> Builder<T> nested(String name, Function<? super T, ? extends N> getter, Validator<? super N> validator) {
+            Objects.requireNonNull(name, "name");
+            Objects.requireNonNull(getter, "getter");
+            Objects.requireNonNull(validator, "validator");
+            checks.add((target, prefix, errors) -> {
+                N value = getter.apply(target);
+                if (value != null) {
+                    validator.validateInto(value, path(prefix, name), errors);
+                }
+            });
+            return this;
+        }
+
+        /**
+         * Validates every element of a collection; paths become {@code items[0].quantityLitres}.
+         * A {@code null} element is reported as {@code items[2]: must not be null}; a {@code null}
+         * collection is skipped (use {@code Rules.notEmpty()} on the field to require it).
+         */
+        public <E> Builder<T> each(String name, Function<? super T, ? extends Collection<? extends E>> getter,
+                                   Validator<? super E> validator) {
+            Objects.requireNonNull(name, "name");
+            Objects.requireNonNull(getter, "getter");
+            Objects.requireNonNull(validator, "validator");
+            checks.add((target, prefix, errors) -> {
+                Collection<? extends E> values = getter.apply(target);
+                if (values == null) {
+                    return;
+                }
+                int index = 0;
+                for (E element : values) {
+                    String elementPath = path(prefix, name) + "[" + index++ + "]";
+                    if (element == null) {
+                        errors.add(new FieldError(elementPath, "must not be null", null));
+                    } else {
+                        validator.validateInto(element, elementPath, errors);
+                    }
                 }
             });
             return this;
