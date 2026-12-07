@@ -4,11 +4,13 @@ import com.petrolpump.config.ApplicationInfo;
 import com.petrolpump.config.ApplicationProperties;
 import com.petrolpump.config.CorsConfig;
 import com.petrolpump.config.DatabaseConfig;
+import com.petrolpump.config.PasswordResetConfig;
 import com.petrolpump.config.RefreshTokenConfig;
 import com.petrolpump.config.SecurityConfig;
 import com.petrolpump.config.ServerConfig;
 import com.petrolpump.controller.Controller;
 import com.petrolpump.controller.auth.AuthController;
+import com.petrolpump.controller.auth.PasswordController;
 import com.petrolpump.controller.auth.RefreshCookies;
 import com.petrolpump.controller.auth.SessionController;
 import com.petrolpump.controller.health.HealthController;
@@ -18,6 +20,7 @@ import com.petrolpump.database.PostgresDatabaseFactory;
 import com.petrolpump.middleware.AuthenticationMiddleware;
 import com.petrolpump.middleware.CorsMiddleware;
 import com.petrolpump.repository.audit.JdbcAuditLogger;
+import com.petrolpump.repository.auth.JdbcPasswordResetTokenRepository;
 import com.petrolpump.repository.auth.JdbcRefreshTokenRepository;
 import com.petrolpump.repository.jdbc.JdbcTemplate;
 import com.petrolpump.repository.jdbc.TransactionManager;
@@ -30,6 +33,8 @@ import com.petrolpump.service.audit.AuditLogger;
 import com.petrolpump.service.auth.DefaultLoginService;
 import com.petrolpump.service.auth.DefaultRegistrationService;
 import com.petrolpump.service.auth.LoginService;
+import com.petrolpump.service.auth.PasswordResetNotifier;
+import com.petrolpump.service.auth.PasswordService;
 import com.petrolpump.service.auth.RefreshTokenService;
 import com.petrolpump.service.auth.SessionService;
 import com.petrolpump.service.auth.RegistrationService;
@@ -88,6 +93,7 @@ public final class ApplicationContext implements AutoCloseable {
     private final DatabaseConfig databaseConfig;
     private final SecurityConfig securityConfig;
     private final RefreshTokenConfig refreshTokenConfig;
+    private final PasswordResetConfig passwordResetConfig;
     private final Database database;
     private final TransactionManager transactionManager;
     private final JdbcTemplate jdbcTemplate;
@@ -98,6 +104,7 @@ public final class ApplicationContext implements AutoCloseable {
     private final RegistrationService registrationService;
     private final JwtService jwtService;
     private final SessionService sessionService;
+    private final PasswordService passwordService;
     private final LoginService loginService;
     private final UserProfileService userProfileService;
     private final Clock clock;
@@ -130,6 +137,7 @@ public final class ApplicationContext implements AutoCloseable {
             this.databaseConfig = DatabaseConfig.from(properties);
             this.securityConfig = SecurityConfig.from(properties, applicationInfo.environment());
             this.refreshTokenConfig = RefreshTokenConfig.from(properties, applicationInfo.environment());
+            this.passwordResetConfig = PasswordResetConfig.from(properties, applicationInfo.environment());
 
             // 2. Infrastructure shared by everything below.
             this.clock = Objects.requireNonNull(clock, "clock");
@@ -148,12 +156,17 @@ public final class ApplicationContext implements AutoCloseable {
             this.auditLogger = new JdbcAuditLogger(jdbcTemplate, jsonCodec, clock);
             this.registrationService = new DefaultRegistrationService(userRepository, passwordHasher, transactionManager, auditLogger);
             this.jwtService = new JwtService(securityConfig, clock);
-            RefreshTokenService refreshTokenService = new RefreshTokenService(new JdbcRefreshTokenRepository(jdbcTemplate),
+            JdbcRefreshTokenRepository refreshTokens = new JdbcRefreshTokenRepository(jdbcTemplate);
+            JdbcPasswordResetTokenRepository resetTokens = new JdbcPasswordResetTokenRepository(jdbcTemplate);
+            RefreshTokenService refreshTokenService = new RefreshTokenService(refreshTokens,
                     userRepository, transactionManager, auditLogger, refreshTokenConfig, clock);
             this.sessionService = new SessionService(refreshTokenService, jwtService, securityConfig);
             this.loginService = new DefaultLoginService(userRepository, passwordHasher, sessionService, transactionManager,
                     auditLogger, securityConfig, clock);
             this.userProfileService = new DefaultUserProfileService(userRepository);
+            this.passwordService = new PasswordService(userRepository, refreshTokens, resetTokens, passwordHasher,
+                    passwordPolicy, PasswordResetNotifier.from(passwordResetConfig), passwordResetConfig,
+                    transactionManager, auditLogger, clock);
             this.healthService = new DefaultHealthService(applicationInfo, clock, healthIndicators(database));
 
             // 4. Web layer.
@@ -161,7 +174,8 @@ public final class ApplicationContext implements AutoCloseable {
                     new HealthController(healthService),
                     new AuthController(registrationService, RegisterRequestValidator.create(passwordPolicy), loginService,
                             userProfileService, new RefreshCookies(refreshTokenConfig)),
-                    new SessionController(sessionService, new RefreshCookies(refreshTokenConfig)));
+                    new SessionController(sessionService, new RefreshCookies(refreshTokenConfig)),
+                    new PasswordController(passwordService, new RefreshCookies(refreshTokenConfig)));
             this.router = buildRouter(controllers);
             this.pipeline = buildPipeline(router, corsConfig, jwtService, jsonCodec, clock);
             this.httpServer = new HttpServerApplication(serverConfig, pipeline);
@@ -293,6 +307,10 @@ public final class ApplicationContext implements AutoCloseable {
 
     public JwtService jwtService() {
         return jwtService;
+    }
+
+    public PasswordService passwordService() {
+        return passwordService;
     }
 
     public SessionService sessionService() {

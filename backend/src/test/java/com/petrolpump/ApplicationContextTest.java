@@ -69,6 +69,9 @@ class ApplicationContextTest {
         assertTrue(routeOf(context, HttpMethod.GET, "/api/v1/health").isPublic());
         assertTrue(routeOf(context, HttpMethod.POST, "/api/v1/auth/login").isPublic());
         assertFalse(routeOf(context, HttpMethod.GET, "/api/v1/auth/me").isPublic(), "authenticated by default");
+        assertFalse(routeOf(context, HttpMethod.POST, "/api/v1/auth/password/change").isPublic());
+        assertTrue(routeOf(context, HttpMethod.POST, "/api/v1/auth/password/forgot").isPublic());
+        assertTrue(routeOf(context, HttpMethod.POST, "/api/v1/auth/password/reset").isPublic());
     }
 
     private static Route routeOf(ApplicationContext context, HttpMethod method, String path) {

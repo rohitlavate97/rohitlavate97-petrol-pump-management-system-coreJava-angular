@@ -125,6 +125,7 @@ class PetrolPumpApplicationTest {
         Map<String, String> properties = testProperties(9090);
         properties.put("app.environment", "prod");
         properties.put("security.bcrypt-cost", "12");   // production refuses the fast test cost
+        properties.put("security.password-reset.url", "https://pump.example/reset-password");   // https required in prod
 
         PetrolPumpApplication app = new PetrolPumpApplication(
                 new ApplicationContext(ApplicationProperties.of(properties), Clock.systemUTC(), TestDatabases.healthy()));
