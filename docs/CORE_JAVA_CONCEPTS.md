@@ -1295,3 +1295,58 @@ disabled or deleted accounts); short token lifetimes (15 minutes) and revocable 
 A browser only exposes a cross-origin response to JavaScript if it carries CORS headers. Because
 CORS runs as global middleware *outside* the exception boundary, even 401s carry them, and the
 Angular app can show "please log in" instead of an opaque network error. A test pins this.
+
+---
+
+## Phase 7E — Refresh tokens and logout
+
+### Two tokens, two jobs
+| | Access token (JWT) | Refresh token |
+|--|--------------------|---------------|
+| Lifetime | 15 minutes | 7 days |
+| Checked | Signature only — no database | Database row on every use |
+| Revocable | No (expires) | Yes (logout, reuse detection, account disabled) |
+| Where the browser keeps it | Memory (JavaScript) | `HttpOnly` cookie (JavaScript can't read it) |
+
+### Opaque tokens and storing only hashes
+Refresh tokens are 256 random bits from `SecureRandom`, Base64url-encoded. The database stores
+`SHA-256(token)`: a fast hash suffices because the input is long and random (nothing to brute-
+force, unlike passwords), and a leaked table yields no usable tokens.
+
+### Rotation and reuse detection
+Every refresh consumes the token and issues a successor in the same *family*. A rotated token
+must never return; if it does, two parties hold it — one is a thief — so the **whole family** is
+revoked. A stolen token is therefore useful at most until the real user's next refresh.
+
+### Single use under concurrency
+`rotate` claims the token with `UPDATE ... SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL`:
+PostgreSQL row-locks the row; a concurrent transaction waits, re-checks the condition against the
+committed row, and updates nothing. Claim, insert and link run in one transaction, so no reader
+ever sees "revoked but not linked". The PostgreSQL test runs eight concurrent rotations and
+requires one winner.
+
+**A design fix found by testing:** the first version exposed claim and link as separate
+repository calls. Reasoning about the concurrency test showed the in-memory fake (no transactions)
+had a window where a revoked-but-unlinked token looked like a logout, making reuse detection
+timing-dependent. Making rotation one repository operation removed the window everywhere instead
+of papering over it in the test.
+
+**Trade-off:** two browser tabs refreshing at the same instant look like reuse and end the
+session. The Angular client (Phase 22) will serialize refreshes — one in flight, others wait.
+
+### Control-flow exceptions done cheaply
+`LostRotationRace` signals "rolled back, now revoke the family" from inside a transaction lambda.
+It is private, never logged, and constructed with `super(null, null, false, false)` — no stack
+trace, no suppression — so throwing it costs almost nothing.
+
+### Cookies as credentials: XSS and CSRF
+- `HttpOnly`: invisible to JavaScript — an XSS bug can't exfiltrate the refresh token.
+- `Secure`: HTTPS only (configurable for `http://localhost`, refused in production).
+- `SameSite=Strict`: browsers don't attach it to requests started by other sites, which defeats
+  CSRF against the cookie-authenticated `/refresh` and `/logout`.
+- `Path=/api/v1/auth`: the cookie isn't sent with every API call.
+- `ResponseCookie` rejects values that could inject attributes (`x; Domain=evil`).
+
+### Idempotent logout
+Logout answers 204 whether or not a session existed and always clears the cookie — a client that
+retries or double-clicks gets the same result, and the response leaks nothing.
