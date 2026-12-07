@@ -29,12 +29,23 @@ petrol-pump-management-system/
 │       ├── main/java/com/petrolpump/   layered packages (config, server, controller, service, ...)
 │       ├── main/resources/             application.properties, logback.xml
 │       └── test/                       JUnit 5 tests and fixtures
-├── frontend/                Angular client (from Phase 21)
+├── frontend/                Angular client (planned from Phase 21)
 ├── docs/                    architecture, database, API, Core Java reference
 ├── DEVELOPMENT_PLAN.md      phase roadmap and acceptance criteria
 ├── PROGRESS.md              what is done, phase by phase
 └── CHANGELOG.md
 ```
+
+## Current status (through Phase 13)
+
+Backend implementation is complete through **Phase 13C** (`V1__baseline.sql` through `V15__customers_and_sales.sql`), with **963 tests total** (**885** local unit/controller/HTTP tests passing and **78** opt-in PostgreSQL integration tests skipped unless `PPMS_TEST_DB_URL` is set):
+
+- **Foundation & security (Phases 1A–8B):** `jdk.httpserver`, declarative router & middleware chain, Jackson JSON envelopes, validator DSL, composition root, HikariCP + Flyway, JDBC template & transaction manager, BCrypt auth, JWT + HttpOnly refresh token rotation, fine-grained RBAC (`Permission` / `RolePermissions`), and user admin / audit logging.
+- **Fuel & equipment (Phases 9–11D):** Fuel categories & price history (`fuel_categories`, `fuel_price_history`), underground tanks, dip-to-volume calibration charts & append-only stock ledger (`fuel_tanks`, `tank_calibrations`, `fuel_stock_transactions`), dispensers & nozzles (`dispensers`, `fuel_nozzles`), shift meter readings & discrepancy tracking (`shifts`, `nozzle_meter_readings`), and nozzle maintenance workflows (`nozzle_maintenance_logs`).
+- **Purchasing (Phases 12A–12B):** Suppliers, multi-line purchase orders with batch SQL loading & lifecycle states (`suppliers`, `purchase_orders`, `purchase_order_items`), and atomic fuel delivery receipts with tank stock updates, `PURCHASE` ledger entries, and invoice payment settlement (`fuel_purchases`).
+- **Sales & payments (Phases 13A–13C):** POS fuel sales with ascending `FuelTank` → `FuelNozzle` pessimistic row locking, server-snapshotted prices, polymorphic `CASH`/`UPI`/`CARD` split-payment strategies, `StringBuilder` 44-column receipts, daily fuel/payment summaries, `Idempotency-Key` replay protection, transient failure retries, one-way cancellations (`SALE_REVERSAL`), meter-reading sales reconciliation, and `CompletableFuture` concurrency tests (`customers`, `sales`, `sale_items`, `payments`).
+
+Next up: **Phase 14 (Employees)** (`V16__employees.sql`, staff directory/history, and linking `sales.attendant_employee_id`).
 
 ## Prerequisites
 
@@ -193,33 +204,3 @@ Secrets are never committed; see `backend/.env.example`.
 [Conventional Commits](https://www.conventionalcommits.org/): `feat(scope)`, `fix(scope)`,
 `test(scope)`, `docs(scope)`, `refactor(scope)`, `build(scope)`, `chore`. One commit per
 independently working functionality.
-
-## Replacing the placeholder commit author
-
-Commits are authored as `DEV_USER <dev.user@example.com>`. To take ownership:
-
-**Option A — keep original commit dates (recommended).** Requires
-[git-filter-repo](https://github.com/newren/git-filter-repo) (`pip install git-filter-repo`).
-Create a file `my-mailmap.txt` **outside** the repository containing:
-
-```text
-Your Name <you@example.com> DEV_USER <dev.user@example.com>
-```
-
-then run inside the repository:
-
-```bash
-git filter-repo --mailmap ../my-mailmap.txt
-```
-
-**Option B — built-in Git only (resets dates to now):**
-
-```bash
-git config user.name "Your Name"
-git config user.email "you@example.com"
-git rebase -r --root --exec "git commit --amend --no-edit --reset-author"
-```
-
-Do this before pushing to GitHub, then add your remote and push.
-
-# rohitlavate97-petrol-pump-management-system-coreJava-angular
