@@ -14,6 +14,7 @@ import com.petrolpump.controller.auth.AuthController;
 import com.petrolpump.controller.auth.PasswordController;
 import com.petrolpump.controller.auth.RefreshCookies;
 import com.petrolpump.controller.auth.SessionController;
+import com.petrolpump.controller.dispenser.DispenserController;
 import com.petrolpump.controller.fuel.FuelCategoryController;
 import com.petrolpump.controller.health.HealthController;
 import com.petrolpump.controller.tank.FuelTankController;
@@ -32,6 +33,7 @@ import com.petrolpump.middleware.SecurityHeadersMiddleware;
 import com.petrolpump.repository.audit.JdbcAuditLogger;
 import com.petrolpump.repository.auth.JdbcPasswordResetTokenRepository;
 import com.petrolpump.repository.auth.JdbcRefreshTokenRepository;
+import com.petrolpump.repository.dispenser.JdbcDispenserRepository;
 import com.petrolpump.repository.fuel.JdbcFuelCategoryRepository;
 import com.petrolpump.repository.fuel.JdbcFuelPriceHistoryRepository;
 import com.petrolpump.repository.jdbc.JdbcTemplate;
@@ -59,6 +61,8 @@ import com.petrolpump.service.auth.RefreshTokenService;
 import com.petrolpump.service.auth.RegistrationService;
 import com.petrolpump.service.auth.SessionService;
 import com.petrolpump.service.bootstrap.AdminBootstrap;
+import com.petrolpump.service.dispenser.DefaultDispenserService;
+import com.petrolpump.service.dispenser.DispenserService;
 import com.petrolpump.service.fuel.DefaultFuelCategoryService;
 import com.petrolpump.service.fuel.FuelCategoryService;
 import com.petrolpump.service.health.DatabaseHealthIndicator;
@@ -78,6 +82,7 @@ import com.petrolpump.service.user.UserAdminService;
 import com.petrolpump.service.user.UserProfileService;
 import com.petrolpump.util.JsonCodec;
 import com.petrolpump.validation.auth.RegisterRequestValidator;
+import com.petrolpump.validation.dispenser.DispenserValidators;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -138,6 +143,7 @@ public final class ApplicationContext implements AutoCloseable {
     private final FuelTankService fuelTankService;
     private final TankCalibrationService tankCalibrationService;
     private final StockMovementService stockMovementService;
+    private final DispenserService dispenserService;
     private final ScheduledTasks scheduledTasks;
     private final LoginService loginService;
     private final UserProfileService userProfileService;
@@ -215,6 +221,8 @@ public final class ApplicationContext implements AutoCloseable {
                     new JdbcTankCalibrationRepository(jdbcTemplate), transactionManager, auditLogger);
             this.stockMovementService = new DefaultStockMovementService(fuelTanks, stockLedger, fuelCategories,
                     transactionManager, auditLogger, clock);
+            this.dispenserService = new DefaultDispenserService(new JdbcDispenserRepository(jdbcTemplate, clock),
+                    transactionManager, auditLogger);
             this.adminBootstrap = new AdminBootstrap(BootstrapAdminConfig.from(properties), userRepository, passwordHasher,
                     passwordPolicy, transactionManager, auditLogger);
 
@@ -234,7 +242,8 @@ public final class ApplicationContext implements AutoCloseable {
                     new FuelCategoryController(fuelCategoryService),
                     new FuelTankController(fuelTankService),
                     new TankCalibrationController(tankCalibrationService),
-                    new StockMovementController(stockMovementService));
+                    new StockMovementController(stockMovementService),
+                    new DispenserController(dispenserService, new DispenserValidators(clock)));
             this.router = buildRouter(controllers);
             this.pipeline = buildPipeline(router, corsConfig, jwtService, jsonCodec, clock);
             this.httpServer = new HttpServerApplication(serverConfig, pipeline);
@@ -392,6 +401,10 @@ public final class ApplicationContext implements AutoCloseable {
 
     public StockMovementService stockMovementService() {
         return stockMovementService;
+    }
+
+    public DispenserService dispenserService() {
+        return dispenserService;
     }
 
     public AdminBootstrap adminBootstrap() {
