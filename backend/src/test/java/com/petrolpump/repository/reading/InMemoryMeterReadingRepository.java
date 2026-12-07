@@ -7,12 +7,16 @@ import com.petrolpump.exception.ResourceNotFoundException;
 import com.petrolpump.paging.Page;
 import com.petrolpump.paging.PageRequest;
 import com.petrolpump.paging.Sort;
+import com.petrolpump.repository.sale.SaleRepository;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Predicate;
 
@@ -25,9 +29,15 @@ public class InMemoryMeterReadingRepository implements MeterReadingRepository {
     private final List<MeterReading> rows = new ArrayList<>();
     private final Clock clock;
     private long nextId = 1;
+    private SaleRepository sales;
 
     public InMemoryMeterReadingRepository(Clock clock) {
         this.clock = clock;
+    }
+
+    public InMemoryMeterReadingRepository withSales(SaleRepository sales) {
+        this.sales = Objects.requireNonNull(sales, "sales");
+        return this;
     }
 
     @Override
@@ -98,6 +108,24 @@ public class InMemoryMeterReadingRepository implements MeterReadingRepository {
     @Override
     public Page<MeterReading> findWithOpeningGap(LocalDate from, LocalDate to, PageRequest request) {
         return page(r -> r.openingGapLitres().signum() != 0 && inRange(r, from, to), request);
+    }
+
+    @Override
+    public synchronized Page<MeterReading> findDiscrepancies(LocalDate from, LocalDate to, PageRequest request) {
+        if (sales == null) {
+            return findWithOpeningGap(from, to, request);
+        }
+        List<SaleRepository.NozzleShiftKey> closedKeys = rows.stream()
+                .filter(r -> r.status() == MeterReadingStatus.CLOSED && inRange(r, from, to))
+                .map(r -> new SaleRepository.NozzleShiftKey(r.nozzleId(), r.readingDate(), r.shiftId()))
+                .distinct()
+                .toList();
+        Map<SaleRepository.NozzleShiftKey, BigDecimal> recorded = sales.sumCompletedLitresByNozzleShift(closedKeys);
+        return page(r -> inRange(r, from, to) && (r.openingGapLitres().signum() != 0
+                || (r.dispensedLitres() != null && r.dispensedLitres().compareTo(recorded.getOrDefault(
+                        new SaleRepository.NozzleShiftKey(r.nozzleId(), r.readingDate(), r.shiftId()),
+                        BigDecimal.ZERO)) != 0)),
+                request);
     }
 
     private static boolean inRange(MeterReading r, LocalDate from, LocalDate to) {

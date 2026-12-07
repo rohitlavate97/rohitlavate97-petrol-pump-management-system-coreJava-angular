@@ -48,4 +48,12 @@ public interface MeterReadingRepository {
 
     /** Readings whose opening didn't continue from the previous reading (a non-zero opening gap). */
     Page<MeterReading> findWithOpeningGap(LocalDate from, LocalDate to, PageRequest request);
+
+    /**
+     * Readings with a non-zero opening gap OR closed readings whose dispensed volume differs from
+     * completed POS sales for the same nozzle, business date and shift (Phase 13A).
+     */
+    default Page<MeterReading> findDiscrepancies(LocalDate from, LocalDate to, PageRequest request) {
+        return findWithOpeningGap(from, to, request);
+    }
 }

@@ -23,6 +23,7 @@ import com.petrolpump.repository.jdbc.TransactionOperations;
 import com.petrolpump.repository.nozzle.FuelNozzleRepository;
 import com.petrolpump.repository.reading.MeterReadingRepository;
 import com.petrolpump.repository.reading.ShiftRepository;
+import com.petrolpump.repository.sale.SaleRepository;
 import com.petrolpump.repository.tank.FuelTankRepository;
 import com.petrolpump.security.AuthenticatedUser;
 import com.petrolpump.service.RequestMetadata;
@@ -31,6 +32,7 @@ import com.petrolpump.service.audit.AuditLogger;
 import com.petrolpump.validation.FieldError;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -58,6 +60,7 @@ public final class DefaultMeterReadingService implements MeterReadingService {
     private final FuelNozzleRepository nozzles;
     private final DispenserRepository dispensers;
     private final FuelTankRepository tanks;
+    private final SaleRepository sales;
     private final TransactionOperations transactions;
     private final AuditLogger auditLogger;
     private final Clock clock;
@@ -65,11 +68,18 @@ public final class DefaultMeterReadingService implements MeterReadingService {
     public DefaultMeterReadingService(MeterReadingRepository readings, ShiftRepository shifts, FuelNozzleRepository nozzles,
                                       DispenserRepository dispensers, FuelTankRepository tanks, TransactionOperations transactions,
                                       AuditLogger auditLogger, Clock clock) {
+        this(readings, shifts, nozzles, dispensers, tanks, null, transactions, auditLogger, clock);
+    }
+
+    public DefaultMeterReadingService(MeterReadingRepository readings, ShiftRepository shifts, FuelNozzleRepository nozzles,
+                                      DispenserRepository dispensers, FuelTankRepository tanks, SaleRepository sales,
+                                      TransactionOperations transactions, AuditLogger auditLogger, Clock clock) {
         this.readings = Objects.requireNonNull(readings, "readings");
         this.shifts = Objects.requireNonNull(shifts, "shifts");
         this.nozzles = Objects.requireNonNull(nozzles, "nozzles");
         this.dispensers = Objects.requireNonNull(dispensers, "dispensers");
         this.tanks = Objects.requireNonNull(tanks, "tanks");
+        this.sales = sales;
         this.transactions = Objects.requireNonNull(transactions, "transactions");
         this.auditLogger = Objects.requireNonNull(auditLogger, "auditLogger");
         this.clock = Objects.requireNonNull(clock, "clock");
@@ -209,15 +219,17 @@ public final class DefaultMeterReadingService implements MeterReadingService {
 
     @Override
     public MeterReadingResponse get(long readingId) {
-        return new Views().toResponse(readings.findById(readingId).orElseThrow(() -> notFound(readingId)));
+        MeterReading reading = readings.findById(readingId).orElseThrow(() -> notFound(readingId));
+        return new Views(List.of(reading)).toResponse(reading);
     }
 
     @Override
     public Page<MeterReadingResponse> search(Long nozzleId, Long shiftId, LocalDate from, LocalDate to, MeterReadingStatus status,
                                              PageRequest request) {
         requireRange(from, to);
-        Views views = new Views();
-        return readings.search(nozzleId, shiftId, from, to, status, request).map(views::toResponse);
+        Page<MeterReading> page = readings.search(nozzleId, shiftId, from, to, status, request);
+        Views views = new Views(page.content());
+        return page.map(views::toResponse);
     }
 
     @Override
@@ -231,8 +243,11 @@ public final class DefaultMeterReadingService implements MeterReadingService {
     @Override
     public Page<MeterReadingResponse> discrepancies(LocalDate from, LocalDate to, PageRequest request) {
         requireRange(from, to);
-        Views views = new Views();
-        return readings.findWithOpeningGap(from, to, request).map(views::toResponse);
+        Page<MeterReading> page = sales == null
+                ? readings.findWithOpeningGap(from, to, request)
+                : readings.findDiscrepancies(from, to, request);
+        Views views = new Views(page.content());
+        return page.map(views::toResponse);
     }
 
     private FuelNozzle lockNozzle(long nozzleId) {
@@ -283,21 +298,46 @@ public final class DefaultMeterReadingService implements MeterReadingService {
         return new ResourceNotFoundException("MeterReading", id);
     }
 
-    /** Resolves nozzle labels and shift names once per batch. */
+    /** Resolves nozzle labels, shift names and recorded sales once per batch. */
     private final class Views {
         private final Map<Long, String> labelByNozzle = new HashMap<>();
         private final Map<Long, String> codeByDispenser = new HashMap<>();
+        private final Map<SaleRepository.NozzleShiftKey, BigDecimal> recordedSales;
         private Map<Long, String> shiftNames;
+
+        Views() {
+            this(List.of());
+        }
+
+        Views(List<MeterReading> batch) {
+            if (sales == null || batch.isEmpty()) {
+                this.recordedSales = Map.of();
+            } else {
+                List<SaleRepository.NozzleShiftKey> keys = batch.stream()
+                        .map(r -> new SaleRepository.NozzleShiftKey(r.nozzleId(), r.readingDate(), r.shiftId()))
+                        .distinct()
+                        .toList();
+                this.recordedSales = sales.sumCompletedLitresByNozzleShift(keys);
+            }
+        }
 
         MeterReadingResponse toResponse(MeterReading r) {
             if (shiftNames == null) {
                 shiftNames = new HashMap<>();
                 shifts.findAll().forEach(s -> shiftNames.put(s.id(), s.name()));
             }
+            BigDecimal recorded = null;
+            BigDecimal variance = null;
+            if (sales != null) {
+                recorded = recordedSales.getOrDefault(
+                        new SaleRepository.NozzleShiftKey(r.nozzleId(), r.readingDate(), r.shiftId()),
+                        BigDecimal.ZERO.setScale(FuelNozzle.METER_SCALE, RoundingMode.UNNECESSARY));
+                variance = r.dispensedLitres() == null ? null : r.dispensedLitres().subtract(recorded);
+            }
             return new MeterReadingResponse(r.id(), r.nozzleId(), labelByNozzle.computeIfAbsent(r.nozzleId(), this::label),
                     r.shiftId(), shiftNames.get(r.shiftId()), r.readingDate(), r.status().name(), r.previousReading(),
-                    r.openingReading(), r.closingReading(), r.openingGapLitres(), r.dispensedLitres(), r.openedBy(), r.openedAt(),
-                    r.closedBy(), r.closedAt());
+                    r.openingReading(), r.closingReading(), r.openingGapLitres(), r.dispensedLitres(),
+                    recorded, variance, r.openedBy(), r.openedAt(), r.closedBy(), r.closedAt());
         }
 
         /** A removed nozzle keeps its history; its label falls back to the id. */

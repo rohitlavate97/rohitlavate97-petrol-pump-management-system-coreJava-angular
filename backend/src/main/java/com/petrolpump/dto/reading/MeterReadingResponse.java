@@ -13,9 +13,20 @@ import java.time.LocalDate;
  * @param dispensedLitres  closing - opening, {@code null} while open
  */
 @JsonPropertyOrder({"id", "nozzleId", "nozzleLabel", "shiftId", "shiftName", "readingDate", "status", "previousReading",
-        "openingReading", "closingReading", "openingGapLitres", "dispensedLitres", "openedBy", "openedAt", "closedBy", "closedAt"})
+        "openingReading", "closingReading", "openingGapLitres", "dispensedLitres", "recordedSalesLitres",
+        "salesVarianceLitres", "openedBy", "openedAt", "closedBy", "closedAt"})
 public record MeterReadingResponse(long id, long nozzleId, String nozzleLabel, long shiftId, String shiftName, LocalDate readingDate,
                                    String status, BigDecimal previousReading, BigDecimal openingReading, BigDecimal closingReading,
-                                   BigDecimal openingGapLitres, BigDecimal dispensedLitres, long openedBy, Instant openedAt,
+                                   BigDecimal openingGapLitres, BigDecimal dispensedLitres, BigDecimal recordedSalesLitres,
+                                   BigDecimal salesVarianceLitres, long openedBy, Instant openedAt,
                                    Long closedBy, Instant closedAt) {
+
+    /** Legacy 16-component constructor without recorded-sales reconciliation fields. */
+    public MeterReadingResponse(long id, long nozzleId, String nozzleLabel, long shiftId, String shiftName, LocalDate readingDate,
+                                String status, BigDecimal previousReading, BigDecimal openingReading, BigDecimal closingReading,
+                                BigDecimal openingGapLitres, BigDecimal dispensedLitres, long openedBy, Instant openedAt,
+                                Long closedBy, Instant closedAt) {
+        this(id, nozzleId, nozzleLabel, shiftId, shiftName, readingDate, status, previousReading, openingReading,
+                closingReading, openingGapLitres, dispensedLitres, null, null, openedBy, openedAt, closedBy, closedAt);
+    }
 }

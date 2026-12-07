@@ -6,6 +6,7 @@ import com.petrolpump.enums.MeterReadingStatus;
 import com.petrolpump.exception.ResourceNotFoundException;
 import com.petrolpump.paging.Page;
 import com.petrolpump.paging.PageRequest;
+import com.petrolpump.paging.SortFields;
 import com.petrolpump.repository.jdbc.Columns;
 import com.petrolpump.repository.jdbc.JdbcTemplate;
 import com.petrolpump.repository.jdbc.RowMapper;
@@ -23,6 +24,8 @@ public final class JdbcMeterReadingRepository implements MeterReadingRepository 
 
     private static final String COLUMNS = "id, nozzle_id, shift_id, reading_date, previous_reading, opening_reading, closing_reading, "
             + "opened_by, opened_at, closed_by, closed_at, created_at, updated_at";
+    private static final String QUALIFIED_COLUMNS = "r.id, r.nozzle_id, r.shift_id, r.reading_date, r.previous_reading, "
+            + "r.opening_reading, r.closing_reading, r.opened_by, r.opened_at, r.closed_by, r.closed_at, r.created_at, r.updated_at";
 
     static final RowMapper<MeterReading> ROW = (rs, row) -> MeterReadingRestorer.restore(
             rs.getLong("id"), rs.getLong("nozzle_id"), rs.getLong("shift_id"), Columns.localDate(rs, "reading_date"),
@@ -120,6 +123,37 @@ public final class JdbcMeterReadingRepository implements MeterReadingRepository 
         List<Object> params = new ArrayList<>();
         appendDates(where, params, from, to);
         return page(where, params, request);
+    }
+
+    @Override
+    public Page<MeterReading> findDiscrepancies(LocalDate from, LocalDate to, PageRequest request) {
+        String fromClause = " FROM nozzle_meter_readings r LEFT JOIN ("
+                + "SELECT si.nozzle_id, s.business_date, s.shift_id, "
+                + "COALESCE(SUM(si.quantity_litres), 0) AS recorded_sales_litres "
+                + "FROM sale_items si JOIN sales s ON s.id = si.sale_id "
+                + "WHERE s.status = 'COMPLETED' "
+                + "GROUP BY si.nozzle_id, s.business_date, s.shift_id) sr "
+                + "ON sr.nozzle_id = r.nozzle_id AND sr.business_date = r.reading_date AND sr.shift_id = r.shift_id";
+        StringBuilder where = new StringBuilder(
+                " WHERE (r.opening_gap_litres <> 0 OR (r.closing_reading IS NOT NULL"
+                        + " AND r.dispensed_litres <> COALESCE(sr.recorded_sales_litres, 0)))");
+        List<Object> params = new ArrayList<>();
+        if (from != null) {
+            where.append(" AND r.reading_date >= ?");
+            params.add(from);
+        }
+        if (to != null) {
+            where.append(" AND r.reading_date <= ?");
+            params.add(to);
+        }
+        SortFields qualifiedSort = SortFields.builder()
+                .allow("readingDate", "r.reading_date")
+                .allow("openedAt", "r.opened_at")
+                .allow("id", "r.id")
+                .defaultSort(SORT_FIELDS.defaultSort())
+                .build();
+        return jdbc.queryPage("SELECT " + QUALIFIED_COLUMNS + fromClause + where,
+                "SELECT count(*)" + fromClause + where, ROW, request, qualifiedSort, params.toArray());
     }
 
     /** Business days are DATE values: no time zone conversion, both bounds inclusive. */
