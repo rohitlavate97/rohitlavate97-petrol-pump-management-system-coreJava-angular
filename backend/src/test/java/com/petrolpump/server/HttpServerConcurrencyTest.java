@@ -2,7 +2,6 @@ package com.petrolpump.server;
 
 import com.petrolpump.config.ServerConfig;
 import com.petrolpump.enums.ExecutorType;
-import com.sun.net.httpserver.HttpHandler;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -14,7 +13,6 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -54,7 +52,7 @@ class HttpServerConcurrencyTest {
         Set<String> workerThreads = ConcurrentHashMap.newKeySet();
         AtomicInteger inFlight = new AtomicInteger();
         AtomicInteger maxInFlight = new AtomicInteger();
-        HttpHandler slow = exchange -> {
+        RequestHandler slow = request -> {
             workerThreads.add(Thread.currentThread().getName());
             int now = inFlight.incrementAndGet();
             maxInFlight.accumulateAndGet(now, Math::max);
@@ -65,10 +63,10 @@ class HttpServerConcurrencyTest {
             } finally {
                 inFlight.decrementAndGet();
             }
-            HttpResponses.sendSuccess(exchange, 200, "ok", "null");
+            return ServerResponse.ok("ok", null);
         };
         app = new HttpServerApplication(
-                new ServerConfig("127.0.0.1", 0, ExecutorType.PLATFORM, poolSize, 100, 0, 2), Map.of("/slow", slow));
+                new ServerConfig("127.0.0.1", 0, ExecutorType.PLATFORM, poolSize, 100, 0, 2), Router.builder().get("/slow", slow).build());
         app.start();
 
         List<CompletableFuture<HttpResponse<String>>> futures = new ArrayList<>();
@@ -90,17 +88,17 @@ class HttpServerConcurrencyTest {
     @DisplayName("stop lets an in-flight request finish within the grace period")
     void gracefulShutdownCompletesInFlightRequest() throws Exception {
         CountDownLatch handlerEntered = new CountDownLatch(1);
-        HttpHandler slow = exchange -> {
+        RequestHandler slow = request -> {
             handlerEntered.countDown();
             try {
                 Thread.sleep(500);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             }
-            HttpResponses.sendSuccess(exchange, 200, "finished", "null");
+            return ServerResponse.ok("finished", null);
         };
         app = new HttpServerApplication(
-                new ServerConfig("127.0.0.1", 0, ExecutorType.PLATFORM, 2, 10, 0, 5), Map.of("/slow", slow));
+                new ServerConfig("127.0.0.1", 0, ExecutorType.PLATFORM, 2, 10, 0, 5), Router.builder().get("/slow", slow).build());
         app.start();
 
         CompletableFuture<HttpResponse<String>> pending =

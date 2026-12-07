@@ -12,7 +12,8 @@ import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 
 /**
- * Writes JSON responses using the envelopes defined in docs/API_DOCUMENTATION.md.
+ * Writes an {@link ServerResponse} to the exchange using the envelopes defined in
+ * docs/API_DOCUMENTATION.md. The only place in the code base that writes response bodies.
  *
  * <p>Body bytes are produced <em>before</em> {@code sendResponseHeaders} so the exact
  * {@code Content-Length} is known; the JDK server then sends a fixed-length response
@@ -24,43 +25,43 @@ public final class HttpResponses {
         throw new AssertionError("Utility class");
     }
 
-    public static void sendSuccess(HttpExchange exchange, int status, String message, String dataJson)
-            throws IOException {
-        String body = JsonWriter.object()
-                .bool("success", true)
-                .string("message", message)
-                .raw("data", dataJson)
-                .string("timestamp", timestamp())
-                .build();
-        sendJson(exchange, status, body);
-    }
+    public static void send(HttpExchange exchange, ServerResponse response) throws IOException {
+        response.headers().forEach((name, value) -> exchange.getResponseHeaders().set(name, value));
 
-    public static void sendError(HttpExchange exchange, int status, String code, String message)
-            throws IOException {
-        String error = JsonWriter.object()
-                .string("code", code)
-                .number("status", status)
-                .string("path", exchange.getRequestURI().getPath())
-                .build();
-        String body = JsonWriter.object()
-                .bool("success", false)
-                .string("message", message)
-                .raw("error", error)
-                .string("timestamp", timestamp())
-                .build();
-        sendJson(exchange, status, body);
-    }
+        // Exhaustive switch over the sealed ResponseBody: no default branch needed, and a new
+        // body type would not compile until it is handled here.
+        String json = switch (response.body()) {
+            case ServerResponse.SuccessBody(String message, String data) -> JsonWriter.object()
+                    .bool("success", true)
+                    .string("message", message)
+                    .raw("data", data)
+                    .string("timestamp", timestamp())
+                    .build();
+            case ServerResponse.ErrorBody(String code, String message) -> JsonWriter.object()
+                    .bool("success", false)
+                    .string("message", message)
+                    .raw("error", JsonWriter.object()
+                            .string("code", code)
+                            .number("status", response.status())
+                            .string("path", exchange.getRequestURI().getPath())
+                            .build())
+                    .string("timestamp", timestamp())
+                    .build();
+            case ServerResponse.EmptyBody() -> null;
+        };
 
-    public static void sendJson(HttpExchange exchange, int status, String json) throws IOException {
-        byte[] body = json.getBytes(StandardCharsets.UTF_8);
-        exchange.getResponseHeaders().set("Content-Type", AppConstants.CONTENT_TYPE_JSON);
-
-        // HEAD responses and 204 must not carry a body; -1 tells HttpServer "no body".
-        if ("HEAD".equals(exchange.getRequestMethod()) || status == 204) {
-            exchange.sendResponseHeaders(status, -1);
+        if (json == null) {
+            exchange.sendResponseHeaders(response.status(), -1);
             return;
         }
-        exchange.sendResponseHeaders(status, body.length);
+        byte[] body = json.getBytes(StandardCharsets.UTF_8);
+        exchange.getResponseHeaders().set("Content-Type", AppConstants.CONTENT_TYPE_JSON);
+        // HEAD: same headers as GET, but the body must not be sent (RFC 9110 section 9.3.2).
+        if ("HEAD".equals(exchange.getRequestMethod())) {
+            exchange.sendResponseHeaders(response.status(), -1);
+            return;
+        }
+        exchange.sendResponseHeaders(response.status(), body.length);
         try (OutputStream out = exchange.getResponseBody()) {
             out.write(body);
         }

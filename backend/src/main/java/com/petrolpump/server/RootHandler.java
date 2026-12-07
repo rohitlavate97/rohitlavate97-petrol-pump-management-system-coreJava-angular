@@ -1,74 +1,96 @@
 package com.petrolpump.server;
 
+import com.petrolpump.exception.ApiException;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
- * The single {@link HttpHandler} registered with the server (context {@code /}).
+ * The single JDK {@link HttpHandler} registered with the server (context {@code /}).
  *
- * <p>Responsibilities in Phase 2:
- * <ul>
- *   <li>dispatch by exact path to a registered handler, or answer {@code 404};</li>
- *   <li>turn any uncaught exception into a {@code 500} JSON response;</li>
- *   <li>always close the exchange, so a connection is never leaked;</li>
- *   <li>log one access line per request with status and duration.</li>
- * </ul>
- * Exact-path lookup is replaced by the {@code Router} (methods, path parameters) in Phase 3A.
+ * <p>Per request it:
+ * <ol>
+ *   <li>recognizes the method ({@code 501} if unknown) and splits the path;</li>
+ *   <li>resolves the route ({@code 404} / {@code 405} with {@code Allow});</li>
+ *   <li>invokes the {@link RequestHandler} and writes its {@link ServerResponse};</li>
+ *   <li>maps {@link ApiException} to its status and anything else to a generic {@code 500};</li>
+ *   <li>always closes the exchange and logs one access line.</li>
+ * </ol>
+ * Middleware and a central exception mapper are inserted around step 3 in Phase 3B.
  */
 public final class RootHandler implements HttpHandler {
 
     private static final Logger log = LoggerFactory.getLogger(RootHandler.class);
 
-    private final Map<String, HttpHandler> routes;
+    private final Router router;
+    private final int maxBodyBytes;
 
-    public RootHandler(Map<String, HttpHandler> routes) {
-        // Immutable copy: the map is read concurrently by every worker thread.
-        this.routes = Map.copyOf(Objects.requireNonNull(routes, "routes"));
+    public RootHandler(Router router, int maxBodyBytes) {
+        this.router = Objects.requireNonNull(router, "router");
+        this.maxBodyBytes = maxBodyBytes;
     }
 
     @Override
     public void handle(HttpExchange exchange) {
         long startNanos = System.nanoTime();
         String method = exchange.getRequestMethod();
-        String path = exchange.getRequestURI().getPath();
-
-        // Explicit finally instead of try-with-resources: a try-with-resources closes the
-        // exchange BEFORE the catch block runs, which would make sending a 500 impossible.
+        String rawPath = exchange.getRequestURI().getRawPath();
         try {
-            HttpHandler handler = routes.get(path);
-            if (handler == null) {
-                HttpResponses.sendError(exchange, 404, "ROUTE_NOT_FOUND", "No endpoint for " + method + " " + path);
-            } else {
-                handler.handle(exchange);
-            }
-        } catch (Exception e) {
-            handleUnexpected(exchange, method, path, e);
+            ServerResponse response = respond(exchange, method, rawPath);
+            HttpResponses.send(exchange, response);
+        } catch (IOException e) {
+            // Typically the client disconnected while we were writing; nothing left to send.
+            log.debug("I/O error writing response for {} {}: {}", method, rawPath, e.getMessage());
         } finally {
-            // close() releases the connection for keep-alive reuse even if the handler
-            // forgot to close the response body or threw.
             exchange.close();
             long millis = (System.nanoTime() - startNanos) / 1_000_000;
-            log.info("{} {} -> {} ({} ms)", method, path, exchange.getResponseCode(), millis);
+            log.info("{} {} -> {} ({} ms)", method, rawPath, exchange.getResponseCode(), millis);
         }
     }
 
-    private static void handleUnexpected(HttpExchange exchange, String method, String path, Exception e) {
-        log.error("Unhandled error processing {} {}", method, path, e);
-        // getResponseCode() is -1 until headers are sent. Once they are, the status line
-        // is on the wire and can no longer be changed - only the connection can be dropped.
-        if (exchange.getResponseCode() != -1) {
-            return;
-        }
+    /** Produces the response; never throws, so the caller always has something to write. */
+    private ServerResponse respond(HttpExchange exchange, String rawMethod, String rawPath) {
         try {
-            HttpResponses.sendError(exchange, 500, "INTERNAL_ERROR", "An unexpected error occurred");
-        } catch (IOException io) {
-            log.debug("Could not send 500 response for {} {}: {}", method, path, io.getMessage());
+            Optional<HttpMethod> method = HttpMethod.from(rawMethod);
+            if (method.isEmpty()) {
+                return ServerResponse.error(501, "NOT_IMPLEMENTED", "Method " + rawMethod + " is not supported");
+            }
+            List<String> segments = RequestPath.segments(rawPath);
+            return switch (router.resolve(method.get(), segments)) {
+                case RouteMatch.Found(Route route, Map<String, String> params) ->
+                        invoke(route, new ServerRequest(exchange, method.get(), params, maxBodyBytes));
+                case RouteMatch.MethodNotAllowed notAllowed ->
+                        ServerResponse.error(405, "METHOD_NOT_ALLOWED",
+                                        "Method " + rawMethod + " is not allowed for " + exchange.getRequestURI().getPath())
+                                .withHeader("Allow", notAllowed.allowHeader());
+                case RouteMatch.NotFound() ->
+                        ServerResponse.error(404, "ROUTE_NOT_FOUND",
+                                "No endpoint for " + rawMethod + " " + exchange.getRequestURI().getPath());
+            };
+        } catch (ApiException e) {
+            // Expected client error: no stack trace needed.
+            log.debug("{} {} rejected: {} {}", rawMethod, rawPath, e.status(), e.getMessage());
+            return ServerResponse.error(e.status(), e.errorCode(), e.getMessage());
+        } catch (Exception e) {
+            log.error("Unhandled error processing {} {}", rawMethod, rawPath, e);
+            // Generic message: internal details (SQL, file paths, secrets) never reach the client.
+            return ServerResponse.error(500, "INTERNAL_ERROR", "An unexpected error occurred");
         }
     }
+
+    private static ServerResponse invoke(Route route, ServerRequest request) throws Exception {
+        ServerResponse response = route.handler().handle(request);
+        if (response == null) {
+            throw new IllegalStateException("Handler for " + route + " returned null");
+        }
+        return response;
+    }
+
 }

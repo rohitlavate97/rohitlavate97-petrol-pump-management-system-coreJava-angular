@@ -2,9 +2,10 @@ package com.petrolpump.benchmark;
 
 import com.petrolpump.config.ServerConfig;
 import com.petrolpump.enums.ExecutorType;
-import com.petrolpump.server.HttpResponses;
+import com.petrolpump.server.ServerResponse;
 import com.petrolpump.server.HttpServerApplication;
-import com.sun.net.httpserver.HttpHandler;
+import com.petrolpump.server.RequestHandler;
+import com.petrolpump.server.Router;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -13,7 +14,6 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -51,7 +51,7 @@ public final class ExecutorComparisonBenchmark {
     private static void run(String label, ExecutorType type, int requests, int ioMillis) throws Exception {
         AtomicInteger inFlight = new AtomicInteger();
         AtomicInteger maxInFlight = new AtomicInteger();
-        HttpHandler blocking = exchange -> {
+        RequestHandler blocking = request -> {
             maxInFlight.accumulateAndGet(inFlight.incrementAndGet(), Math::max);
             try {
                 Thread.sleep(ioMillis);
@@ -60,11 +60,11 @@ public final class ExecutorComparisonBenchmark {
             } finally {
                 inFlight.decrementAndGet();
             }
-            HttpResponses.sendSuccess(exchange, 200, "ok", "null");
+            return ServerResponse.ok("ok", null);
         };
 
         HttpServerApplication server = new HttpServerApplication(
-                new ServerConfig("127.0.0.1", 0, type, 16, 100, 1024, 5), Map.of("/io", blocking));
+                new ServerConfig("127.0.0.1", 0, type, 16, 100, 1024, 5), Router.builder().get("/io", blocking).build());
         server.start();
         try (HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build()) {
             URI uri = URI.create("http://127.0.0.1:" + server.port() + "/io");

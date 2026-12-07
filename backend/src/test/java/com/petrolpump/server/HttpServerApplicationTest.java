@@ -5,7 +5,6 @@ import com.petrolpump.config.ServerConfig;
 import com.petrolpump.controller.health.HealthHandler;
 import com.petrolpump.enums.Environment;
 import com.petrolpump.enums.ExecutorType;
-import com.sun.net.httpserver.HttpHandler;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -18,7 +17,6 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Clock;
 import java.time.Duration;
-import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -41,9 +39,10 @@ class HttpServerApplicationTest {
         return new ServerConfig("127.0.0.1", 0, type, 4, 50, 0, 2);
     }
 
-    static Map<String, HttpHandler> healthRoute() {
-        return Map.of(HealthHandler.PATH,
-                new HealthHandler(new ApplicationInfo("PPMS", "test", Environment.TEST), Clock.systemUTC()));
+    static Router healthRoute() {
+        return Router.builder()
+                .get(HealthHandler.PATH, new HealthHandler(new ApplicationInfo("PPMS", "test", Environment.TEST), Clock.systemUTC()))
+                .build();
     }
 
     static HttpResponse<String> get(int port, String path) throws IOException, InterruptedException {
@@ -113,7 +112,7 @@ class HttpServerApplicationTest {
         app.start();
         ServerConfig samePort = new ServerConfig("127.0.0.1", app.port(), ExecutorType.PLATFORM, 2, 10, 0, 0);
 
-        assertThrows(UncheckedIOException.class, () -> new HttpServerApplication(samePort, Map.of()).start());
+        assertThrows(UncheckedIOException.class, () -> new HttpServerApplication(samePort, Router.builder().build()).start());
     }
 
     @Test

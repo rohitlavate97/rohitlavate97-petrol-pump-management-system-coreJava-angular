@@ -1,7 +1,7 @@
 package com.petrolpump.server;
 
 import com.petrolpump.config.ServerConfig;
-import com.sun.net.httpserver.HttpHandler;
+import com.petrolpump.constants.AppConstants;
 import com.sun.net.httpserver.HttpServer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -11,7 +11,6 @@ import java.io.UncheckedIOException;
 import java.net.InetSocketAddress;
 import java.time.Duration;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ExecutorService;
 
@@ -35,13 +34,13 @@ public final class HttpServerApplication {
     private static final Duration EXECUTOR_DRAIN_TIMEOUT = Duration.ofSeconds(2);
 
     private final ServerConfig config;
-    private final Map<String, HttpHandler> routes;
+    private final Router router;
     private HttpServer server;
     private ExecutorService executor;
 
-    public HttpServerApplication(ServerConfig config, Map<String, HttpHandler> routes) {
+    public HttpServerApplication(ServerConfig config, Router router) {
         this.config = Objects.requireNonNull(config, "config");
-        this.routes = Map.copyOf(Objects.requireNonNull(routes, "routes"));
+        this.router = Objects.requireNonNull(router, "router");
     }
 
     /**
@@ -61,11 +60,12 @@ public final class HttpServerApplication {
             throw new UncheckedIOException("Cannot bind HTTP server to " + address, e);
         }
         executor = ServerExecutors.create(config);
-        server.createContext("/", new RootHandler(routes));
+        server.createContext("/", new RootHandler(router, AppConstants.MAX_REQUEST_BODY_BYTES));
         server.setExecutor(executor);
         server.start();
-        log.info("HTTP server listening on http://{}:{} ({} executor)",
-                config.host(), port(), config.executorType().name().toLowerCase(Locale.ROOT));
+        log.info("HTTP server listening on http://{}:{} ({} executor, {} routes)",
+                config.host(), port(), config.executorType().name().toLowerCase(Locale.ROOT), router.routes().size());
+        router.routes().forEach(route -> log.debug("  route {}", route));
     }
 
     /**

@@ -2,7 +2,10 @@ package com.petrolpump.controller.health;
 
 import com.petrolpump.config.ApplicationInfo;
 import com.petrolpump.enums.Environment;
-import com.petrolpump.server.HttpResponsesTestSupport;
+import com.petrolpump.server.FakeHttpExchange;
+import com.petrolpump.server.HttpMethod;
+import com.petrolpump.server.ServerRequest;
+import com.petrolpump.server.ServerResponse;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -11,8 +14,10 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class HealthHandlerTest {
@@ -30,31 +35,28 @@ class HealthHandlerTest {
         @Override public Instant instant() { return now; }
     }
 
-    private final MutableClock clock = new MutableClock();
-    private final HealthHandler handler =
-            new HealthHandler(new ApplicationInfo("PPMS", "0.1.0", Environment.TEST), clock);
-
     @Test
-    @DisplayName("GET returns 200 with status, identity and uptime")
-    void healthy() throws Exception {
+    @DisplayName("returns 200 with status, identity and uptime")
+    void healthy() {
+        MutableClock clock = new MutableClock();
+        HealthHandler handler = new HealthHandler(new ApplicationInfo("PPMS", "0.1.0", Environment.TEST), clock);
         clock.advance(Duration.ofSeconds(90));
 
-        HttpResponsesTestSupport.Result result = HttpResponsesTestSupport.call(handler, "GET", HealthHandler.PATH);
+        ServerResponse response = handler.handle(
+                new ServerRequest(new FakeHttpExchange("GET", HealthHandler.PATH), HttpMethod.GET, Map.of(), 1024));
 
-        assertEquals(200, result.status());
-        assertTrue(result.body().contains("\"status\":\"UP\""));
-        assertTrue(result.body().contains("\"version\":\"0.1.0\""));
-        assertTrue(result.body().contains("\"environment\":\"TEST\""));
-        assertTrue(result.body().contains("\"uptimeSeconds\":90"));
+        assertEquals(200, response.status());
+        ServerResponse.SuccessBody body = assertInstanceOf(ServerResponse.SuccessBody.class, response.body());
+        assertEquals("Service is healthy", body.message());
+        assertTrue(body.dataJson().contains("\"status\":\"UP\""));
+        assertTrue(body.dataJson().contains("\"version\":\"0.1.0\""));
+        assertTrue(body.dataJson().contains("\"environment\":\"TEST\""));
+        assertTrue(body.dataJson().contains("\"uptimeSeconds\":90"));
     }
 
     @Test
-    @DisplayName("other methods get 405 with an Allow header")
-    void methodNotAllowed() throws Exception {
-        HttpResponsesTestSupport.Result result = HttpResponsesTestSupport.call(handler, "POST", HealthHandler.PATH);
-
-        assertEquals(405, result.status());
-        assertEquals("GET", result.header("Allow"));
-        assertTrue(result.body().contains("METHOD_NOT_ALLOWED"));
+    @DisplayName("path lives under the API base path")
+    void path() {
+        assertEquals("/api/v1/health", HealthHandler.PATH);
     }
 }

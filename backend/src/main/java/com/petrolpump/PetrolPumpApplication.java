@@ -6,7 +6,7 @@ import com.petrolpump.config.ServerConfig;
 import com.petrolpump.controller.health.HealthHandler;
 import com.petrolpump.exception.ConfigurationException;
 import com.petrolpump.server.HttpServerApplication;
-import com.sun.net.httpserver.HttpHandler;
+import com.petrolpump.server.Router;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -14,7 +14,6 @@ import java.io.UncheckedIOException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -23,7 +22,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  *
  * <p>Dependencies are passed in through the constructor (manual dependency injection),
  * so the class can be created in tests without touching files or the environment.
- * The route table moves into a dedicated composition root in Phase 5.
+ * Route registration moves into a dedicated composition root in Phase 5.
  */
 public final class PetrolPumpApplication {
 
@@ -41,7 +40,7 @@ public final class PetrolPumpApplication {
     public PetrolPumpApplication(ApplicationInfo applicationInfo, ServerConfig serverConfig) {
         this.applicationInfo = Objects.requireNonNull(applicationInfo, "applicationInfo");
         this.serverConfig = Objects.requireNonNull(serverConfig, "serverConfig");
-        this.httpServer = new HttpServerApplication(serverConfig, routes(applicationInfo));
+        this.httpServer = new HttpServerApplication(serverConfig, router(applicationInfo));
     }
 
     /** Static factory: builds the application from resolved configuration. */
@@ -49,8 +48,10 @@ public final class PetrolPumpApplication {
         return new PetrolPumpApplication(ApplicationInfo.from(properties), ServerConfig.from(properties));
     }
 
-    private static Map<String, HttpHandler> routes(ApplicationInfo applicationInfo) {
-        return Map.of(HealthHandler.PATH, new HealthHandler(applicationInfo, Clock.systemUTC()));
+    private static Router router(ApplicationInfo applicationInfo) {
+        return Router.builder()
+                .get(HealthHandler.PATH, new HealthHandler(applicationInfo, Clock.systemUTC()))
+                .build();
     }
 
     /**
