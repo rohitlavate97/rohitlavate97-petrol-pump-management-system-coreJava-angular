@@ -2,6 +2,7 @@ package com.petrolpump.database;
 
 import com.petrolpump.config.DatabaseConfig;
 import com.petrolpump.exception.DatabaseStartupException;
+import com.petrolpump.security.RolePermissions;
 import com.petrolpump.service.health.DatabaseHealthIndicator;
 import com.petrolpump.service.health.HealthCheckResult;
 import org.junit.jupiter.api.AfterEach;
@@ -15,6 +16,8 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Duration;
+import java.util.Set;
+import java.util.TreeSet;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -106,5 +109,27 @@ class PostgresIntegrationTest {
                 () -> new PostgresDatabaseFactory().open(wrong));
 
         assertTrue(e.getMessage().contains("PPMS_DB_PASSWORD"));
+    }
+
+    @Test
+    @DisplayName("the role_permissions rows seeded by the migrations equal RolePermissions")
+    void seededRolePermissions() throws SQLException {
+        Set<String> seeded = new TreeSet<>();
+        try (Connection connection = database.dataSource().getConnection();
+             PreparedStatement statement = connection.prepareStatement("""
+                     SELECT r.code AS role_code, p.code AS permission_code
+                       FROM role_permissions rp
+                       JOIN roles r ON r.id = rp.role_id
+                       JOIN permissions p ON p.id = rp.permission_id""");
+             ResultSet rows = statement.executeQuery()) {
+            while (rows.next()) {
+                seeded.add(rows.getString("role_code") + "->" + rows.getString("permission_code"));
+            }
+        }
+        Set<String> expected = new TreeSet<>();
+        RolePermissions.all().forEach((role, permissions) ->
+                permissions.forEach(permission -> expected.add(role + "->" + permission)));
+
+        assertEquals(expected, seeded);
     }
 }

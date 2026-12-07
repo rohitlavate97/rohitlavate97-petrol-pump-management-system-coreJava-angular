@@ -12,6 +12,7 @@ import com.petrolpump.enums.ExecutorType;
 import com.petrolpump.enums.RoleCode;
 import com.petrolpump.enums.UserStatus;
 import com.petrolpump.middleware.AuthenticationMiddleware;
+import com.petrolpump.middleware.AuthorizationMiddleware;
 import com.petrolpump.middleware.CorsMiddleware;
 import com.petrolpump.middleware.RequestContextMiddleware;
 import com.petrolpump.middleware.SecurityHeadersMiddleware;
@@ -93,6 +94,7 @@ class AuthenticationHttpTest {
                         .globalMiddleware(new CorsMiddleware(new CorsConfig(Set.of(ORIGIN), CorsConfig.DEFAULT_METHODS,
                                 CorsConfig.DEFAULT_ALLOWED_HEADERS, CorsConfig.DEFAULT_EXPOSED_HEADERS, true, 600)))
                         .routeMiddleware(new AuthenticationMiddleware(jwt))
+                        .routeMiddleware(new AuthorizationMiddleware())
                         .build());
         app.start();
     }
@@ -136,6 +138,7 @@ class AuthenticationHttpTest {
         assertEquals(200, response.statusCode(), response.body());
         assertTrue(response.body().contains("\"username\":\"asha.k\""), response.body());
         assertTrue(response.body().contains("\"roles\":[\"EMPLOYEE\"]"), response.body());
+        assertTrue(response.body().contains("\"permissions\":[]"), response.body());
     }
 
     @Test
