@@ -1081,3 +1081,67 @@ named `runInTransaction`. (Same reason `ExecutorService` has `submit(Callable)` 
 With JDBC in the picture, throughput ≈ connection-pool size ÷ query time, whether request
 handlers run on platform or virtual threads (see `docs/EXECUTOR_COMPARISON.md`). Choosing a
 thread model doesn't create database capacity.
+
+---
+
+## Phase 7A — Identity schema and passwords
+
+### Password storage
+- **Never** store passwords or reversible encryptions — store a slow, salted hash.
+- **Salt:** random bytes stored inside each BCrypt hash, so equal passwords hash differently and
+  precomputed (rainbow) tables are useless.
+- **Work factor:** BCrypt's cost doubles the computation per +1 (cost 12 ≈ 250 ms). Slow for an
+  attacker testing billions of guesses, acceptable for one login. Production refuses cost < 10.
+- **Constant-time comparison:** an early-exit `equals` would leak how many leading characters
+  matched through response timing.
+- **The 72-byte trap:** BCrypt silently ignores input beyond 72 bytes; long passphrases (or
+  non-Latin ones: Devanagari is 3 bytes per character) could collide. We hash
+  `Base64(SHA-256(password))` — always 44 bytes — with BCrypt. Base64, because raw digests can
+  contain `0x00`, which C-style BCrypt implementations treat as end-of-string.
+- **Rehash on login:** after raising the cost, old hashes are upgraded when the user next logs in
+  (the only moment the plain password is available).
+
+**Interview questions**
+1. Why not SHA-256 for passwords? *(Too fast; GPUs compute billions per second.)*
+2. Salt vs pepper? *(Salt: per-password, stored with the hash. Pepper: a secret shared key kept outside the database.)*
+3. BCrypt vs Argon2? *(Argon2id is memory-hard and the modern recommendation; BCrypt is mature, widely available and still acceptable.)*
+
+### Password policy (NIST SP 800-63B)
+Length (12–128) and a common-password check beat composition rules: "one uppercase, one digit,
+one symbol" mostly produces `Password1!`. The shipped list is small — a documented limitation;
+real systems check breach corpora (e.g. a k-anonymity range API).
+
+### Locale-sensitive string operations
+`"INDIRA".toLowerCase()` under a Turkish default locale is `"ındıra"` (dotless ı) — a different
+username. Identifiers are normalized with `toLowerCase(Locale.ROOT)`. The test proves it by
+switching the default locale to `tr-TR`; without the switch it would pass for the wrong reason.
+
+### Keeping Java and SQL in sync
+Enums mirror database CHECK constraints and seed data. A test reads `V2__identity_and_access.sql`
+and compares it with `RoleCode`/`UserStatus` — no database needed, and drift fails the build.
+
+### EnumSet for roles
+`EnumSet` is a bit-vector: membership checks are a single bit test, iteration follows declaration
+order, and it is far smaller than a `HashSet`. The entity exposes it through
+`Collections.unmodifiableSet` and copies it deeply in the copy constructor.
+
+### Avoiding N+1 queries
+Loading 20 users and then their roles one by one is 21 queries (the classic ORM N+1 problem).
+`JdbcUserRepository` aggregates roles per user with `array_agg(r.code)` in one statement;
+`java.sql.Array.getArray()` converts the result and `free()` releases driver resources.
+
+### Database-enforced invariants
+The application normalizes usernames, and the database **also** enforces it
+(`CHECK (username = lower(username))`). Defence in depth: a future import script or manual SQL
+cannot create a second, differently-cased "Asha". Partial unique indexes
+(`WHERE deleted_at IS NULL`) make soft-deleted accounts release their usernames.
+
+### Test fakes must not be more permissive than production
+The in-memory `UserRepository` raises the same unique-constraint error as the database;
+otherwise a service test could pass with duplicates that production rejects.
+
+### Process lesson: verify before committing
+A commit was once made after a failing run because a shell chain tested `grep`'s exit code,
+which succeeds whenever any line matches — including failure lines. The commit was amended, the
+check now requires `failed: 0`, and every commit of the phase was re-run individually to prove
+none other was affected.
