@@ -4,6 +4,7 @@ import com.petrolpump.config.ApplicationInfo;
 import com.petrolpump.config.ApplicationProperties;
 import com.petrolpump.config.ServerConfig;
 import com.petrolpump.enums.Environment;
+import com.petrolpump.enums.ExecutorType;
 import com.petrolpump.exception.ConfigurationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -25,7 +26,7 @@ class PetrolPumpApplicationTest {
     void setUp() {
         application = new PetrolPumpApplication(
                 new ApplicationInfo("PPMS", "test", Environment.TEST),
-                new ServerConfig("127.0.0.1", 0, 2, 0, 0));
+                new ServerConfig("127.0.0.1", 0, ExecutorType.PLATFORM, 2, 10, 0, 0));
     }
 
     @Test
