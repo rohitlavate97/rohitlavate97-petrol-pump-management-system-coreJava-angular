@@ -23,6 +23,7 @@ import com.petrolpump.controller.purchasing.FuelPurchaseController;
 import com.petrolpump.controller.purchasing.PurchaseOrderController;
 import com.petrolpump.controller.purchasing.SupplierController;
 import com.petrolpump.controller.reading.MeterReadingController;
+import com.petrolpump.controller.sale.SaleController;
 import com.petrolpump.controller.tank.FuelTankController;
 import com.petrolpump.controller.tank.StockMovementController;
 import com.petrolpump.controller.tank.TankCalibrationController;
@@ -51,6 +52,8 @@ import com.petrolpump.repository.purchasing.JdbcPurchaseOrderRepository;
 import com.petrolpump.repository.purchasing.JdbcSupplierRepository;
 import com.petrolpump.repository.reading.JdbcMeterReadingRepository;
 import com.petrolpump.repository.reading.JdbcShiftRepository;
+import com.petrolpump.repository.sale.JdbcCustomerRepository;
+import com.petrolpump.repository.sale.JdbcSaleRepository;
 import com.petrolpump.repository.tank.JdbcFuelTankRepository;
 import com.petrolpump.repository.tank.JdbcStockLedgerRepository;
 import com.petrolpump.repository.tank.JdbcTankCalibrationRepository;
@@ -95,6 +98,10 @@ import com.petrolpump.service.purchasing.PurchaseOrderService;
 import com.petrolpump.service.purchasing.SupplierService;
 import com.petrolpump.service.reading.DefaultMeterReadingService;
 import com.petrolpump.service.reading.MeterReadingService;
+import com.petrolpump.service.sale.DefaultSaleService;
+import com.petrolpump.service.sale.SaleService;
+import com.petrolpump.service.sale.payment.PaymentStrategies;
+import com.petrolpump.service.sale.receipt.SaleReceiptFormatter;
 import com.petrolpump.service.tank.DefaultFuelTankService;
 import com.petrolpump.service.tank.DefaultStockMovementService;
 import com.petrolpump.service.tank.DefaultTankCalibrationService;
@@ -111,6 +118,7 @@ import com.petrolpump.validation.dispenser.DispenserValidators;
 import com.petrolpump.validation.maintenance.NozzleMaintenanceValidators;
 import com.petrolpump.validation.purchasing.FuelPurchaseValidators;
 import com.petrolpump.validation.purchasing.PurchaseOrderValidators;
+import com.petrolpump.validation.sale.SaleValidators;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -178,6 +186,7 @@ public final class ApplicationContext implements AutoCloseable {
     private final SupplierService supplierService;
     private final PurchaseOrderService purchaseOrderService;
     private final FuelPurchaseService fuelPurchaseService;
+    private final SaleService saleService;
     private final ScheduledTasks scheduledTasks;
     private final LoginService loginService;
     private final UserProfileService userProfileService;
@@ -260,8 +269,10 @@ public final class ApplicationContext implements AutoCloseable {
             JdbcFuelNozzleRepository nozzles = new JdbcFuelNozzleRepository(jdbcTemplate, clock);
             this.nozzleService = new DefaultNozzleService(nozzles, dispensers, fuelTanks, fuelCategories, transactionManager,
                     auditLogger);
+            JdbcShiftRepository shifts = new JdbcShiftRepository(jdbcTemplate);
+            JdbcSaleRepository sales = new JdbcSaleRepository(jdbcTemplate, clock);
             this.meterReadingService = new DefaultMeterReadingService(new JdbcMeterReadingRepository(jdbcTemplate, clock),
-                    new JdbcShiftRepository(jdbcTemplate), nozzles, dispensers, fuelTanks, transactionManager, auditLogger, clock);
+                    shifts, nozzles, dispensers, fuelTanks, sales, transactionManager, auditLogger, clock);
             this.nozzleMaintenanceService = new DefaultNozzleMaintenanceService(
                     new JdbcNozzleMaintenanceRepository(jdbcTemplate, clock), nozzles, dispensers, transactionManager,
                     auditLogger, clock);
@@ -273,6 +284,12 @@ public final class ApplicationContext implements AutoCloseable {
             this.fuelPurchaseService = new DefaultFuelPurchaseService(
                     new JdbcFuelPurchaseRepository(jdbcTemplate, clock), suppliers, purchaseOrders, fuelCategories,
                     fuelTanks, stockLedger, transactionManager, auditLogger, clock);
+            PaymentStrategies paymentStrategies = PaymentStrategies.defaults();
+            this.saleService = new DefaultSaleService(
+                    sales, new JdbcCustomerRepository(jdbcTemplate, clock), nozzles, dispensers, fuelTanks,
+                    fuelCategories, shifts, stockLedger, userRepository, paymentStrategies,
+                    new SaleReceiptFormatter(paymentStrategies), transactionManager, auditLogger, clock,
+                    applicationInfo.name());
             this.adminBootstrap = new AdminBootstrap(BootstrapAdminConfig.from(properties), userRepository, passwordHasher,
                     passwordPolicy, transactionManager, auditLogger);
 
@@ -299,7 +316,8 @@ public final class ApplicationContext implements AutoCloseable {
                     new NozzleMaintenanceController(nozzleMaintenanceService, new NozzleMaintenanceValidators(clock)),
                     new SupplierController(supplierService),
                     new PurchaseOrderController(purchaseOrderService, new PurchaseOrderValidators(clock)),
-                    new FuelPurchaseController(fuelPurchaseService, new FuelPurchaseValidators(clock)));
+                    new FuelPurchaseController(fuelPurchaseService, new FuelPurchaseValidators(clock)),
+                    new SaleController(saleService, new SaleValidators(clock)));
             this.router = buildRouter(controllers);
             this.pipeline = buildPipeline(router, corsConfig, jwtService, jsonCodec, clock);
             this.httpServer = new HttpServerApplication(serverConfig, pipeline);
@@ -485,6 +503,10 @@ public final class ApplicationContext implements AutoCloseable {
 
     public FuelPurchaseService fuelPurchaseService() {
         return fuelPurchaseService;
+    }
+
+    public SaleService saleService() {
+        return saleService;
     }
 
     public AdminBootstrap adminBootstrap() {

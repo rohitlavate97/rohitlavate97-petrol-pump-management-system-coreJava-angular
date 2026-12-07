@@ -100,6 +100,13 @@ class ApplicationContextTest {
         assertEquals(Permission.PURCHASE_RECEIVE, routeOf(context, HttpMethod.POST, "/api/v1/fuel-purchases").permission());
         assertEquals(Permission.PURCHASE_PAYMENT_MANAGE,
                 routeOf(context, HttpMethod.PATCH, "/api/v1/fuel-purchases/1/payment-status").permission());
+        assertEquals(Permission.SALE_RECORD, routeOf(context, HttpMethod.POST, "/api/v1/sales").permission());
+        assertEquals(Permission.SALE_READ, routeOf(context, HttpMethod.GET, "/api/v1/sales").permission());
+        assertEquals(Permission.SALE_READ_ALL, routeOf(context, HttpMethod.GET, "/api/v1/sales/daily-summary").permission());
+        assertEquals("/api/v1/sales/daily-summary",
+                routeOf(context, HttpMethod.GET, "/api/v1/sales/daily-summary").template().toString());
+        assertEquals(Permission.SALE_READ, routeOf(context, HttpMethod.GET, "/api/v1/sales/1/receipt").permission());
+        assertEquals(Permission.SALE_CANCEL, routeOf(context, HttpMethod.POST, "/api/v1/sales/1/cancel").permission());
         assertEquals("/api/v1/fuel-tanks/low-stock", routeOf(context, HttpMethod.GET, "/api/v1/fuel-tanks/low-stock").template().toString());
     }
 
