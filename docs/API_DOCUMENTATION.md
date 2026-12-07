@@ -27,6 +27,21 @@ Actions that are not plain CRUD use a sub-resource verb with `POST`
 | `PATCH` | Change one aspect (status, price, assignment) | `200 OK` |
 | `DELETE` | Soft delete when safe | `204 No Content` |
 
+### Routing rules (Phase 3A)
+
+- Paths are **case-sensitive**: `/api/v1/Fuel-Tanks` is not `/api/v1/fuel-tanks`.
+- **One trailing slash is ignored**: `/api/v1/fuel-tanks/` is the same as `/api/v1/fuel-tanks`.
+  Empty segments (`//`) never match.
+- **Literal segments win over variables**: `GET /fuel-tanks/low-stock` reaches the low-stock
+  endpoint, not `GET /fuel-tanks/{id}` with `id = "low-stock"`.
+- **Path variables** are percent-decoded (`/suppliers/IOC%20West` → `IOC West`); `+` in a
+  path is a literal plus. Numeric ids must be positive integers, otherwise `400`.
+- **Query parameters** are percent-decoded as UTF-8 with `+` meaning space; repeated keys are
+  kept in order (`sort=name,asc&sort=code,desc`); at most 100 parameters per request.
+- **HEAD** is supported for every `GET` endpoint (same status and headers, no body).
+- Wrong method on an existing path → `405` with `Allow` listing the supported methods.
+- Unknown method (e.g. `TRACE`) → `501 NOT_IMPLEMENTED`.
+
 ### Request headers
 
 | Header | Required | Notes |
@@ -91,6 +106,7 @@ internal details and stack traces are never returned.
 | `415 Unsupported Media Type` | Body sent without JSON content type |
 | `422 Unprocessable Entity` | Well-formed JSON that fails validation |
 | `429 Too Many Requests` | Rate limit exceeded (`Retry-After` header) |
+| `501 Not Implemented` | HTTP method not supported by the server (e.g. `TRACE`) |
 | `500 Internal Server Error` | Unexpected failure (logged with request id) |
 
 ### Error codes
@@ -110,7 +126,9 @@ internal details and stack traces are never returned.
 | `INVALID_STATE_TRANSITION` | 409 | e.g. approving an already rejected leave |
 | `PAYMENT_MISMATCH` | 422 | Payments do not add up to the sale total |
 | `RESOURCE_IN_USE` | 409 | Delete blocked by dependent records |
+| `PAYLOAD_TOO_LARGE` | 413 | Request body over 1 MB |
 | `RATE_LIMITED` | 429 | Too many requests |
+| `NOT_IMPLEMENTED` | 501 | Unsupported HTTP method |
 | `INTERNAL_ERROR` | 500 | Unexpected error |
 
 ### Pagination, sorting and filtering

@@ -350,8 +350,9 @@ petrol-pump-management-system/
 │       │   │   ├── config/       ApplicationProperties ✔, ServerConfig ✔, ApplicationInfo ✔,
 │       │   │   │                 DatabaseConfig (6A), SecurityConfig (7B), CorsConfig (3B)
 │       │   │   ├── server/       HttpServerApplication ✔, ServerExecutors ✔, NamedThreadFactory ✔,
-│       │   │   │                 RootHandler ✔, HttpResponses ✔ (2); Router, RouteDefinition,
-│       │   │   │                 RequestHandler, HttpRequest, HttpResponse (3A)
+│       │   │   │                 RootHandler ✔, HttpResponses ✔ (2); Router ✔, Route ✔, RouteMatch ✔,
+│       │   │   │                 PathTemplate ✔, RequestPath ✔, QueryParameters ✔, HttpMethod ✔,
+│       │   │   │                 RequestHandler ✔, ServerRequest ✔, ServerResponse ✔ (3A)
 │       │   │   ├── middleware/   RequestContextFilter, CorsMiddleware (3B),
 │       │   │   │                 AuthenticationMiddleware (7B), AuthorizationMiddleware (8),
 │       │   │   │                 RateLimitMiddleware (26)
@@ -365,8 +366,8 @@ petrol-pump-management-system/
 │       │   │   ├── dto/          ApiResponse, ErrorResponse, PageResponse (4A) + per feature
 │       │   │   ├── mapper/       per-feature entity <-> DTO mappers
 │       │   │   ├── validation/   Validator, ValidationResult, FieldError, rules (4B)
-│       │   │   ├── exception/    ConfigurationException ✔, ApplicationException hierarchy (3B),
-│       │   │   │                 ExceptionMapper (3B)
+│       │   │   ├── exception/    ConfigurationException ✔, ApiException ✔, BadRequestException ✔,
+│       │   │   │                 PayloadTooLargeException ✔, rest of hierarchy + ExceptionMapper (3B)
 │       │   │   ├── security/     JwtService, PasswordService, AuthService,
 │       │   │   │                 RefreshTokenService, AuthenticatedUser (7A–7C)
 │       │   │   ├── util/         EnumParser ✔, JsonWriter ✔ (until 4A), JsonMapper (4A), DateTimeUtils

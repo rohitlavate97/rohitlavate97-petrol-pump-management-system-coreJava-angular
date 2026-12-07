@@ -7,8 +7,9 @@ Legend: ✅ done · 🔄 in progress · ⏳ not started
 | 1A Backend scaffold & configuration | ✅ | 31 unit tests passing |
 | 1B Architecture & design docs | ✅ | Architecture, database, API docs |
 | 2 Core Java HTTP server | ✅ | 64 tests passing; health endpoint live |
-| 3A Routing | ⏳ | Next |
-| 3B – 28 | ⏳ | See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) |
+| 3A Routing | ✅ | 136 tests passing |
+| 3B Middleware & error handling | ⏳ | Next |
+| 4A – 28 | ⏳ | See [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) |
 
 ## Phase 1A — Backend scaffold & configuration ✅
 
@@ -61,5 +62,24 @@ Acceptance criteria: all met (see DEVELOPMENT_PLAN.md).
 | `perf(server): add executor comparison benchmark and findings` | Benchmark + `docs/EXECUTOR_COMPARISON.md` |
 | `docs(java): add Phase 2 Core Java concepts` | `docs/CORE_JAVA_CONCEPTS.md` |
 | `docs: update README, API docs, plan, progress and changelog for Phase 2` | This file and related docs |
+
+Acceptance criteria: all met (see DEVELOPMENT_PLAN.md).
+
+## Phase 3A — Routing ✅
+
+| Commit | Functionality |
+|--------|---------------|
+| `feat(server): add HttpMethod enum` | Case-sensitive method lookup + 2 tests |
+| `feat(exception): add ApiException base with status and error code` | `ApiException`, `BadRequestException`, `PayloadTooLargeException` + 4 tests |
+| `feat(server): add query parameter parsing with UTF-8 decoding` | `QueryParameters` + 9 tests |
+| `feat(server): add path templates with variable extraction and specificity` | `PathTemplate` (sealed segments), `RequestPath` + 16 tests |
+| `feat(server): add HttpRequest and HttpResponse abstractions` | Request/response types, `RequestHandler` + 12 tests |
+| `feat(server): add Router with route registration and resolution` | `Router`, `Route`, sealed `RouteMatch` + 13 tests |
+| `refactor(server): rename HttpRequest/HttpResponse to ServerRequest/ServerResponse` | Avoid shadowing by `java.net.http` imports |
+| `refactor(server): dispatch requests through the Router` | `RootHandler`, writer, health endpoint migrated; 501/404/405 |
+| `fix(server): drain oversized request bodies so the 413 reaches the client` | Lingering-close fix found by integration test |
+| `test(server): add routing integration tests over real HTTP` | 10 end-to-end routing tests |
+| `docs(java): add Phase 3A Core Java concepts` | `docs/CORE_JAVA_CONCEPTS.md` |
+| `docs: update API docs, architecture, plan, progress and changelog for Phase 3A` | This file and related docs |
 
 Acceptance criteria: all met (see DEVELOPMENT_PLAN.md).

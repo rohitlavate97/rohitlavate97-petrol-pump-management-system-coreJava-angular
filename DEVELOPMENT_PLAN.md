@@ -114,14 +114,25 @@ Explicitly excluded: Spring (any module), Hibernate/JPA, Lombok.
 
 ## Phase 3A acceptance criteria (routing)
 
-- [ ] `Router` matches HTTP method + path template (`/api/v1/fuel-categories/{id}`) and extracts path parameters
-- [ ] Query parameters parsed and URL-decoded (UTF-8), including repeated keys (`sort=a,asc&sort=b,desc`)
-- [ ] `HttpRequest` / `HttpResponse` abstractions so handlers no longer touch `HttpExchange` directly
-- [ ] Unknown path → `404 ROUTE_NOT_FOUND`; known path, wrong method → `405` with an accurate `Allow` header
-- [ ] `HEAD` served automatically for `GET` routes; trailing-slash policy defined and tested
-- [ ] Duplicate or ambiguous route registrations rejected at startup
-- [ ] `RootHandler`'s exact-path map replaced by the router; health endpoint migrated
-- [ ] Unit tests for matching, parameters and edge cases; integration test through the real server
+- [x] `Router` matches HTTP method + path template (`/api/v1/fuel-categories/{id}`) and extracts path parameters
+- [x] Query parameters parsed and URL-decoded (UTF-8), including repeated keys (`sort=a,asc&sort=b,desc`)
+- [x] `ServerRequest` / `ServerResponse` abstractions so handlers no longer touch `HttpExchange` directly
+- [x] Unknown path → `404 ROUTE_NOT_FOUND`; known path, wrong method → `405` with an accurate `Allow` header
+- [x] `HEAD` served automatically for `GET` routes; trailing-slash policy defined and tested
+- [x] Duplicate or ambiguous route registrations rejected at startup
+- [x] `RootHandler`'s exact-path map replaced by the router; health endpoint migrated
+- [x] Unit tests for matching, parameters and edge cases; integration test through the real server
+
+## Phase 3B acceptance criteria (middleware & error handling)
+
+- [ ] `Middleware` abstraction and chain: global filters run before routing, route middleware after
+- [ ] Request-context filter: accept or generate `X-Request-Id`, echo it in responses, put it in the logging MDC
+- [ ] Access logging moved into a filter with method, path, status, duration and request id
+- [ ] CORS middleware with a configurable origin allow-list; `OPTIONS` preflight answered with `204`; credentials never combined with `*`
+- [ ] `ApplicationException` hierarchy: not found, conflict, business rule, validation, unauthenticated, access denied
+- [ ] Central `ExceptionMapper` turning any exception into the documented status, error code and envelope
+- [ ] Security headers on every response (`X-Content-Type-Options`, `Cache-Control` for API responses)
+- [ ] Unit tests for chain ordering and short-circuiting, CORS rules and exception mapping; integration tests over HTTP
 
 ## Workflow per task
 

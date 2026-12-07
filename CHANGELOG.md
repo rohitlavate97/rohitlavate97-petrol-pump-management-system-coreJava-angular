@@ -5,6 +5,19 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 
 ## [Unreleased]
 
+### Added — Phase 3A: routing
+- `Router` with method + path-template matching, path variables, specificity ordering (literal beats variable), HEAD fallback to GET, 405 with `Allow`, 501 for unknown methods, and startup rejection of conflicting routes.
+- `QueryParameters` (UTF-8 decoding, repeated keys, 100-parameter cap) and `RequestPath` (split-then-decode, one trailing slash ignored).
+- `ServerRequest` / `ServerResponse` / `RequestHandler`: handlers no longer touch `HttpExchange`; response bodies are a sealed type.
+- `ApiException` base with `BadRequestException` (400) and `PayloadTooLargeException` (413); 1 MiB request body limit.
+- 72 new tests (136 total).
+
+### Changed
+- `HttpServerApplication` and `PetrolPumpApplication` take a `Router` instead of a path map.
+
+### Fixed
+- Oversized uploads are partially drained before responding so clients reliably receive the 413.
+
 ### Added — Phase 2: Core Java HTTP server
 - Embedded `jdk.httpserver` server with configurable host, port (0 = OS-assigned), backlog and grace period.
 - Request executors: bounded `ThreadPoolExecutor` (named threads, bounded queue, caller-runs back-pressure) or virtual threads, via `server.executor`.
