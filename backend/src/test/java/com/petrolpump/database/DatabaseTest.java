@@ -4,9 +4,13 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import javax.sql.DataSource;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
@@ -37,5 +41,21 @@ class DatabaseTest {
         assertThrows(IllegalStateException.class, failing::close);
         assertThrows(IllegalStateException.class, interrupted::close);
         assertTrue(Thread.interrupted());   // reads and clears the flag the close re-asserted
+    }
+
+    @Test
+    @DisplayName("the healthy test database answers queries with one row of ones and typed defaults")
+    void healthyTestDatabase() throws Exception {
+        Database database = TestDatabases.healthy().open(null);
+        try (Connection connection = database.dataSource().getConnection();
+             PreparedStatement statement = connection.prepareStatement("SELECT count(*) FROM users");
+             ResultSet rows = statement.executeQuery()) {
+            assertTrue(connection.isValid(1));
+            assertTrue(rows.next());
+            assertEquals(1L, rows.getLong(1));
+            assertEquals((short) 0, rows.getShort(1));
+            assertEquals(0f, rows.getFloat(1));
+            assertFalse(rows.next());
+        }
     }
 }

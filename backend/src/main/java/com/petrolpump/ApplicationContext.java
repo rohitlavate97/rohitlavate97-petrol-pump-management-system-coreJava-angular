@@ -2,6 +2,7 @@ package com.petrolpump;
 
 import com.petrolpump.config.ApplicationInfo;
 import com.petrolpump.config.ApplicationProperties;
+import com.petrolpump.config.BootstrapAdminConfig;
 import com.petrolpump.config.CorsConfig;
 import com.petrolpump.config.DatabaseConfig;
 import com.petrolpump.config.PasswordResetConfig;
@@ -40,6 +41,7 @@ import com.petrolpump.server.HttpPipeline;
 import com.petrolpump.server.HttpServerApplication;
 import com.petrolpump.server.Router;
 import com.petrolpump.service.audit.AuditLogger;
+import com.petrolpump.service.bootstrap.AdminBootstrap;
 import com.petrolpump.service.auth.DefaultLoginService;
 import com.petrolpump.service.auth.DefaultRegistrationService;
 import com.petrolpump.service.auth.LoginService;
@@ -114,6 +116,7 @@ public final class ApplicationContext implements AutoCloseable {
     private final SessionService sessionService;
     private final PasswordService passwordService;
     private final UserAdminService userAdminService;
+    private final AdminBootstrap adminBootstrap;
     private final ScheduledTasks scheduledTasks;
     private final LoginService loginService;
     private final UserProfileService userProfileService;
@@ -179,6 +182,8 @@ public final class ApplicationContext implements AutoCloseable {
                     transactionManager, auditLogger, clock);
 
             this.userAdminService = new DefaultUserAdminService(userRepository, refreshTokens, transactionManager, auditLogger, clock);
+            this.adminBootstrap = new AdminBootstrap(BootstrapAdminConfig.from(properties), userRepository, passwordHasher,
+                    passwordPolicy, transactionManager, auditLogger);
 
             // 4. Background tasks: created here, started by the application after the HTTP server.
             this.scheduledTasks = manage(new ScheduledTasks(List.of(new ScheduledTasks.Task("token-cleanup",
@@ -334,6 +339,10 @@ public final class ApplicationContext implements AutoCloseable {
 
     public JwtService jwtService() {
         return jwtService;
+    }
+
+    public AdminBootstrap adminBootstrap() {
+        return adminBootstrap;
     }
 
     public UserAdminService userAdminService() {

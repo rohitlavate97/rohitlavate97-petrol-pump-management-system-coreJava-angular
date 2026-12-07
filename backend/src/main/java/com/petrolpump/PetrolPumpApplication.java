@@ -56,6 +56,8 @@ public final class PetrolPumpApplication {
         log.info("Starting {} v{} [{}] on Java {}", info.name(), info.version(), info.environment(), Runtime.version());
         log.info("Server configuration: {}", context.serverConfig());
         try {
+            // Before serving requests: make sure the system can be administered.
+            context.adminBootstrap().run();
             context.httpServer().start();
             // Background work starts only once the application actually serves requests.
             context.scheduledTasks().start();
