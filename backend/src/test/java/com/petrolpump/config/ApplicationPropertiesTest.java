@@ -139,4 +139,24 @@ class ApplicationPropertiesTest {
         assertTrue(props.toString().contains("db.password"));
         assertFalse(props.toString().contains("s3cret"));
     }
+
+    @Test
+    @DisplayName("lists are comma-separated, trimmed, without blanks; default when absent")
+    void lists() {
+        ApplicationProperties props = ApplicationProperties.of(Map.of("origins", " a , b,, c ", "blank", ""));
+
+        assertEquals(java.util.List.of("a", "b", "c"), props.getList("origins", java.util.List.of()));
+        assertEquals(java.util.List.of("d"), props.getList("blank", java.util.List.of("d")));
+        assertEquals(java.util.List.of("d"), props.getList("missing", java.util.List.of("d")));
+    }
+
+    @Test
+    @DisplayName("long values parse strictly")
+    void longs() {
+        ApplicationProperties props = ApplicationProperties.of(Map.of("big", "4000000000", "bad", "x"));
+
+        assertEquals(4_000_000_000L, props.getLong("big", 0));
+        assertEquals(7L, props.getLong("missing", 7));
+        assertThrows(ConfigurationException.class, () -> props.getLong("bad", 0));
+    }
 }

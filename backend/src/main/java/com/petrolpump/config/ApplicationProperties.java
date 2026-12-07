@@ -7,8 +7,10 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.Reader;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -122,6 +124,29 @@ public final class ApplicationProperties {
 
     public boolean getBoolean(String key, boolean defaultValue) {
         return get(key).map(value -> parseBoolean(key, value)).orElse(defaultValue);
+    }
+
+    /**
+     * Comma-separated list, e.g. {@code a, b ,c -> [a, b, c]}; blank items are dropped.
+     * Returns {@code defaultValue} when the key is absent or blank.
+     */
+    public List<String> getList(String key, List<String> defaultValue) {
+        return get(key)
+                .map(value -> Arrays.stream(value.split(","))
+                        .map(String::strip)
+                        .filter(item -> !item.isEmpty())
+                        .toList())
+                .orElse(defaultValue);
+    }
+
+    public long getLong(String key, long defaultValue) {
+        return get(key).map(value -> {
+            try {
+                return Long.parseLong(value);
+            } catch (NumberFormatException e) {
+                throw new ConfigurationException("Property '" + key + "' must be an integer but was '" + value + "'", e);
+            }
+        }).orElse(defaultValue);
     }
 
     public boolean contains(String key) {
